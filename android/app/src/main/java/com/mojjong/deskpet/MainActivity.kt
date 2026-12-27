@@ -631,7 +631,7 @@ class MainActivity : Activity() {
     @Deprecated("Legacy platform callback used for API 26 compatibility")
     override fun onBackPressed() {
         if (!pageReady) { super.onBackPressed(); return }
-        web.evaluateJavascript("(function(){if(window.deskpet.state().drawerOpen){window.deskpet.closeDrawer();return true;}return false;})()") {
+        web.evaluateJavascript("(function(){if(window.deskpet.cancelPowerConfirmation && window.deskpet.cancelPowerConfirmation())return true;if(window.deskpet.state().drawerOpen){window.deskpet.closeDrawer();return true;}return false;})()") {
             if (it != "true") finish()
         }
     }

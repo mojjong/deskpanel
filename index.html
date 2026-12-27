@@ -883,6 +883,15 @@ body.night .deck-key{background:#1c1712;border-color:#483729;color:#c6a281}
 body.night .deck-icon{color:#e4ab72}
 body.night .deck-key img{display:none}
 body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) saturate(.6)}
+.deck-key[data-danger=true]:not([data-colored=true]){background:#442126;border-color:#84494b;color:#ffd4cf}
+.deck-key[data-danger=true]:not([data-colored=true]) .deck-icon{color:#ff9a92}
+.deck-power-overlay{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.78);padding:12px}
+.deck-power-card{width:min(440px,94%);padding:clamp(14px,3vh,25px);background:#14272d;border:1px solid #52615e;border-radius:12px;color:#e3f5ef;font:clamp(14px,3.5vh,19px) var(--sans)}
+.deck-power-card h3{margin:0 0 12px;font-size:1.3em;color:#ffb4a9}
+.deck-power-card p{line-height:1.5;margin:0 0 20px}
+.deck-power-actions{display:flex;gap:12px;justify-content:flex-end}
+.deck-power-actions button{font:inherit;min-height:44px;padding:8px 20px;border:1px solid #526c69;border-radius:7px;background:#223940;color:#f0fff9}
+.deck-power-actions .danger{background:#742c2e;border-color:#ac6262;color:#fff}
 .deck-editor{position:absolute;inset:0;z-index:50;background:#0d191ef5;color:#d7eee7;padding:12px;overflow:auto;font:13px var(--sans)}
 .deck-editor h3{margin:0 0 8px;font-size:16px}
 .deck-editor .edit-row{display:flex;align-items:center;gap:8px;margin:6px 0;flex-wrap:wrap}
@@ -3988,6 +3997,10 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
     {id:'mute',label:'음소거',icon:'♫'},{id:'previous',label:'이전 곡',icon:'⏮'},
     {id:'play_pause',label:'재생 / 정지',icon:'▶'},{id:'next',label:'다음 곡',icon:'⏭'}
   ];
+  var POWER_BUTTONS=[{id:'power_shutdown',label:'PC 종료',icon:'⏻'},{id:'power_restart',label:'PC 재시작',icon:'↻'},{id:'power_sleep',label:'PC 절전',icon:'☾'},{id:'power_lock',label:'PC 잠금',icon:'▣'}];
+  function powerAction(id){return POWER_BUTTONS.find(function(a){return a.id===id;});}
+  function dangerousPower(id){return id==='power_shutdown'||id==='power_restart';}
+  var powerCancel=null;
   var deckData={view:'pet',pages:[{name:'기본',profile:'',buttons:[],hybrid:[]}],page:0};
   var layoutRenderedDevice='',layoutRenderedRevision=-1;
   var layoutMeta={device:'',revision:0,dirty:false},layoutSaved='',layoutBusy=false,layoutNote='',LAYOUT_MAX=523264,LAYOUT_DRAFT='deskpet.control.conflict.v1';
@@ -4081,6 +4094,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
   function safeButton(b){
     if(b&&b.empty===true)return {empty:true};
     if (!b || !Array.isArray(b.ids) || b.ids.length<1 || b.ids.length>5 || !b.ids.every(function(a){return typeof a==='string'&&/^[a-z0-9_]{1,48}$/.test(a);})) return null;
+    if(b.ids.length!==1&&b.ids.some(powerAction))return null;
     return {label:String(b.label||'동작').slice(0,35),icon:String(b.icon||'◇').slice(0,4),ids:b.ids,
       image:safeDeckImage(b.image),icon_mode:b.icon_mode==='glyph'?'glyph':'auto',color:typeof b.color==='string'&&/^#[0-9a-fA-F]{6}$/.test(b.color)?b.color.toLowerCase():''};
   }
@@ -4258,13 +4272,54 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
       }else if(!deckRemote.foreground)lastForeground=null;
     }).catch(function(){deckRemote={allowed:false,actions:[],foreground:''};deckMsg='PC 제어 연결 대기';}).then(function(){deckBusy=false;renderDeck();syncAutoIcons();});
   }
+  function confirmPower(action,run,cancel){
+    var overlay=node('div','deck-power-overlay');overlay.id='deckPowerConfirm';
+    overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-labelledby','powerConfirmTitle');
+    var card=node('div','deck-power-card'),title=node('h3','','PC '+(action==='power_shutdown'?'종료':'재시작')+'할까요?');title.id='powerConfirmTitle';card.appendChild(title);
+    card.appendChild(node('p','','저장하지 않은 작업이 있는지 확인하세요. 실행 후 PC 연결이 끊어집니다.'));
+    var row=node('div','deck-power-actions'),closed=false,timer=0;
+    function close(accepted){
+      if(closed)return;closed=true;clearTimeout(timer);powerCancel=null;
+      document.removeEventListener('keydown',onKey);document.removeEventListener('visibilitychange',onHidden);
+      overlay.remove();if(accepted)run();else cancel();
+    }
+    function onKey(e){if(e.key==='Escape'){e.preventDefault();close(false);}else if(e.key==='Tab'){e.preventDefault();(document.activeElement===yes?no:yes).focus();}}
+    function onHidden(){if(document.hidden)close(false);}
+    var no=button('취소',function(){close(false);}),yes=button(action==='power_shutdown'?'종료':'재시작',function(){close(true);});
+    yes.className='danger';row.appendChild(no);row.appendChild(yes);card.appendChild(row);overlay.appendChild(card);el.screen.appendChild(overlay);
+    powerCancel=function(){close(false);};overlay.addEventListener('click',function(e){if(e.target===overlay)close(false);});
+    document.addEventListener('keydown',onKey);document.addEventListener('visibilitychange',onHidden);no.focus();
+    timer=setTimeout(function(){close(false);},30000);
+  }
   function runDeck(b){
     if(deckEdit||deckBusy||!deckRemote.allowed||S.pc.source!=='live'||PC.state==='offline'||(!PRO_ENABLED&&(b.ids.length!==1||(deckRemote.actions||[]).some(function(a){return a.id===b.ids[0]&&a.pro;}))))return;
-    deckBusy=true;deckMsg='전송 중…';renderDeck();
-    deckRequest({id:newDeckId(),actions:b.ids}).then(function(r){
-      deckMsg=r.code===200?'동작 전송 완료':r.code===403?'PC에서 제어 권한 승인 필요':'전송 실패 ('+r.code+') · 일부 실행 가능';
-      if(r.code===403)deckRemote.allowed=false;
-    }).catch(function(){deckMsg='응답 없음 · 동작이 실행됐을 수 있음';}).then(function(){deckBusy=false;renderDeck();});
+    var ids=b.ids.slice(),power=ids.some(powerAction),danger=ids.length===1&&dangerousPower(ids[0]);
+    if(power&&(ids.length!==1||!(deckRemote.actions||[]).some(function(a){return a.id===ids[0];}))){deckMsg='전원 동작은 최신 PC 버전에서 단독 버튼으로 사용하세요.';renderDeck();return;}
+    var key=layoutConnectionKey(),device=deckRemote.device||'';
+    function sameConnection(){return key===layoutConnectionKey()&&device===(deckRemote.device||'')&&S.pc.source==='live'&&PC.state!=='offline'&&deckRemote.allowed;}
+    function finish(){deckBusy=false;renderDeck();}
+    function send(){
+      if(!sameConnection()){deckMsg='연결 변경 · 전송 취소';finish();return;}
+      deckMsg='전송 중…';renderDeck();
+      var payload={id:newDeckId(),actions:ids};
+      deckRequest(payload).then(function(r){
+        if(!danger)return r;
+        // Old or untrusted agents must not receive a confirmed power request
+        // unless they implement the one-time confirmation challenge.
+        if(r.code!==428||!r.data||r.data.error!=='confirmation_required'||typeof r.data.confirmation!=='string'||!/^[0-9a-f]{48}$/.test(r.data.confirmation))return r;
+        if(!sameConnection())return {code:409,data:{error:'connection_changed'}};
+        return new Promise(function(resolve){setTimeout(resolve,100);}).then(function(){
+          if(!sameConnection())return {code:409,data:{error:'connection_changed'}};
+          return deckRequest({id:payload.id,actions:ids,confirmation:r.data.confirmation});
+        });
+      }).then(function(r){
+        deckMsg=r.code===200?'동작 전송 완료':r.code===403?(r.data&&r.data.error==='control_not_approved'?'PC에서 제어 권한 승인 필요':'전원 확인 또는 제어 권한 실패'):'전송 실패 ('+r.code+') · '+(power?'동작 상태 확인':'일부 실행 가능');
+        if(r.code===403&&r.data&&r.data.error==='control_not_approved')deckRemote.allowed=false;
+      }).catch(function(){deckMsg='응답 없음 · 동작이 실행됐을 수 있음';}).then(finish);
+    }
+    deckBusy=true;renderDeck();
+    if(danger)confirmPower(ids[0],send,function(){deckMsg='전원 동작 취소';finish();});
+    else send();
   }
   function node(tag,cls,txt){
     var n=document.createElement(tag);if(cls)n.className=cls;if(txt!=null)n.textContent=txt;return n;
@@ -4272,6 +4327,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
   function button(text,fn){var b=node('button','',text);b.type='button';b.addEventListener('click',fn);return b;}
   function setView(view){
     if(['pet','hybrid','control'].indexOf(view)<0)return;
+    if(powerCancel)powerCancel();
     deckData.view=view;deckEdit=false;el.live.setAttribute('data-view',view);saveDeck();
     Array.prototype.forEach.call(document.querySelectorAll('[data-view-choice]'),function(b){b.setAttribute('aria-pressed',String(b.dataset.viewChoice===view));});
     syncGifStage();syncDrawLoop();fitCanvas();renderDeck();controlStatus();syncLayout();
@@ -4286,7 +4342,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
     var heading=node('h3','', '버튼 설정');box.appendChild(heading);
     var lbl=node('input');lbl.placeholder='버튼 이름';lbl.maxLength=35;lbl.value=b?b.label:'';
     var row=node('div','edit-row');row.appendChild(node('label','','이름'));row.appendChild(lbl);box.appendChild(row);
-    var picks=[],list=BASE_BUTTONS.concat((deckRemote.actions||[]).filter(function(a){return !BASE_BUTTONS.some(function(x){return x.id===a.id;});}));
+    var picks=[],builtins=BASE_BUTTONS.concat(POWER_BUTTONS),list=builtins.concat((deckRemote.actions||[]).filter(function(a){return !builtins.some(function(x){return x.id===a.id;});}));
     if(!PRO_ENABLED)list=list.filter(function(a){return !a.pro;});
     var count=PRO_ENABLED?5:1;
     for(var i=0;i<count;i++){
@@ -4316,7 +4372,8 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
     var actions=node('div','edit-row');
     actions.appendChild(button('저장',function(){
       var ids=picks.map(function(s){return s.value;}).filter(Boolean);if(!ids.length){alert('동작을 선택하세요.');return;}
-      var slots=modeSlots(page),oldSlot=slots[index];slots[index]=safeButton({label:lbl.value||picks[0].options[picks[0].selectedIndex].text,ids:ids,icon:b?b.icon:'◇',icon_mode:b?b.icon_mode:'auto',image:image,color:b?b.color:''});
+      if(ids.length!==1&&ids.some(powerAction)){alert('전원 동작은 단독 버튼으로 등록하세요.');return;}
+      var primary=powerAction(ids[0]),slots=modeSlots(page),oldSlot=slots[index];slots[index]=safeButton({label:lbl.value||picks[0].options[picks[0].selectedIndex].text,ids:ids,icon:primary&&(!b||b.icon_mode!=='glyph')?primary.icon:b?b.icon:'◇',icon_mode:b?b.icon_mode:'auto',image:image,color:b?b.color:''});
       if(!saveDeck()){slots[index]=oldSlot;alert('저장 실패');return;}box.remove();renderDeck();
     }));
     actions.appendChild(button('초기화',function(){modeSlots(page)[index]=null;saveDeck();box.remove();renderDeck();}));
@@ -4336,12 +4393,13 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
     var text=node('textarea');text.value=JSON.stringify(deckData);box.appendChild(node('p','','백업: 아래 JSON을 복사하거나 이전 백업을 붙여넣으세요. PC 권한/토큰은 포함되지 않습니다.'));box.appendChild(text);
     r=node('div','edit-row');r.appendChild(button('복원',function(){try{if(text.value.length>2500000)throw Error('백업이 너무 큼');var old=deckData;deckData=sanitizeDeck(JSON.parse(text.value));if(!saveDeck()){deckData=old;throw Error('저장 실패');}box.remove();setView(deckData.view);}catch(e){alert('복원 실패: '+e.message);}}));r.appendChild(button('닫기',function(){box.remove();}));box.appendChild(r);
   }
-  function renderPowerGlyph(icon){
+  function renderPowerGlyph(icon,kind){
     // Draw the standard power symbol ourselves: no font, network image or emoji needed.
     var ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
     svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
-    svg.setAttribute('data-deck-glyph','power');
-    path.setAttribute('d','M12 2.5v9 M6.3 5.7a8.5 8.5 0 1 0 11.4 0');
+    kind=kind||'power';svg.setAttribute('data-deck-glyph',kind);
+    var paths={power:'M12 2.5v9 M6.3 5.7a8.5 8.5 0 1 0 11.4 0',restart:'M20 7v-4 M20 7h-4 M20 7A8.5 8.5 0 1 0 20.5 16',sleep:'M12 2.5A9.5 9.5 0 1 0 21.5 14 8 8 0 0 1 12 2.5Z',lock:'M6 10h12v11H6z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3'};
+    path.setAttribute('d',paths[kind]||paths.power);
     path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','2.25');path.setAttribute('stroke-linecap','round');
     svg.appendChild(path);icon.textContent='';icon.appendChild(svg);
   }
@@ -4369,7 +4427,10 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
       if(b&&b.color&&PRO_ENABLED){k.dataset.colored='true';k.style.background=b.color;var c=b.color;var lum=parseInt(c.slice(1,3),16)*.299+parseInt(c.slice(3,5),16)*.587+parseInt(c.slice(5,7),16)*.114;if(lum>150){k.style.color='#102024';icon.style.color='#102024';}}
       var custom=b&&PRO_ENABLED?b.image:'';var automatic=b?autoDeckImage(b):'';
       if(custom||automatic){var im=node('img');im.src=custom||automatic;im.alt='';if(!custom)im.dataset.auto='true';icon.textContent='';icon.appendChild(im);}
-      if(b&&b.icon==='⏻'&&!custom&&!automatic)renderPowerGlyph(icon);
+      var pwr=b&&b.ids&&powerAction(b.ids[0]);
+      if(pwr&&dangerousPower(pwr.id))k.dataset.danger='true';
+      if(pwr&&!custom&&!automatic&&b.icon_mode!=='glyph')renderPowerGlyph(icon,({power_restart:'restart',power_sleep:'sleep',power_lock:'lock'}[pwr.id]||'power'));
+      else if(b&&b.icon==='⏻'&&!custom&&!automatic)renderPowerGlyph(icon);
       k.appendChild(icon);k.appendChild(node('span','deck-name',b?b.label:allowedEdit?'버튼 추가':'PRO'));
       k.dataset.unapproved=String(!!b&&!deckRemote.allowed&&S.pc.source==='live'&&PC.state!=='offline');
       k.disabled=deckEdit?!allowedEdit:(!b||deckBusy||!deckRemote.allowed||S.pc.source!=='live'||PC.state==='offline');
@@ -4435,6 +4496,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
   // small debug / automation handle
   window.deskpet = {
     setView: setView,
+    cancelPowerConfirmation:function(){if(!powerCancel)return false;powerCancel();return true;},
     action: doAction,
     setStage: function(s){ setStage(s); renderStageSeg(); },
     setNight: function(mode){ nightParam = null; S.nightMode = mode; saveSettings(); applyNight(); syncDrawer(); },

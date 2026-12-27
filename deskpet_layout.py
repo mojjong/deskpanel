@@ -8,7 +8,7 @@ import os
 import re
 import threading
 from pathlib import Path
-from deskpet_control import BASE, ID
+from deskpet_control import BASE, ID, POWER
 
 MAX_LAYOUT_BYTES = 512 * 1024
 DEVICE_ID = re.compile(r"dev-[0-9a-f]{8}")
@@ -61,6 +61,8 @@ def normalize_button(b):
     ids=b.get("ids")
     if not isinstance(ids,list) or not 1<=len(ids)<=5 or not all(isinstance(i,str) and ID.fullmatch(i) for i in ids):
         raise ValueError("동작 ID 형식 오류")
+    if len(ids)!=1 and any(i in POWER for i in ids):
+        raise ValueError("전원 동작은 단독 버튼으로 등록하세요.")
     color=b.get("color","")
     if not isinstance(color,str) or (color and not COLOR.fullmatch(color)):
         raise ValueError("색상 형식 오류")

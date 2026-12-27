@@ -9,13 +9,13 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, colorchooser, messagebox, simpledialog
 from deskpet_layout import default_layout, default_button, normalize_layout, normalize_button
-from deskpet_control import parse_shortcut
+from deskpet_control import parse_shortcut, POWER, CONFIRM_POWER
 from deskpet_programs import desktop_folder, discover_shortcuts, windows_choose_file
 
 # Text symbols are supported by Windows and Android without an icon font download.
 ICONS=(("기본 / 프로그램 자동",""),("재생","▶"),("일시정지","Ⅱ"),("정지","■"),("이전","⏮"),("다음","⏭"),("음악","♫"),
        ("볼륨 업","+"),("볼륨 다운","−"),("홈","⌂"),("설정","⚙"),("검색","⌕"),("전원","⏻"),("실행","↗"),
-       ("새로고침","↻"),("저장","↓"),("폴더","▣"),("창","⊞"),("카메라","◉"),("별","★"),("하트","♥"),("체크","✓"),("도구","◆"),("기본 도형","◇"))
+       ("새로고침","↻"),("절전","☾"),("저장","↓"),("폴더","▣"),("창","⊞"),("카메라","◉"),("별","★"),("하트","♥"),("체크","✓"),("도구","◆"),("기본 도형","◇"))
 
 def shortcut_from_key(key, modifiers):
     key=str(key).upper()
@@ -285,7 +285,7 @@ def build_editor(parent,layouts,control,devices,show_control):
         for i in range(cols):grid.columnconfigure(i,weight=1,uniform="col")
         for i in range(3):grid.rowconfigure(i,weight=1,uniform="row")
         for i in range(cols*3):
-            v=cell(i);empty=v.get("empty",False);bg=v.get("color") or "#20373d"
+            v=cell(i);empty=v.get("empty",False);ids=v.get("ids",[]);bg=v.get("color") or ("#442126" if ids and ids[0] in CONFIRM_POWER else "#20373d")
             fg=TEXT
             try:
                 if sum(int(bg[j:j+2],16)*w for j,w in ((1,.299),(3,.587),(5,.114)))>150: fg="#081316"
@@ -294,12 +294,23 @@ def build_editor(parent,layouts,control,devices,show_control):
             key=tk.Label(grid,text=text,bg=bg,fg=fg,font=(FONT,10),wraplength=75,justify="center",
                          highlightthickness=2,highlightbackground=ACCENT if i==selected else EDGE,cursor="hand2")
             rendered_image=v.get("image") or auto_image(v)
-            if not rendered_image and not empty and v.get("icon")=="⏻":
+            power_kind=POWER[ids[0]][2] if ids and ids[0] in POWER and v.get("icon_mode")!="glyph" else ("shutdown" if v.get("icon")=="⏻" else "")
+            if not rendered_image and not empty and power_kind:
                 try:
                     from PIL import Image,ImageDraw,ImageTk
                     im=Image.new("RGBA",(64,64));pen=ImageDraw.Draw(im)
-                    pen.arc((10,10,54,54),-48,228,fill=fg,width=6)
-                    pen.line((32,4,32,31),fill=fg,width=6)
+                    if power_kind=="restart":
+                        pen.arc((10,10,54,54),30,325,fill=fg,width=6)
+                        pen.line((54,8,54,24,39,24),fill=fg,width=6,joint="curve")
+                    elif power_kind=="sleep":
+                        pen.ellipse((7,7,55,55),fill=fg);pen.ellipse((23,0,61,38),fill=(0,0,0,0))
+                    elif power_kind=="lock":
+                        pen.rounded_rectangle((14,27,50,56),radius=4,outline=fg,width=5)
+                        pen.arc((21,7,43,42),180,360,fill=fg,width=5)
+                        pen.line((32,37,32,46),fill=fg,width=5)
+                    else:
+                        pen.arc((10,10,54,54),-48,228,fill=fg,width=6)
+                        pen.line((32,4,32,31),fill=fg,width=6)
                     im=im.resize((34,34),Image.Resampling.LANCZOS)
                     ph=ImageTk.PhotoImage(im,master=outer);photos.append(ph)
                     key.configure(image=ph,compound="top",text=v["label"])
@@ -342,6 +353,8 @@ def build_editor(parent,layouts,control,devices,show_control):
     def primary_changed(_=None):
         a=action_rows.get(actions.get(combos[0].get(),""),{})
         if not name.get().strip() and a:name.set(a["label"])
+        if a.get("id") in POWER and icon_mode=="auto":
+            glyph.set(a["icon"])
         if not image:img_label.set("프로그램 자동" if a.get("icon_data") and icon_mode=="auto" else "기본")
     combos[0].bind("<<ComboboxSelected>>",primary_changed)
     def choose_color():
@@ -363,7 +376,7 @@ def build_editor(parent,layouts,control,devices,show_control):
         ids=[actions[c.get()] for c in combos if c.get() in actions]
         if not ids:messagebox.showwarning("동작","동작을 선택하세요.",parent=outer);return False
         try:
-            v=normalize_button({"label":name.get().strip() or combos[0].get().split("  [")[0],"icon":glyph.get(),"ids":ids,"image":image,"color":color,"icon_mode":icon_mode})
+            v=normalize_button({"label":name.get().strip() or combos[0].get().split("  [")[0],"icon":POWER[ids[0]][1] if ids[0] in POWER and icon_mode=="auto" else glyph.get(),"ids":ids,"image":image,"color":color,"icon_mode":icon_mode})
             set_slot(getpage(),mode.get(),selected,v);mark();draw();return True
         except ValueError as e:messagebox.showerror("버튼",str(e),parent=outer);return False
     def empty_slot():

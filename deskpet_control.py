@@ -4,12 +4,15 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
+import hmac
 import subprocess
 import threading
 import time
 import uuid
 from deskpet_app_icon import extract_icon, digest
 from deskpet_programs import resolve_program, local_path, validate_arguments
+from deskpet_power import execute_power
 
 BASE = {
     "volume_up": ("볼륨 업", "+", (0xAF,)),
@@ -23,6 +26,14 @@ EXTRA = {
     "desktop": ("바탕화면", "⊞", (0x5B, 0x44)),
     "capture": ("화면 캡처", "▣", (0x5B, 0x10, 0x53)),
 }
+POWER = {
+    "power_shutdown": ("PC 종료", "⏻", "shutdown"),
+    "power_restart": ("PC 재시작", "↻", "restart"),
+    "power_sleep": ("PC 절전", "☾", "sleep"),
+    "power_lock": ("PC 잠금", "▣", "lock"),
+}
+CONFIRM_POWER = {"power_shutdown","power_restart"}
+CONFIRM_TTL = 30
 ID = re.compile(r"^[a-z0-9_]{1,48}$")
 KEYS = {"CTRL":0x11,"ALT":0x12,"SHIFT":0x10,"WIN":0x5B,
         **{chr(k): k for k in range(0x41,0x5B)}, **{str(k):0x30+k for k in range(10)},
@@ -58,6 +69,8 @@ def execute(action):
     if not normal_windows(): raise RuntimeError("Windows 일반 권한 실행 필요")
     if action["kind"]=="keys":
         send_keys(action["keys"])
+    elif action["kind"]=="power":
+        execute_power(action["operation"])
     elif action["kind"]=="app":
         p=local_path(action["path"],".exe")
         args=validate_arguments(p,action.get("arguments",""))
@@ -89,6 +102,7 @@ class ControlService:
         self.lock=threading.RLock()
         self.last=0.0
         self.seen={}
+        self.confirmations={}
         self.config={"approved":[],"actions":[],"foreground":False}
         try:
             cfg=json.loads(self.path.read_text(encoding="utf-8"))
@@ -111,12 +125,15 @@ class ControlService:
 
     def set_approved(self,ids,foreground_enabled):
         with self.lock:
+            self.confirmations.clear()
             self.config["approved"]=list(dict.fromkeys(ids))[:100]
             self.config["foreground"]=bool(foreground_enabled)
             self.save()
 
     def add(self,name,kind,value):
         program=resolve_program(value) if kind=="app" else None
+        if program and Path(program["path"]).name.casefold()=="shutdown.exe":
+            raise ValueError("PC 종료/재시작 기본 동작을 선택하세요.")
         with self.lock:
             if len(self.config["actions"])>=50: raise ValueError("최대 50개 등록")
             name=str(name).strip()[:35]
@@ -176,6 +193,7 @@ class ControlService:
     def actions(self):
         result={k:{"id":k,"label":v[0],"icon":v[1],"kind":"keys","keys":list(v[2])}
                 for k,v in {**BASE,**EXTRA}.items()}
+        result.update({k:{"id":k,"label":v[0],"icon":v[1],"kind":"power","operation":v[2]} for k,v in POWER.items()})
         result.update({a["id"]:a for a in self.config["actions"] if a["id"].startswith("custom_")})
         return result
 
@@ -188,9 +206,11 @@ class ControlService:
                     "foreground":foreground() if allowed and self.config["foreground"] else ""}
 
     def run(self,device,body):
-        if not isinstance(body,dict) or set(body)!={"id","actions"}:
+        if not isinstance(body,dict) or set(body) not in ({"id","actions"},{"id","actions","confirmation"}):
             return 400,{"error":"invalid_request"}
-        rid=body["id"]; ids=body["actions"]
+        rid=body["id"]; ids=body["actions"]; confirmation=body.get("confirmation")
+        if "confirmation" in body and (not isinstance(confirmation,str) or not re.fullmatch(r"[0-9a-f]{48}",confirmation)):
+            return 400,{"error":"invalid_confirmation"}
         if not isinstance(rid,str) or not ID.fullmatch(rid) or not isinstance(ids,list) or not 1<=len(ids)<=5 or not all(isinstance(a,str) and ID.fullmatch(a) for a in ids):
             return 400,{"error":"invalid_request"}
         if not self.lock.acquire(blocking=False): return 429,{"error":"busy"}
@@ -198,10 +218,31 @@ class ControlService:
             if not self.approved(device): return 403,{"error":"control_not_approved"}
             actions=self.actions()
             if any(a not in actions for a in ids): return 400,{"error":"unknown_action"}
+            if any(actions[a]["kind"]=="app" and Path(actions[a].get("path","")).name.casefold()=="shutdown.exe" for a in ids):
+                return 400,{"error":"use_builtin_power"}
+            # Never allow a power action to execute as part of a macro.
+            power=any(a in POWER for a in ids)
+            if power and len(ids)!=1: return 400,{"error":"power_must_be_single"}
             key=(device["id"],rid)
             if key in self.seen: return 409,{"error":"duplicate_request"}
             now=time.monotonic()
+            self.confirmations={k:v for k,v in self.confirmations.items() if v[2]>now}
+            if ids[0] in CONFIRM_POWER:
+                if confirmation is None:
+                    prior=self.confirmations.get(key)
+                    if prior and prior[0]!=ids[0]:return 409,{"error":"confirmation_mismatch"}
+                    if prior is None:
+                        if len(self.confirmations)>=128:return 429,{"error":"busy"}
+                        prior=(ids[0],secrets.token_hex(24),now+CONFIRM_TTL)
+                        self.confirmations[key]=prior
+                    return 428,{"error":"confirmation_required","confirmation":prior[1],"expires_in":int(prior[2]-now)}
+                prior=self.confirmations.get(key)
+                if not prior or prior[0]!=ids[0] or not hmac.compare_digest(prior[1],confirmation):
+                    return 403,{"error":"confirmation_invalid"}
+            elif confirmation is not None:
+                return 400,{"error":"unexpected_confirmation"}
             if now-self.last<.35: return 429,{"error":"busy"}
+            self.confirmations.pop(key,None)
             self.last=now
             self.seen[key]=now
             if len(self.seen)>256: self.seen.pop(next(iter(self.seen)))

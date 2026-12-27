@@ -4,23 +4,30 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰에서 실시간으로 확인하세요. PC가 바쁘거나 뜨거워지면 픽셀 펫의 모습과 테두리 효과가 달라집니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.27-278c7b)](https://github.com/mojjong/deskpet-pc-monitor/releases/tag/v0.5.0-beta.27)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.28-278c7b)](https://github.com/mojjong/deskpet-pc-monitor/releases/tag/v0.5.0-beta.28)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpet-pc-monitor/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpet-pc-monitor/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.27**
+현재 공개 베타: **v0.5.0-beta.28**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPetAgent.exe](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.27/DeskPetAgent.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPet.apk](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.27/DeskPet.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPetAgent.exe](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.28/DeskPetAgent.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPet.apk](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.28/DeskPet.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpet-pc-monitor/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpet-pc-monitor/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
+
+## beta.28 · 전원 제어 기본 동작
+
+- PC Studio → 버튼 편집·프로필에서 원하는 빈 슬롯의 동작을 **PC 종료 / PC 재시작 / PC 절전 / PC 잠금** 중 하나로 선택하고 저장 및 동기화합니다. 앱 편집에서도 선택 가능합니다. 기존 버튼은 변경하지 않습니다. 기존 shutdown.exe 직접 등록 버튼은 안전을 위해 기본 전원 동작으로 다시 선택하세요.
+- 종료와 재시작은 앱 확인 팝업에서 승인한 후 서버의 30초 일회용 확인 코드를 검증해야 실행됩니다. 취소/만료/연결 변경/재전송 시 실행하지 않습니다. 종료 및 재시작은 강제 종료 옵션 없이 Windows 기본 명령을 사용합니다.
+- 절전과 잠금은 즉시 실행됩니다. 전원 동작은 단일 동작 전용이며 매크로에 추가할 수 없습니다. 기존 기기별 PC 제어 승인이 필요합니다. 절전은 PC의 Windows 전원 정책/지원 상태에 따라 실패할 수 있습니다.
+- PC와 앱 모두 beta.28로 업데이트하세요. 전원 기능은 WOL(원격 전원 켜기)을 포함하지 않습니다.
 
 ## beta.27 · USB 유선 및 자동 경로 전환
 

@@ -36,6 +36,8 @@ jobs:
         run: python tests/test_connection_resilience.py
       - name: Check USB route discovery and pairing proof
         run: python tests/test_route_discovery.py
+      - name: Check power confirmation UI and cancellation
+        run: python tests/test_power_ui.py
 
   android:
     runs-on: ubuntu-latest

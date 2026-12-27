@@ -59,6 +59,10 @@ if os.name=="nt":
             b("기본").invoke();b("저장 및 동기화").invoke()
             row=layouts.get(did)["layout"]["pages"][0]["hybrid"][0]
             assert row["color"]=="" and row["icon"]=="★"
+            glyph.set("전원");glyph.event_generate("<<ComboboxSelected>>");root.update()
+            assert any(isinstance(w,tk.Label) and w.cget("text")=="볼륨 업" and w.cget("image") for w in children(outer))
+            b("저장 및 동기화").invoke()
+            assert layouts.get(did)["layout"]["pages"][0]["hybrid"][0]["icon"]=="⏻"
             outer.destroy()
         print("PASS actual Tk color preview, preset selection, persistent save and reset")
     finally:root.destroy()

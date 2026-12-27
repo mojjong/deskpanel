@@ -9,7 +9,7 @@ NATIVE = ROOT / 'android/app/src/main/assets/native.js'
 def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, args=['--no-sandbox'])
-        for w,h in [(844,390), (740,310), (640,360), (1280,720)]:
+        for w,h in [(844,390), (740,310), (640,360), (1280,720), (1120,700), (1280,800)]:
             page = browser.new_page(viewport={'width':w,'height':h}, timezone_id='UTC')
             page.add_init_script("window.DeskPetNative={configure(){},configureWeather(){},checkUpdate(){},unpair(){}}")
             page.goto((ROOT/'index.html').as_uri())
@@ -48,6 +48,30 @@ def main():
                     assert data['weather']['top']>=data['clock']['bottom']-1, data
                     assert data['weather']['bottom']<=data['pc']['top']+1, data
                 print(f"PASS {w}x{h} weather={weather} clock-PC gap={data['pc']['top']-data['clockWrap']['bottom']:.1f}px CPU card={data['cpu']['height']:.1f}px")
+            # Hybrid fills the panel, preserves readable clock, and fits all cards in landscape.
+            page.evaluate("window.deskpet.setView('hybrid')")
+            for weather in (False,True):
+                page.evaluate("window.deskpetNativeWeather('현재 위치', -12, '구름 조금', false)" if weather else "window.deskpetNativeWeather('', null, '', false)")
+                page.wait_for_timeout(100)
+                hybrid=page.evaluate("""() => {
+                    for (const id of ['pcCpuVal','pcGpuVal']) document.getElementById(id).innerHTML='100<small>%</small>';
+                    for (const id of ['pcCpuTempVal','pcGpuTempVal']) document.getElementById(id).innerHTML='100<small>°C</small>';
+                    const r=s=>{const e=document.querySelector(s),a=e.getBoundingClientRect();return {top:a.top,bottom:a.bottom,left:a.left,right:a.right,width:a.width,height:a.height,scroll:e.scrollWidth,client:e.clientWidth}};
+                    return {panel:r('.panel'),clock:r('.clock-wrap'),hm:r('#clkHM'),ss:r('#clkSS'),date:r('.date-row'),weather:r('#nativeWeather'),status:r('#pcStatus'),cpu:r('#pcCardCpu'),gpu:r('#pcCardGpu'),ram:r('#pcCardRam'),ramMeter:r('#pcCardRam .pc-meter'),cpuVal:r('#pcCpuVal'),cpuTemp:r('#pcCpuTempVal'),grid:r('.deck-grid')};
+                }""")
+                assert 0<=hybrid['status']['top']-hybrid['clock']['bottom']<=14,hybrid
+                assert 0<=hybrid['panel']['bottom']-hybrid['ram']['bottom']<=16,hybrid
+                assert hybrid['ss']['right']<=hybrid['panel']['right']+1,hybrid
+                assert hybrid['cpuVal']['right']<=hybrid['cpuTemp']['left']+1 and hybrid['cpuTemp']['right']<=hybrid['cpu']['right']+1,hybrid
+                assert hybrid['cpu']['bottom']<=hybrid['gpu']['top'] and hybrid['gpu']['bottom']<=hybrid['ram']['top'],hybrid
+                assert hybrid['cpu']['height']>=30 and abs(hybrid['cpu']['height']-hybrid['ram']['height'])<=2,hybrid
+                assert hybrid['ramMeter']['width']>=hybrid['ram']['width']*.75,hybrid
+                assert hybrid['panel']['right']<=hybrid['grid']['left'],hybrid
+                if weather:
+                    assert hybrid['weather']['top']>=hybrid['date']['bottom'] and hybrid['weather']['bottom']<=hybrid['status']['top'],hybrid
+                    assert hybrid['weather']['width']>=hybrid['panel']['width']*.8,hybrid
+                print(f"PASS hybrid {w}x{h}, weather={weather}, gap={hybrid['status']['top']-hybrid['clock']['bottom']:.1f}px, cards={hybrid['cpu']['height']:.1f}px")
+            page.evaluate("window.deskpet.setView('pet')")
             # All eight pixel weather states render a distinct, nonempty icon; no false
             # weather symbol appears when a reading is unavailable.
             icons = page.evaluate("""() => {

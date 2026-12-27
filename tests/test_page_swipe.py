@@ -10,7 +10,7 @@ MORE=r"""
  const first=window.__server.layout.pages[0];
  const firstButton={label:'Blue',icon:'★',ids:['custom_0123456789abcdef'],image:'',color:'#336699',icon_mode:'glyph'};
  first.buttons[0]=firstButton;first.hybrid[0]=firstButton;
- const second={label:'Second',icon:'▶',ids:['next'],image:'',color:'#ffcc33'};
+ const second={label:'Second',icon:'⏻',ids:['next'],image:'',color:'#ffcc33'};
  window.__server.layout.pages.push({name:'Two',profile:'',buttons:[second],hybrid:[second]});
  window.__runs=0;window.__approved=true;
  const old=window.DeskPetNative.control;
@@ -46,6 +46,9 @@ def main():
             swipe(-110)
             assert page.locator("#deckPage").inner_text()=="Two 2/2"
             assert key.evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(255, 204, 51)"
+            assert key.locator('svg[data-deck-glyph="power"] path').count()==1
+            assert key.locator('svg[data-deck-glyph="power"]').bounding_box()["width"]>10
+            assert key.locator(".deck-icon").inner_text()==""
             swipe(-110)  # last page clamps
             assert page.locator("#deckPage").inner_text()=="Two 2/2"
             swipe(110)

@@ -145,7 +145,7 @@ def build_editor(parent,layouts,control,devices,show_control):
     glyph=tk.StringVar(value="◇");icon_mode="auto";icon_choice=tk.StringVar()
     glyph_picker=ttk.Combobox(inspector,textvariable=icon_choice,state="readonly",width=22)
     glyph_picker.pack(fill="x",padx=10,pady=(0,4))
-    icon_options={f"{label}  {symbol}".rstrip():(symbol,"glyph" if symbol else "auto") for label,symbol in ICONS}
+    icon_options={(label if symbol=="⏻" else f"{label}  {symbol}".rstrip()):(symbol,"glyph" if symbol else "auto") for label,symbol in ICONS}
     def glyph_changed(_=None):
         nonlocal icon_mode
         symbol,mode_value=icon_options.get(icon_choice.get(),(glyph.get(),"glyph"))
@@ -270,8 +270,14 @@ def build_editor(parent,layouts,control,devices,show_control):
         if mode.get() in ("pet","hybrid"):
             left=tk.Frame(area,bg=PANEL);left.pack(side="left",fill="both",expand=mode.get()=="pet",padx=(0,5))
             if mode.get()=="pet":label(left,"픽셀 펫",17,ACCENT,PANEL).pack(padx=12,pady=(30,5))
-            label(left,"12:34",21,ACCENT,PANEL).pack(padx=9,pady=(20,2))
-            label(left,"날짜 · 날씨\n\nCPU  35%\nGPU  42%\nRAM  58%",10,TEXT,PANEL,justify="left").pack(padx=9,pady=5)
+            label(left,"12:34",27,ACCENT,PANEL).pack(padx=9,pady=(10,2))
+            label(left,"12월 27일 · 일요일",10,MUTED,PANEL).pack(padx=7,pady=(0,4))
+            label(left,"구름 조금   −8°C",11,TEXT,PANEL).pack(padx=7,pady=(0,5))
+            for metric,val,temp,pct in (("CPU","35%","63°C",.35),("GPU","42%","46°C",.42),("RAM","58%","",.58)):
+                card=tk.Frame(left,bg="#20373d");card.pack(fill="both",expand=True,padx=5,pady=3)
+                label(card,metric+"   "+val+" "+temp,10,TEXT,"#20373d").pack(anchor="w",padx=5,pady=4)
+                track=tk.Frame(card,bg="#34504e",height=5);track.pack(fill="x",padx=5,pady=(0,5))
+                track.pack_propagate(False);tk.Frame(track,bg=ACCENT).place(relwidth=pct,relheight=1)
         if mode.get()=="pet":
             label(preview,"펫 모드는 제어 버튼을 표시하지 않습니다.",10,MUTED,"#080e10").pack(pady=4);load_form();return
         grid=tk.Frame(area,bg="#080e10");grid.pack(side="left",fill="both",expand=True)
@@ -288,6 +294,16 @@ def build_editor(parent,layouts,control,devices,show_control):
             key=tk.Label(grid,text=text,bg=bg,fg=fg,font=(FONT,10),wraplength=75,justify="center",
                          highlightthickness=2,highlightbackground=ACCENT if i==selected else EDGE,cursor="hand2")
             rendered_image=v.get("image") or auto_image(v)
+            if not rendered_image and not empty and v.get("icon")=="⏻":
+                try:
+                    from PIL import Image,ImageDraw,ImageTk
+                    im=Image.new("RGBA",(64,64));pen=ImageDraw.Draw(im)
+                    pen.arc((10,10,54,54),-48,228,fill=fg,width=6)
+                    pen.line((32,4,32,31),fill=fg,width=6)
+                    im=im.resize((34,34),Image.Resampling.LANCZOS)
+                    ph=ImageTk.PhotoImage(im,master=outer);photos.append(ph)
+                    key.configure(image=ph,compound="top",text=v["label"])
+                except Exception:key.configure(text="전원\n"+v["label"])
             if rendered_image and not empty:
                 try:
                     import io

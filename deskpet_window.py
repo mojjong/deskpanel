@@ -20,11 +20,11 @@ def fmt(value, unit=""):
 
 def build_dashboard(root, version, image, *, show_pair, check_update, toggle_auto,
                     toggle_startup, setup_permission, setup_driver, remove_permission,
-                    show_logs, show_control, quit_agent, hide, can_update, can_startup):
+                    show_logs, show_control, quit_agent, hide, can_update, can_startup, layouts=None, control=None, devices=lambda:[]):
     root.title("DeskPet Agent")
     root.configure(bg=BG)
-    root.geometry("800x560")
-    root.minsize(760, 540)
+    root.geometry("1120x700")
+    root.minsize(900, 620)
     root.iconphoto(True, image)
     root.protocol("WM_DELETE_WINDOW", hide)
     root.columnconfigure(0, weight=1)
@@ -44,13 +44,34 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
     header.grid(row=0,column=0,sticky="ew",padx=22,pady=(18,12))
     label(header,image=image,bg=BG).pack(side="left",padx=(0,10))
     brand=tk.Frame(header,bg=BG); brand.pack(side="left")
-    label(brand,"DeskPet Agent",22,bg=BG,bold=True).pack(anchor="w")
-    label(brand,f"PC 상태 모니터  ·  {version}",10,MUTED,BG).pack(anchor="w")
+    label(brand,"DeskPanel Studio",22,bg=BG,bold=True).pack(anchor="w")
+    label(brand,f"PC 모니터 및 제어 패널  ·  {version}",10,MUTED,BG).pack(anchor="w")
     status=label(header,"●  서버 실행 중",11,ACCENT,BG,bold=True)
     status.pack(side="right")
 
-    body=tk.Frame(root,bg=BG)
-    body.grid(row=1,column=0,sticky="nsew",padx=22)
+    workspace=tk.Frame(root,bg=BG)
+    workspace.grid(row=1,column=0,sticky="nsew",padx=16)
+    workspace.columnconfigure(1,weight=1);workspace.rowconfigure(0,weight=1)
+    nav=tk.Frame(workspace,bg=PANEL,highlightthickness=1,highlightbackground=EDGE,width=145)
+    nav.grid(row=0,column=0,sticky="ns",padx=(0,12));nav.grid_propagate(False)
+    host=tk.Frame(workspace,bg=BG);host.grid(row=0,column=1,sticky="nsew")
+    host.columnconfigure(0,weight=1);host.rowconfigure(0,weight=1)
+    body=tk.Frame(host,bg=BG)
+    body.grid(row=0,column=0,sticky="nsew")
+    editor=None; refresh_editor=lambda:None; nav_buttons={}
+    def switch(view):
+        for name,b in nav_buttons.items():b.configure(bg="#34564c" if name==view else "#243b42")
+        if view=="editor" and editor is not None:
+            editor.tkraise();refresh_editor()
+        else:body.tkraise()
+    def menu(t,view,fn):
+        b=button(nav,t,fn);b.pack(fill="x",padx=8,pady=4);nav_buttons[view]=b
+    label(nav,"DESKPANEL",11,MUTED,bold=True).pack(pady=(14,9))
+    menu("대시보드","dashboard",lambda:switch("dashboard"))
+    menu("버튼 편집 · 프로필","editor",lambda:switch("editor"))
+    menu("연결 기기 / QR","pair",show_pair)
+    menu("PC 제어 권한","control",show_control)
+    menu("진단 로그","logs",show_logs)
     for c in range(3): body.columnconfigure(c,weight=1,uniform="metrics")
     body.rowconfigure(1,weight=1)
     metric=[]
@@ -98,6 +119,13 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
     button(right,"PC 제어 권한",show_control).pack(fill="x",padx=13,pady=(8,2))
     button(right,"진단 로그",show_logs).pack(fill="x",padx=13,pady=(9,9))
 
+    if layouts is not None and control is not None:
+        from deskpet_studio import build_editor
+        editor,refresh_editor=build_editor(host,layouts,control,devices,show_control)
+        editor.grid(row=0,column=0,sticky="nsew")
+    else:
+        nav_buttons["editor"].configure(state="disabled")
+    switch("dashboard")
     bottom=tk.Frame(root,bg=BG);bottom.grid(row=2,column=0,sticky="ew",padx=22,pady=12)
     label(bottom,"창을 닫아도 트레이에서 계속 실행됩니다.",10,MUTED,BG).pack(side="left")
     button(bottom,"트레이로 숨기기",hide).pack(side="right")
@@ -128,8 +156,8 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
             if pct is not None: strip.create_rectangle(0,0,w*max(0,min(100,pct))/100,5,fill=color,width=0)
     root.update_idletasks()
     # Respect the actual system font/DPI request instead of clipping controls.
-    width=max(800,root.winfo_reqwidth()+12)
-    height=max(560,root.winfo_reqheight()+12)
+    width=max(1080,root.winfo_reqwidth()+12)
+    height=max(680,root.winfo_reqheight()+12)
     root.minsize(min(width,root.winfo_screenwidth()-48),min(height,root.winfo_screenheight()-80))
     root.geometry(f"{min(width,root.winfo_screenwidth()-48)}x{min(height,root.winfo_screenheight()-80)}")
     return update

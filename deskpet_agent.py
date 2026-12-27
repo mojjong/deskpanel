@@ -33,11 +33,12 @@ import traceback
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
 
 import psutil
 from deskpet_sensors import SensorReader, needs_driver, driver_installed, helper_paths, parse_reading
 from deskpet_control import ControlService
+from deskpet_layout import LayoutStore, MAX_LAYOUT_BYTES
 from deskpet_desktop import LOG, init_output, WindowsInstance
 
 # LibreHardwareMonitor Remote Web Server: bind it to 127.0.0.1:8085 (loopback only, no auth on that port).
@@ -786,6 +787,7 @@ def main(diagnostic_output=False):
         pairing = Pairing()
         pair_code = pairing.issue()
     control = ControlService(data_dir)
+    layouts = LayoutStore(data_dir)
     stop = threading.Event()
     sampler = Sampler(stop, not args.no_gpu, lhm_url=args.lhm_url, cpu_temp_enabled=not args.no_cpu_temp)
 
@@ -807,16 +809,16 @@ def main(diagnostic_output=False):
             super().setup()
             self.connection.settimeout(5)
 
-        def read_json(self):
+        def read_json(self, max_bytes=MAX_BODY_BYTES):
             try:
                 length = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 return None
-            if length <= 0 or length > MAX_BODY_BYTES:
+            if length <= 0 or length > max_bytes:
                 return None
             try:
                 body = json.loads(self.rfile.read(length).decode("utf-8", errors="replace"))
-            except (ValueError, OSError):
+            except (ValueError, OSError, RecursionError):
                 return None
             return body if isinstance(body, dict) else None
 
@@ -833,6 +835,15 @@ def main(diagnostic_output=False):
             path = urlsplit(self.path).path
             if path == "/":
                 return self.reply(200, page, "text/html; charset=utf-8")
+            if path == "/api/v1/layout":
+                device=self.control_device()
+                if not device: return self.control_reply(401,{"error":"unauthorized"})
+                params=parse_qs(urlsplit(self.path).query)
+                try:
+                    revision=int(params.get("rev",["-1"])[0])
+                    return self.control_reply(200,layouts.get(device["id"],revision,params.get("device",[""])[0]))
+                except (OSError,ValueError,KeyError,TypeError):
+                    return self.control_reply(503,{"error":"layout_unavailable"})
             if path == "/api/v1/control":
                 device=self.control_device()
                 if not device: return self.control_reply(401,{"error":"unauthorized"})
@@ -858,6 +869,21 @@ def main(diagnostic_output=False):
 
         def do_POST(self):
             path = urlsplit(self.path).path
+            if path == "/api/v1/layout":
+                device=self.control_device()
+                if not device: return self.control_reply(401,{"error":"unauthorized"})
+                if self.headers.get("Content-Type","").split(";")[0].strip().lower()!="application/json":
+                    return self.control_reply(415,{"error":"json_required"})
+                body=self.read_json(MAX_LAYOUT_BYTES)
+                if not isinstance(body,dict) or set(body)!={"revision","layout"}:
+                    return self.control_reply(400,{"error":"invalid_layout"})
+                try:
+                    ok,result=layouts.save(device["id"],body["revision"],body["layout"])
+                    return self.control_reply(200 if ok else 409,result)
+                except ValueError:
+                    return self.control_reply(400,{"error":"invalid_layout"})
+                except (OSError,KeyError,TypeError):
+                    return self.control_reply(503,{"error":"layout_unavailable"})
             if path == "/api/v1/control":
                 device=self.control_device()
                 if not device: return self.control_reply(401,{"error":"unauthorized"})
@@ -979,7 +1005,7 @@ def main(diagnostic_output=False):
                 run_tray(data_dir, stop, server, pair_urls, sys.argv[1:], args.update_health_file, sampler,
                          hidden=args.hidden, instance=instance, connection_urls=[(ip_label(a, iface_by_addr.get(a,"")), u.split("#",1)[0]) for a,u in urls],
                          paired_count=lambda:len(load_devices(data_dir)),control=control,
-                         devices=lambda:load_devices(data_dir))
+                         devices=lambda:load_devices(data_dir),layouts=layouts)
             finally:
                 server.shutdown()
         else:

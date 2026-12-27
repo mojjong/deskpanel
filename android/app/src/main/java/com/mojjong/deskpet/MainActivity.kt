@@ -70,6 +70,8 @@ class MainActivity : Activity() {
     private val updater by updaterDelegate
     private var picker: ValueCallback<Array<Uri>>? = null
     private val worker = Executors.newSingleThreadExecutor()
+    private val layoutWorker = Executors.newSingleThreadExecutor()
+    private val layoutBusy = java.util.concurrent.atomic.AtomicBoolean(false)
     private val controlBusy = java.util.concurrent.atomic.AtomicBoolean(false)
     private val http = OkHttpClient.Builder()
         .connectTimeout(3, TimeUnit.SECONDS)
@@ -209,6 +211,38 @@ class MainActivity : Activity() {
                     finally { controlBusy.set(false) }
                 }
             } catch (_: java.util.concurrent.RejectedExecutionException) { controlBusy.set(false); complete(503, """{"error":"control_failed"}""") }
+        }
+        @JavascriptInterface fun layout(requestId: String, revision: String, device: String, payload: String) {
+            if (!requestId.matches(Regex("[a-z0-9_]{1,48}")) ||
+                !revision.matches(Regex("-1|[0-9]{1,12}")) ||
+                (device.isNotEmpty() && !device.matches(Regex("dev-[0-9a-f]{8}"))) ||
+                payload.toByteArray(Charsets.UTF_8).size > MAX_LAYOUT_RESPONSE) return
+            val current = connection
+            fun complete(code: Int, response: String) = runOnUiThread {
+                if (pageReady && !isFinishing && !isDestroyed) {
+                    web.evaluateJavascript("window.deskpetControlResponse && window.deskpetControlResponse(${JSONObject.quote(requestId)},$code,${JSONObject.quote(response)})", null)
+                }
+            }
+            if (current == null) { complete(401, """{"error":"not_paired"}"""); return }
+            if (!layoutBusy.compareAndSet(false,true)) { complete(429, """{"error":"busy"}"""); return }
+            try {
+                layoutWorker.execute {
+                    try {
+                        if (connection !== current) { complete(401, """{"error":"connection_changed"}"""); return@execute }
+                        val url=current.origin.newBuilder().addPathSegments("api/v1/layout")
+                            .addQueryParameter("rev",revision).addQueryParameter("device",device).build()
+                        val builder=Request.Builder().url(url).header("Authorization","Bearer ${current.token}")
+                            .header("Cache-Control","no-store").header("Connection","close")
+                        if (payload.isNotEmpty()) builder.post(payload.toRequestBody("application/json".toMediaType()))
+                        http.newCall(builder.build()).execute().use { res ->
+                            if (connection !== current) complete(401, """{"error":"connection_changed"}""")
+                            else if (res.code in 300..399) complete(502, """{"error":"redirect_blocked"}""")
+                            else complete(res.code,readLimited(res.body,MAX_LAYOUT_RESPONSE).toString(Charsets.UTF_8))
+                        }
+                    } catch (_: Exception) { complete(503, """{"error":"layout_failed"}""") }
+                    finally { layoutBusy.set(false) }
+                }
+            } catch (_: java.util.concurrent.RejectedExecutionException) { layoutBusy.set(false); complete(503, """{"error":"layout_failed"}""") }
         }
         @JavascriptInterface fun configureWeather() = runOnUiThread {
             if (!isFinishing && !isDestroyed) weather.configure()
@@ -417,14 +451,14 @@ class MainActivity : Activity() {
         return reply(503, """{"error":"pc_internal"}""")
     }
 
-    private fun readLimited(body: ResponseBody?): ByteArray {
+    private fun readLimited(body: ResponseBody?, limit: Long = MAX_RESPONSE): ByteArray {
         if (body == null) throw InvalidMetricsResponse("Missing response")
         val source = body.source()
         val buffer = Buffer()
         while (true) {
-            val n = source.read(buffer, minOf(8192L, MAX_RESPONSE + 1 - buffer.size))
+            val n = source.read(buffer, minOf(8192L, limit + 1 - buffer.size))
             if (n == -1L) return buffer.readByteArray()
-            if (buffer.size > MAX_RESPONSE) throw InvalidMetricsResponse("Response too large")
+            if (buffer.size > limit) throw InvalidMetricsResponse("Response too large")
         }
     }
 
@@ -521,6 +555,7 @@ class MainActivity : Activity() {
         picker = null
         http.dispatcher.cancelAll()
         worker.shutdownNow()
+        layoutWorker.shutdownNow()
         setupDialog?.dismiss()
         if (::web.isInitialized) {
             web.removeJavascriptInterface("DeskPetNative")
@@ -535,5 +570,6 @@ class MainActivity : Activity() {
         private const val APP_URL = "https://appassets.androidplatform.net/assets/index.html"
         private const val PICK_GIF = 701
         private const val MAX_RESPONSE = 131072L
+        private const val MAX_LAYOUT_RESPONSE = 524288L
     }
 }

@@ -36,3 +36,5 @@ deskpet_build_info.py
 # Locally approved devices and actions
 control.json
 control.tmp
+# Per-device layouts are local user data
+layouts/

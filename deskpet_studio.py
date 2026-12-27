@@ -1,0 +1,325 @@
+"""Local DeskPanel layout editor; the device remains the control surface."""
+import base64
+import copy
+import json
+import os
+from pathlib import Path
+import tkinter as tk
+from tkinter import ttk, filedialog, colorchooser, messagebox, simpledialog
+from deskpet_layout import default_layout, default_button, normalize_layout, normalize_button
+
+BG="#101c21"; PANEL="#17282e"; EDGE="#29424a"; TEXT="#eaf6f4"; MUTED="#9eb7ba"; ACCENT="#80e7cc"; FONT="Segoe UI"
+
+def installed_apps():
+    """Only existing executable paths from Windows App Paths; never run a discovery command."""
+    if os.name!="nt": return []
+    import winreg
+    found={}
+    for root in (winreg.HKEY_CURRENT_USER,winreg.HKEY_LOCAL_MACHINE):
+        for view in (winreg.KEY_WOW64_64KEY,winreg.KEY_WOW64_32KEY):
+            try:
+                with winreg.OpenKey(root,r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths",0,winreg.KEY_READ|view) as key:
+                    for i in range(min(winreg.QueryInfoKey(key)[0],1000)):
+                        try:
+                            name=winreg.EnumKey(key,i)
+                            with winreg.OpenKey(key,name) as sub:
+                                value=winreg.QueryValue(sub,None)
+                            p=Path(os.path.expandvars(value).strip('"'))
+                            if p.is_absolute() and p.suffix.lower()==".exe" and p.is_file():
+                                found[str(p).lower()]=(name,str(p))
+                        except (OSError,ValueError,TypeError): pass
+            except OSError: pass
+    return sorted(found.values(),key=lambda e:e[0].lower())
+
+def slot_value(page,mode,index):
+    key="hybrid" if mode=="hybrid" else "buttons"
+    array=page[key]
+    return copy.deepcopy(array[index]) if index<len(array) and array[index] is not None else default_button(index)
+
+def set_slot(page,mode,index,value):
+    key="hybrid" if mode=="hybrid" else "buttons"
+    a=page[key]
+    while len(a)<=index:a.append(None)
+    a[index]=copy.deepcopy(value)
+
+def swap_slots(page,mode,first,second):
+    a,b=slot_value(page,mode,first),slot_value(page,mode,second)
+    set_slot(page,mode,first,b);set_slot(page,mode,second,a)
+
+def build_editor(parent,layouts,control,devices,show_control):
+    outer=tk.Frame(parent,bg=BG)
+    outer.columnconfigure(0,weight=1);outer.rowconfigure(2,weight=1)
+    def label(p,t="",size=10,color=TEXT,bg=BG,**kw):
+        return tk.Label(p,text=t,font=(FONT,size),fg=color,bg=bg,**kw)
+    def btn(p,t,fn,primary=False):
+        return tk.Button(p,text=t,command=fn,bg=ACCENT if primary else "#294048",fg=BG if primary else TEXT,
+                         activebackground="#4b746a",activeforeground=TEXT,relief="flat",padx=8,pady=5,cursor="hand2",font=(FONT,9))
+    header=tk.Frame(outer,bg=BG);header.grid(row=0,column=0,sticky="ew",pady=(0,8))
+    label(header,"기기별 버튼 편집",17).pack(side="left")
+    note=tk.StringVar(value="저장 시 페어링된 앱으로 자동 동기화")
+    label(header,color=MUTED,textvariable=note).pack(side="right")
+    bar=tk.Frame(outer,bg=BG);bar.grid(row=1,column=0,sticky="ew",pady=(0,8))
+    device=tk.StringVar();mode=tk.StringVar(value="hybrid");page_index=0;revision=0;data=default_layout();current_id="";dirty=False;selected=0
+    records=[];actions={};grid_buttons=[];drag_start=None;form_loading=False;photos=[];saved_form=None
+    picker=ttk.Combobox(bar,textvariable=device,state="readonly",width=26);picker.pack(side="left",padx=(0,5))
+    page_var=tk.StringVar();page_pick=ttk.Combobox(bar,textvariable=page_var,state="readonly",width=16);page_pick.pack(side="left",padx=4)
+    for key,label_text in (("pet","펫"),("hybrid","하이브리드"),("control","컨트롤")):
+        tk.Radiobutton(bar,text=label_text,value=key,variable=mode,command=lambda:change_mode(),bg=BG,fg=TEXT,
+                       activebackground=BG,activeforeground=ACCENT,selectcolor=PANEL,indicatoron=False,padx=6,pady=4).pack(side="left",padx=2)
+    btn(bar,"기기 새로고침",lambda:refresh_devices()).pack(side="right")
+    body=tk.Frame(outer,bg=BG);body.grid(row=2,column=0,sticky="nsew")
+    body.columnconfigure(0,weight=3);body.columnconfigure(1,weight=2);body.rowconfigure(0,weight=1)
+    preview=tk.Frame(body,bg="#080e10",highlightthickness=1,highlightbackground=EDGE);preview.grid(row=0,column=0,sticky="nsew",padx=(0,8))
+    inspector=tk.Frame(body,bg=PANEL,highlightthickness=1,highlightbackground=EDGE);inspector.grid(row=0,column=1,sticky="nsew")
+    label(inspector,"버튼 속성",13,bg=PANEL).pack(anchor="w",padx=10,pady=(8,4))
+    label(inspector,"이름",color=MUTED,bg=PANEL).pack(anchor="w",padx=10)
+    name=tk.StringVar();ttk.Entry(inspector,textvariable=name).pack(fill="x",padx=10,pady=(0,4))
+    label(inspector,"아이콘 문자",color=MUTED,bg=PANEL).pack(anchor="w",padx=10)
+    glyph=tk.StringVar(value="◇");ttk.Entry(inspector,textvariable=glyph).pack(fill="x",padx=10,pady=(0,4))
+    label(inspector,"동작 (최대 5개 순서대로)",color=MUTED,bg=PANEL).pack(anchor="w",padx=10)
+    combos=[]
+    for _ in range(5):
+        c=ttk.Combobox(inspector,state="readonly",width=20);c.pack(fill="x",padx=10,pady=1);combos.append(c)
+    file_row=tk.Frame(inspector,bg=PANEL);file_row.pack(fill="x",padx=10,pady=(6,2))
+    image="";color="";img_label=tk.StringVar(value="기본");color_label=tk.StringVar(value="기본")
+    btn(file_row,"PNG/GIF",lambda:choose_image()).pack(side="left")
+    btn(file_row,"제거",lambda:clear_image()).pack(side="left",padx=3)
+    label(file_row,color=MUTED,bg=PANEL,textvariable=img_label).pack(side="left")
+    colors=tk.Frame(inspector,bg=PANEL);colors.pack(fill="x",padx=10,pady=2)
+    btn(colors,"배경색",lambda:choose_color()).pack(side="left")
+    btn(colors,"기본",lambda:clear_color()).pack(side="left",padx=3)
+    label(colors,color=MUTED,bg=PANEL,textvariable=color_label).pack(side="left")
+    edit_actions=tk.Frame(inspector,bg=PANEL);edit_actions.pack(fill="x",padx=10,pady=6)
+    btn(edit_actions,"버튼 적용",lambda:apply_button(),True).pack(side="left")
+    btn(edit_actions,"비우기",lambda:empty_slot()).pack(side="left",padx=3)
+    btn(edit_actions,"초기화",lambda:reset_slot()).pack(side="left")
+    reg=tk.Frame(inspector,bg=PANEL);reg.pack(fill="x",padx=10,pady=(0,5))
+    btn(reg,"프로그램 등록",lambda:register_app()).pack(side="left")
+    btn(reg,"단축키 등록",lambda:register_shortcut()).pack(side="left",padx=3)
+    footer=tk.Frame(outer,bg=BG);footer.grid(row=3,column=0,sticky="ew",pady=(8,0))
+    for t,fn in (("페이지 추가",lambda:add_page()),("프로필 설정",lambda:profile()),("페이지 삭제",lambda:remove_page()),
+                 ("백업",lambda:backup()),("복원",lambda:restore()),("제어 권한",show_control)):
+        btn(footer,t,fn).pack(side="left",padx=(0,3))
+    btn(footer,"저장 및 동기화",lambda:save(),True).pack(side="right")
+    def mark():
+        nonlocal dirty
+        dirty=True;note.set("수정됨 · 저장 및 동기화 필요")
+    def getpage():return data["pages"][page_index]
+    def refresh_actions():
+        nonlocal actions
+        with control.lock:
+            rows=control.actions()
+        actions={f'{a["label"]}  [{a["id"]}]':a["id"] for a in rows.values()}
+        for c in combos:c.configure(values=[""]+list(actions))
+    def refresh_pages():
+        page_pick.configure(values=[f'{i+1}. {p["name"]}' for i,p in enumerate(data["pages"])])
+        page_pick.current(page_index)
+    def confirm_discard():
+        return (not dirty and saved_form==form_signature()) or messagebox.askyesno("저장되지 않은 편집","저장하지 않은 변경사항을 버릴까요?",parent=outer)
+    def load_device(d):
+        nonlocal current_id,revision,data,dirty,page_index,selected
+        current_id=d
+        row=layouts.get(d) if d else {"revision":0,"layout":None}
+        revision=row["revision"];data=row["layout"] or default_layout();dirty=False;page_index=0;selected=0
+        note.set(f"기기 설정 r{revision} · 저장 시 자동 동기화" if d else "먼저 QR로 앱을 연결하세요")
+        refresh_actions();refresh_pages();draw()
+    def refresh_devices():
+        nonlocal records
+        old=current_id
+        records=devices()
+        picker.configure(values=[f'{d.get("name","기기")} · {d["id"]}' for d in records])
+        idx=next((i for i,d in enumerate(records) if d["id"]==old),-1)
+        if idx>=0:
+            picker.current(idx)
+            if not dirty and saved_form==form_signature(): load_device(old)
+        elif records and confirm_discard():
+            picker.current(0);load_device(records[0]["id"])
+        elif not records and confirm_discard():
+            device.set("");load_device("")
+    def select_device(_=None):
+        i=picker.current()
+        if i>=0 and confirm_discard():load_device(records[i]["id"])
+        else:
+            idx=next((j for j,d in enumerate(records) if d["id"]==current_id),-1)
+            if idx>=0:picker.current(idx)
+    def select_page(_=None):
+        nonlocal page_index,selected
+        if page_pick.current()>=0:page_index=page_pick.current();selected=0;draw()
+    def change_mode():
+        nonlocal selected
+        selected=0;draw()
+    def cell(i):
+        v=slot_value(getpage(),mode.get(),i)
+        return v
+    def load_form():
+        nonlocal image,color,form_loading,saved_form
+        form_loading=True
+        v=cell(selected) if mode.get()!="pet" else {"empty":True}
+        name.set(v.get("label",""));glyph.set(v.get("icon","◇"));image=v.get("image","");color=v.get("color","")
+        img_label.set("설정됨" if image else "기본");color_label.set(color or "기본")
+        rev={val:key for key,val in actions.items()}
+        ids=v.get("ids",[])
+        for i,c in enumerate(combos):c.set(rev.get(ids[i],"") if i<len(ids) else "")
+        form_loading=False;saved_form=form_signature()
+    def form_signature():return (name.get(),glyph.get(),tuple(c.get() for c in combos),image,color)
+    def draw():
+        nonlocal grid_buttons,photos
+        for c in preview.winfo_children():c.destroy()
+        grid_buttons=[];photos=[]
+        label(preview,"DESKPANEL  ·  "+{"pet":"펫","hybrid":"하이브리드","control":"컨트롤"}[mode.get()],10,ACCENT,"#080e10").pack(pady=7)
+        area=tk.Frame(preview,bg="#080e10");area.pack(fill="both",expand=True,padx=8,pady=(0,8))
+        if mode.get() in ("pet","hybrid"):
+            left=tk.Frame(area,bg=PANEL);left.pack(side="left",fill="both",expand=mode.get()=="pet",padx=(0,5))
+            if mode.get()=="pet":label(left,"픽셀 펫",17,ACCENT,PANEL).pack(padx=12,pady=(30,5))
+            label(left,"12:34",21,ACCENT,PANEL).pack(padx=9,pady=(20,2))
+            label(left,"날짜 · 날씨\n\nCPU  35%\nGPU  42%\nRAM  58%",10,TEXT,PANEL,justify="left").pack(padx=9,pady=5)
+        if mode.get()=="pet":
+            label(preview,"펫 모드는 제어 버튼을 표시하지 않습니다.",10,MUTED,"#080e10").pack(pady=4);load_form();return
+        grid=tk.Frame(area,bg="#080e10");grid.pack(side="left",fill="both",expand=True)
+        cols=3 if mode.get()=="hybrid" else 5
+        for i in range(cols):grid.columnconfigure(i,weight=1,uniform="col")
+        for i in range(3):grid.rowconfigure(i,weight=1,uniform="row")
+        for i in range(cols*3):
+            v=cell(i);empty=v.get("empty",False);bg=v.get("color") or "#20373d"
+            fg=TEXT
+            try:
+                if sum(int(bg[j:j+2],16)*w for j,w in ((1,.299),(3,.587),(5,.114)))>150: fg="#081316"
+            except ValueError:pass
+            text=("＋\n추가" if empty else f'{v.get("icon","◇")}\n{v.get("label","")}')
+            key=tk.Label(grid,text=text,bg=bg,fg=fg,font=(FONT,10),wraplength=75,justify="center",
+                         highlightthickness=2,highlightbackground=ACCENT if i==selected else EDGE,cursor="hand2")
+            if v.get("image") and not empty:
+                try:
+                    import io
+                    from PIL import Image,ImageTk
+                    im=Image.open(io.BytesIO(base64.b64decode(v["image"].split(",",1)[1]))).convert("RGBA");im.thumbnail((40,40))
+                    ph=ImageTk.PhotoImage(im,master=outer);photos.append(ph);key.configure(image=ph,compound="top",text=v["label"])
+                except Exception:pass
+            key.grid(row=i//cols,column=i%cols,sticky="nsew",padx=2,pady=2)
+            key.bind("<ButtonPress-1>",lambda e,j=i:press(j))
+            key.bind("<ButtonRelease-1>",lambda e,j=i:release(e,j))
+            grid_buttons.append(key)
+        load_form()
+    def press(i):
+        nonlocal drag_start
+        drag_start=i
+    def release(e,i):
+        nonlocal selected,drag_start
+        target=outer.winfo_containing(e.x_root,e.y_root)
+        j=grid_buttons.index(target) if target in grid_buttons else i
+        if drag_start is not None and j!=drag_start:
+            swap_slots(getpage(),mode.get(),drag_start,j);mark()
+        selected=j;drag_start=None;draw()
+    def choose_image():
+        nonlocal image
+        p=filedialog.askopenfilename(parent=outer,filetypes=[("PNG/GIF","*.png *.gif")])
+        if not p:return
+        try:
+            path=Path(p)
+            if path.stat().st_size>65536:raise ValueError("64KB 이하")
+            image=normalize_button({"ids":["mute"],"image":"data:image/"+path.suffix[1:].lower()+";base64,"+base64.b64encode(path.read_bytes()).decode()})["image"]
+            img_label.set("설정됨")
+        except (OSError,ValueError) as e:messagebox.showerror("아이콘",str(e),parent=outer)
+    def clear_image():
+        nonlocal image
+        image="";img_label.set("기본")
+    def choose_color():
+        nonlocal color
+        _,v=colorchooser.askcolor(color or "#20373d",parent=outer)
+        if v:color=v;color_label.set(v)
+    def clear_color():
+        nonlocal color
+        color="";color_label.set("기본")
+    def apply_button():
+        if mode.get()=="pet":return False
+        ids=[actions[c.get()] for c in combos if c.get() in actions]
+        if not ids:messagebox.showwarning("동작","동작을 선택하세요.",parent=outer);return False
+        try:
+            v=normalize_button({"label":name.get().strip() or combos[0].get().split("  [")[0],"icon":glyph.get(),"ids":ids,"image":image,"color":color})
+            set_slot(getpage(),mode.get(),selected,v);mark();draw();return True
+        except ValueError as e:messagebox.showerror("버튼",str(e),parent=outer);return False
+    def empty_slot():
+        if mode.get()!="pet":set_slot(getpage(),mode.get(),selected,{"empty":True});mark();draw()
+    def reset_slot():
+        if mode.get()!="pet":set_slot(getpage(),mode.get(),selected,None);mark();draw()
+    def add_page():
+        nonlocal page_index
+        if len(data["pages"])>=12:return
+        data["pages"].append({"name":f'페이지 {len(data["pages"])+1}',"profile":"","buttons":[],"hybrid":[]});page_index=len(data["pages"])-1;mark();refresh_pages();draw()
+    def profile():
+        p=getpage()
+        n=simpledialog.askstring("페이지 이름","이름",initialvalue=p["name"],parent=outer)
+        if n is None:return
+        f=simpledialog.askstring("자동 프로필","프로세스 이름 (예: code.exe), 비워두면 자동 전환 없음",initialvalue=p["profile"],parent=outer)
+        if f is None:return
+        p["name"]=n[:24] or "기본";p["profile"]=f[:100].lower().strip();mark();refresh_pages()
+    def remove_page():
+        nonlocal page_index
+        if len(data["pages"])>1 and messagebox.askyesno("삭제","현재 페이지를 삭제할까요?",parent=outer):
+            data["pages"].pop(page_index);page_index=0;mark();refresh_pages();draw()
+    def backup():
+        p=filedialog.asksaveasfilename(parent=outer,defaultextension=".json",filetypes=[("JSON","*.json")])
+        if p:
+            try:Path(p).write_text(json.dumps(normalize_layout(data),ensure_ascii=False,indent=2),encoding="utf-8")
+            except (OSError,ValueError) as e:messagebox.showerror("백업",str(e),parent=outer)
+    def restore():
+        nonlocal data,page_index,selected
+        p=filedialog.askopenfilename(parent=outer,filetypes=[("JSON","*.json")])
+        if p:
+            try:
+                if Path(p).stat().st_size>2*1024*1024:raise ValueError("백업 파일 너무 큼")
+                data=normalize_layout(json.loads(Path(p).read_text(encoding="utf-8")));page_index=0;selected=0;mark();refresh_pages();draw()
+            except (OSError,ValueError) as e:messagebox.showerror("복원",str(e),parent=outer)
+    def save():
+        nonlocal data,revision,dirty
+        if mode.get()!="pet" and saved_form!=form_signature():
+            if not any(c.get() in actions for c in combos):return messagebox.showwarning("동작","동작을 선택하고 저장하세요.",parent=outer)
+            if not apply_button():return
+        if not current_id:return messagebox.showwarning("기기","먼저 앱을 페어링하세요.",parent=outer)
+        if not any(d["id"]==current_id for d in devices()):return messagebox.showwarning("기기","페어링이 해제된 기기입니다.",parent=outer)
+        try:
+            ok,row=layouts.save(current_id,revision,data)
+            if not ok:
+                if messagebox.askyesno("동기화 충돌","앱에서 설정이 바뀌었습니다. PC 편집 내용으로 앱 설정을 덮어쓸까요? 아니오를 누르면 편집을 유지합니다.",parent=outer):
+                    ok,row=layouts.save(current_id,row["revision"],data)
+                if not ok:note.set("충돌 · 편집 내용 유지");return
+            data=row["layout"];revision=row["revision"];dirty=False;note.set(f"저장 완료 r{revision} · 연결 앱 자동 반영")
+            refresh_pages();draw()
+        except (OSError,ValueError) as e:messagebox.showerror("저장 실패",str(e),parent=outer)
+    def register_shortcut():
+        n=simpledialog.askstring("동작 이름","이름",parent=outer)
+        if not n:return
+        v=simpledialog.askstring("단축키","예: CTRL+SHIFT+S",parent=outer)
+        if v:
+            try:control.add(n,"keys",v);refresh_actions()
+            except (OSError,ValueError) as e:messagebox.showerror("등록",str(e),parent=outer)
+    def register_app():
+        win=tk.Toplevel(outer);win.title("설치 프로그램 검색");win.geometry("510x420")
+        entries=installed_apps();query=tk.StringVar()
+        ttk.Entry(win,textvariable=query).pack(fill="x",padx=12,pady=8)
+        view=tk.Listbox(win);view.pack(fill="both",expand=True,padx=12,pady=4);shown=[]
+        def filter_apps(*_):
+            shown[:]=[a for a in entries if query.get().lower() in (a[0]+" "+a[1]).lower()]
+            view.delete(0,"end")
+            for n,p in shown:view.insert("end",n+"  ·  "+p)
+        query.trace_add("write",filter_apps);filter_apps()
+        def register(path):
+            if not path:return
+            n=simpledialog.askstring("동작 이름","이름",initialvalue=Path(path).stem,parent=win)
+            if n:
+                try:control.add(n,"app",path);refresh_actions();win.destroy()
+                except (OSError,ValueError) as e:messagebox.showerror("등록",str(e),parent=win)
+        ttk.Button(win,text="선택 등록",command=lambda:register(shown[view.curselection()[0]][1]) if view.curselection() else None).pack(pady=4)
+        ttk.Button(win,text="EXE 직접 선택",command=lambda:register(filedialog.askopenfilename(parent=win,filetypes=[("Windows EXE","*.exe")]))).pack(pady=4)
+    picker.bind("<<ComboboxSelected>>",select_device);page_pick.bind("<<ComboboxSelected>>",select_page)
+    # No device list reads while the window is hidden or the dashboard is updated.
+    refresh_actions();refresh_pages();draw()
+    def follow_app():
+        if current_id and not dirty and saved_form==form_signature() and outer.winfo_viewable():
+            try:
+                row=layouts.get(current_id,revision,current_id)
+                if row["revision"]!=revision:load_device(current_id)
+            except (OSError,ValueError,KeyError,TypeError):note.set("기기 설정 읽기 실패")
+        outer.after(3000,follow_app)
+    outer.after(3000,follow_app)
+    return outer,refresh_devices

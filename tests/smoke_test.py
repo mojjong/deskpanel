@@ -155,6 +155,15 @@ def main():
             data = (data_dir / "devices.json").read_text(encoding="utf-8")
             assert token not in data
             assert hashlib.sha256(token.encode()).hexdigest() in data
+            assert request(base, "/api/v1/layout")[0]==401
+            first_layout=json.loads(request(base,"/api/v1/layout",token=token)[1])
+            assert first_layout["revision"]==0 and first_layout["layout"] is None
+            payload={"revision":0,"layout":{"pages":[{"name":"CI","buttons":[{"ids":["mute"],"label":"Control"}],"hybrid":[{"ids":["next"],"label":"Hybrid"}]}]}}
+            status,body=request(base,"/api/v1/layout",payload,token)
+            assert status==200 and json.loads(body)["revision"]==1
+            assert request(base,"/api/v1/layout",payload,token)[0]==409
+            row=json.loads(request(base,"/api/v1/layout?rev=1&device="+first_layout["device"],token=token)[1])
+            assert "layout" not in row and row["revision"]==1
             first = wait_metrics(base, token)
             time.sleep(1.2)
             second = wait_metrics(base, token)
@@ -164,9 +173,12 @@ def main():
                 check_desktop(cmd,data_dir,base,token)
         finally:
             stop(proc)
-        proc, base, _ = launch(cmd, data_dir, args.tray)
+        proc, base, new_pair = launch(cmd, data_dir, args.tray)
         try:
             wait_metrics(base, token)
+            assert json.loads(request(base,"/api/v1/layout",token=token)[1])["layout"]["pages"][0]["name"]=="CI"
+            new_token=json.loads(request(base,"/api/v1/pair",{"code":new_pair,"device_name":"second-device"})[1])["token"]
+            assert json.loads(request(base,"/api/v1/layout",token=new_token)[1])["layout"] is None
             print("PASS persistent token after agent restart")
         finally:
             stop(proc)
@@ -175,6 +187,7 @@ def main():
         proc, base, _ = launch(cmd, data_dir, args.tray)
         try:
             assert request(base, "/api/v1/metrics", token=token)[0] == 401
+            assert request(base, "/api/v1/layout", token=token)[0] == 401
             print("PASS server-side credential revocation")
         finally:
             stop(proc)

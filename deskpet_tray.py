@@ -28,7 +28,7 @@ def set_console(show):
         if show or count<=2:
             ctypes.windll.user32.ShowWindow(hwnd,5 if show else 0)
 
-def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None, sampler=None, *, hidden=False, instance=None, connection_urls=(), paired_count=lambda:0, control=None, devices=lambda:[]):
+def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None, sampler=None, *, hidden=False, instance=None, connection_urls=(), paired_count=lambda:0, control=None, devices=lambda:[], layouts=None):
     import tkinter as tk
     from tkinter import ttk, messagebox
     import pystray
@@ -373,7 +373,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
     dashboard=build_dashboard(root,VERSION,root_photo,show_pair=show_pair,check_update=lambda:check(True),
         toggle_auto=toggle,toggle_startup=toggle_startup,setup_permission=lambda:setup_permission(True),
         setup_driver=lambda:setup_driver(True),remove_permission=lambda:setup_permission(True,True),
-        show_logs=show_logs,show_control=show_control,quit_agent=quit_agent,hide=hide_dashboard,can_update=can_update,can_startup=can_startup)
+        show_logs=show_logs,show_control=show_control,quit_agent=quit_agent,hide=hide_dashboard,can_update=can_update,can_startup=can_startup,layouts=layouts,control=control,devices=devices)
     def refresh_dashboard():
         if exiting: return
         if root.state()!="withdrawn":

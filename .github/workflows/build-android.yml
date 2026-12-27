@@ -26,6 +26,8 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Check native layout at phone landscape sizes
         run: python tests/test_native_layout.py
+      - name: Check per-device layout synchronization
+        run: python tests/test_layout_sync.py
       - name: Check live connection recovery
         run: python tests/test_connection_resilience.py
 
@@ -181,3 +183,4 @@ jobs:
           fi
           (cd release && sha256sum -c DeskPet.apk.sha256 && sha256sum -c DeskPetAgent.exe.sha256)
           gh release create "$RELEASE_TAG" release/DeskPet.apk release/DeskPet.apk.sha256 release/DeskPetAgent.exe release/DeskPetAgent.exe.sha256 release/DeskPetAgent.update.json "${target[@]}" --prerelease --title "DeskPet $RELEASE_TAG" --generate-notes
+

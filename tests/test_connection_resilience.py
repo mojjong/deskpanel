@@ -1,5 +1,6 @@
 """Exercise retries and stale metrics in Chromium with deterministic fake PC responses."""
 import os
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -36,8 +37,13 @@ def main():
         browser = p.chromium.launch(headless=True, executable_path=os.environ.get("CHROMIUM_EXECUTABLE"), args=['--no-sandbox'])
         page = browser.new_page(viewport={'width':844,'height':390})
         page.add_init_script(MOCK)
-        page.clock.install()
+        # Freeze virtual time before loading; host scheduling must not move the
+        # stale-response assertion across the 5s/6.5s boundary.
+        fixed=datetime(2026,12,26,12,0,0,tzinfo=timezone.utc)
+        page.clock.install(time=fixed)
+        page.clock.pause_at(fixed+timedelta(seconds=10))
         page.goto((ROOT/'index.html').as_uri())
+        page.clock.run_for(100)
         page.evaluate("window.deskpet.setSource('live')")
         def advance(ms): page.clock.run_for(ms)
         def state(): return page.evaluate("window.deskpet.state().pc")
@@ -48,9 +54,9 @@ def main():
         advance(200)
         expect('live')
         page.evaluate("window.__mode='slow'")
-        advance(5450)
+        advance(5200)
         assert expect('retry')['metrics']['cpu'] == 20
-        advance(1000)
+        advance(1400)
         expect('live')
         page.evaluate("window.__mode='fail'")
         advance(9000)
@@ -96,3 +102,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+

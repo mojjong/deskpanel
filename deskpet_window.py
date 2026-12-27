@@ -20,7 +20,7 @@ def fmt(value, unit=""):
 
 def build_dashboard(root, version, image, *, show_pair, check_update, toggle_auto,
                     toggle_startup, setup_permission, setup_driver, remove_permission,
-                    show_logs, quit_agent, hide, can_update, can_startup):
+                    show_logs, show_control, quit_agent, hide, can_update, can_startup):
     root.title("DeskPet Agent")
     root.configure(bg=BG)
     root.geometry("800x560")
@@ -95,6 +95,7 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
     button(right,"업데이트 확인",check_update,enabled=can_update).pack(fill="x",padx=13,pady=(10,5))
     update_status=label(right,"",9,MUTED,wraplength=178,justify="left")
     update_status.pack(fill="x",padx=13)
+    button(right,"PC 제어 권한",show_control).pack(fill="x",padx=13,pady=(8,2))
     button(right,"진단 로그",show_logs).pack(fill="x",padx=13,pady=(9,9))
 
     bottom=tk.Frame(root,bg=BG);bottom.grid(row=2,column=0,sticky="ew",padx=22,pady=12)

@@ -31,3 +31,8 @@ Thumbs.db
 
 # Generated public build metadata
 deskpet_build_info.py
+
+
+# Locally approved devices and actions
+control.json
+control.tmp

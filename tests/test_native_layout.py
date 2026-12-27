@@ -110,6 +110,28 @@ def main():
             assert page.locator('#clkHM').inner_text() == '23:34'
             assert not page.locator('#clkPeriod').is_visible()
             print(f'PASS {w}x{h} 12/24-hour clock, persistence and boundaries')
+            page.evaluate("window.deskpet.closeDrawer()")
+            for mode,count in (("hybrid",9),("control",15)):
+                page.evaluate("mode => window.deskpet.setView(mode)",mode)
+                assert page.locator(".deck-key").count()==count
+                assert not page.locator(".stage").is_visible()
+                assert page.locator(".panel").is_visible()==(mode=="hybrid")
+                assert page.evaluate("""() => {
+                    const head=document.querySelector('.mode-head').getBoundingClientRect();
+                    const screen=document.querySelector('.screen').getBoundingClientRect();
+                    const keys=[...document.querySelectorAll('.deck-key')];
+                    return keys.every(k=>{const r=k.getBoundingClientRect();return r.top>=head.bottom-1&&r.bottom<=screen.bottom+1&&r.right<=screen.right+1&&r.width>20&&r.height>20});
+                }"""), mode
+                page.evaluate("window.deskpet.setPro(false)")
+                page.locator("#deckEdit").click()
+                assert page.locator(".deck-key:not([disabled])").count()==2
+                page.locator("#deckEdit").click()
+                page.evaluate("window.deskpet.setPro(true)")
+            page.evaluate("window.deskpet.setView('pet')")
+            assert page.locator(".stage").is_visible()
+            assert not page.locator(".deck").is_visible()
+            print(f'PASS {w}x{h} three non-overlapping modes, free edit slots')
             page.close()
         browser.close()
 if __name__ == '__main__': main()
+

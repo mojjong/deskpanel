@@ -70,6 +70,7 @@ class MainActivity : Activity() {
     private val updater by updaterDelegate
     private var picker: ValueCallback<Array<Uri>>? = null
     private val worker = Executors.newSingleThreadExecutor()
+    private val controlBusy = java.util.concurrent.atomic.AtomicBoolean(false)
     private val http = OkHttpClient.Builder()
         .connectTimeout(3, TimeUnit.SECONDS)
         .readTimeout(4, TimeUnit.SECONDS)
@@ -155,7 +156,9 @@ class MainActivity : Activity() {
                 picker = filePathCallback
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "image/gif"
+                    val allowed = fileChooserParams.acceptTypes.filter { it in listOf("image/png","image/jpeg","image/gif","image/webp") }
+                    type = if (allowed.size > 1) "image/*" else (allowed.firstOrNull() ?: "image/gif")
+                    if (allowed.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, allowed.toTypedArray())
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 try {
@@ -180,6 +183,33 @@ class MainActivity : Activity() {
     }
 
     private inner class NativeBridge {
+        @JavascriptInterface fun control(requestId: String, payload: String) {
+            if (!requestId.matches(Regex("[a-z0-9_]{1,48}")) || payload.length > 2048) return
+            val current = connection
+            fun complete(code: Int, response: String) = runOnUiThread {
+                if (pageReady && !isFinishing && !isDestroyed) {
+                    web.evaluateJavascript("window.deskpetControlResponse && window.deskpetControlResponse(${JSONObject.quote(requestId)},$code,${JSONObject.quote(response)})", null)
+                }
+            }
+            if (current == null) { complete(401, """{"error":"not_paired"}"""); return }
+            if (!controlBusy.compareAndSet(false,true)) { complete(429, """{"error":"busy"}"""); return }
+            try {
+                worker.execute {
+                    try {
+                        if (connection !== current) { complete(401, """{"error":"connection_changed"}"""); return@execute }
+                        val builder = Request.Builder().url(current.origin.newBuilder().addPathSegments("api/v1/control").build())
+                            .header("Authorization","Bearer ${current.token}").header("Cache-Control","no-store").header("Connection","close")
+                        if (payload.isNotEmpty()) builder.post(payload.toRequestBody("application/json".toMediaType()))
+                        http.newCall(builder.build()).execute().use { res ->
+                            if (connection !== current) complete(401, """{"error":"connection_changed"}""")
+                            else if (res.code in 300..399) complete(502, """{"error":"redirect_blocked"}""")
+                            else complete(res.code,readLimited(res.body).toString(Charsets.UTF_8))
+                        }
+                    } catch (_: Exception) { complete(503, """{"error":"control_failed"}""") }
+                    finally { controlBusy.set(false) }
+                }
+            } catch (_: java.util.concurrent.RejectedExecutionException) { controlBusy.set(false); complete(503, """{"error":"control_failed"}""") }
+        }
         @JavascriptInterface fun configureWeather() = runOnUiThread {
             if (!isFinishing && !isDestroyed) weather.configure()
         }

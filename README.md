@@ -22,6 +22,23 @@ Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰에서 실시간�
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
 
+## DeskPanel 화면 모드 (beta.20 개발)
+
+- **펫:** 기존 픽셀 펫 + 시계·날씨·PC 상태.
+- **하이브리드:** 시계·날씨·PC 상태 + 3×3 제어 버튼.
+- **컨트롤:** 5×3 버튼 중심 화면.
+- PC 관리 화면의 **PC 제어 권한 설정**에서 페어링된 기기를 선택하고 승인 저장. 프로그램 실행 파일과 단축키는 PC에서 직접 등록합니다. Android 앱에서도 버튼 편집을 눌러 등록된 동작을 선택합니다.
+- 제어는 Windows 일반 권한에서만 지원합니다. 온도 센서용 관리자 작업은 별도입니다. 신뢰하는 개인 LAN 또는 Tailscale에서만 제어를 승인하세요. 일반 HTTP는 암호화되지 않습니다. 인터넷에 8765 포트를 공개하지 마세요.
+- 무료/PRO 예정 구성 (베타에서는 모두 사용 가능, 결제/영수증 검증 미구현):
+
+| 기능 | 무료 | PRO (예정 6,900원 1회) |
+| --- | --- | --- |
+| 화면 모드 / PC 모니터 / 기본 펫 GIF | 모두 | 모두 |
+| 미디어 버튼 / 사용자 슬롯 | 기본 6 + 사용자 2 | 15개/페이지, 최대 12페이지 |
+| 펫 커스텀 GIF | NORMAL 1개 | 3개 |
+| 버튼 아이콘·단축키·매크로 | 기본 동작 및 등록 프로그램 | 이미지/GIF, 단축키, 최대 5개 동작 |
+| 자동 프로필·설정 백업 | — | 지원 |
+
 ## 주요 기능
 
 - **PC 상태:** CPU·GPU 사용률 및 온도, RAM 사용률, 실시간 연결 상태.
@@ -214,3 +231,4 @@ Start-Process .\DeskPetAgent.exe -ArgumentList '--revoke-devices' -Wait
 - CPU 센서: [LibreHardwareMonitorLib v0.9.6](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6), [공식 PawnIO 2.2.0](https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0). 포함 라이선스는 [sensor/licenses](sensor/licenses) 및 트레이의 센서 오픈소스 라이선스에서 확인할 수 있습니다. PawnIO 설치기는 내장 재배포하지 않으며 공식 파일을 크기·SHA-256·Authenticode 검사 후 설치합니다.
 - Weather data by [Open-Meteo](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). 현재 무료 API 사용은 개인·비상업용 베타 범위이며, 상업적 운영 전에 별도 이용 조건을 검토해야 합니다.
 - DeskPet 프로젝트 자체의 소스 재배포 및 라이선스 정책은 아직 별도로 정해지지 않았습니다.
+

@@ -37,6 +37,7 @@ from urllib.parse import urlsplit
 
 import psutil
 from deskpet_sensors import SensorReader, needs_driver, driver_installed, helper_paths, parse_reading
+from deskpet_control import ControlService
 from deskpet_desktop import LOG, init_output, WindowsInstance
 
 # LibreHardwareMonitor Remote Web Server: bind it to 127.0.0.1:8085 (loopback only, no auth on that port).
@@ -784,6 +785,7 @@ def main(diagnostic_output=False):
     if not args.no_auth:
         pairing = Pairing()
         pair_code = pairing.issue()
+    control = ControlService(data_dir)
     stop = threading.Event()
     sampler = Sampler(stop, not args.no_gpu, lhm_url=args.lhm_url, cpu_temp_enabled=not args.no_cpu_temp)
 
@@ -818,10 +820,23 @@ def main(diagnostic_output=False):
                 return None
             return body if isinstance(body, dict) else None
 
+        def control_device(self):
+            if args.no_auth or legacy_token: return None
+            header=self.headers.get("Authorization","")
+            if not header.startswith("Bearer "): return None
+            return find_device_by_token(data_dir,header[7:].strip())
+
+        def control_reply(self,status,obj):
+            return self.reply(status,json.dumps(obj,ensure_ascii=False).encode("utf-8"),"application/json; charset=utf-8")
+
         def do_GET(self):
             path = urlsplit(self.path).path
             if path == "/":
                 return self.reply(200, page, "text/html; charset=utf-8")
+            if path == "/api/v1/control":
+                device=self.control_device()
+                if not device: return self.control_reply(401,{"error":"unauthorized"})
+                return self.control_reply(200,control.status(device))
             if path != "/api/v1/metrics":
                 return self.reply(404, b"Not found", "text/plain")
             if not args.no_auth:
@@ -843,6 +858,13 @@ def main(diagnostic_output=False):
 
         def do_POST(self):
             path = urlsplit(self.path).path
+            if path == "/api/v1/control":
+                device=self.control_device()
+                if not device: return self.control_reply(401,{"error":"unauthorized"})
+                if self.headers.get("Content-Type","").split(";")[0].strip().lower()!="application/json":
+                    return self.control_reply(415,{"error":"json_required"})
+                status,result=control.run(device,self.read_json())
+                return self.control_reply(status,result)
             if path != "/api/v1/pair":
                 return self.reply(404, b"Not found", "text/plain")
             body = self.read_json()
@@ -956,7 +978,8 @@ def main(diagnostic_output=False):
             try:
                 run_tray(data_dir, stop, server, pair_urls, sys.argv[1:], args.update_health_file, sampler,
                          hidden=args.hidden, instance=instance, connection_urls=[(ip_label(a, iface_by_addr.get(a,"")), u.split("#",1)[0]) for a,u in urls],
-                         paired_count=lambda:len(load_devices(data_dir)))
+                         paired_count=lambda:len(load_devices(data_dir)),control=control,
+                         devices=lambda:load_devices(data_dir))
             finally:
                 server.shutdown()
         else:

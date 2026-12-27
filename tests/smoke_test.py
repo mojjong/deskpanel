@@ -147,6 +147,10 @@ def main():
             status, body = request(base, "/api/v1/pair", {"code": pair, "device_name": "ci-smoke-test"})
             assert status == 200
             token = json.loads(body)["token"]
+            assert request(base, "/api/v1/control")[0] == 401
+            assert request(base, "/api/v1/control",token=token)[0] == 200
+            assert json.loads(request(base, "/api/v1/control",token=token)[1])["allowed"] is False
+            assert request(base, "/api/v1/control",{"id":"test1","actions":["mute"]},token)[0] == 403
             assert request(base, "/api/v1/pair", {"code": pair})[0] == 403
             data = (data_dir / "devices.json").read_text(encoding="utf-8")
             assert token not in data

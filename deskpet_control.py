@@ -1,0 +1,169 @@
+"""Opt-in, per-device, locally approved Windows controls. No shell or remote paths."""
+import ctypes
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import threading
+import time
+import uuid
+
+BASE = {
+    "volume_up": ("볼륨 업", "+", (0xAF,)),
+    "volume_down": ("볼륨 다운", "−", (0xAE,)),
+    "mute": ("음소거", "♫", (0xAD,)),
+    "previous": ("이전 곡", "⏮", (0xB1,)),
+    "play_pause": ("재생 / 정지", "▶", (0xB3,)),
+    "next": ("다음 곡", "⏭", (0xB0,)),
+}
+EXTRA = {
+    "desktop": ("바탕화면", "⊞", (0x5B, 0x44)),
+    "capture": ("화면 캡처", "▣", (0x5B, 0x10, 0x53)),
+}
+ID = re.compile(r"^[a-z0-9_]{1,48}$")
+KEYS = {"CTRL":0x11,"ALT":0x12,"SHIFT":0x10,"WIN":0x5B,
+        **{chr(k): k for k in range(0x41,0x5B)}, **{str(k):0x30+k for k in range(10)},
+        **{"F"+str(k):0x6f+k for k in range(1,13)}}
+
+def parse_shortcut(text):
+    parts=[p.strip().upper() for p in text.split("+")]
+    if not 2 <= len(parts) <= 4 or len(set(parts))!=len(parts) or not all(p in KEYS for p in parts):
+        raise ValueError("예: CTRL+SHIFT+S")
+    if any(p not in ("CTRL","ALT","SHIFT","WIN") for p in parts[:-1]) or parts[-1] in ("CTRL","ALT","SHIFT","WIN"):
+        raise ValueError("수정 키 + 마지막 일반 키 형식")
+    # No OS launch shell, security shortcuts, or arbitrary text input.
+    if "WIN" in parts or ("ALT" in parts and parts[-1] in ("F4","F2")):
+        raise ValueError("Windows 키 및 시스템 종료 단축키는 지원하지 않습니다.")
+    return [KEYS[p] for p in parts]
+
+def normal_windows():
+    if os.name!="nt": return False
+    try: return not bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except OSError: return False
+
+def send_keys(keys):
+    u=ctypes.windll.user32
+    pushed=[]
+    try:
+        for key in keys:
+            u.keybd_event(key,0,0,0); pushed.append(key)
+    finally:
+        for key in reversed(pushed):
+            u.keybd_event(key,0,2,0)
+
+def execute(action):
+    if not normal_windows(): raise RuntimeError("Windows 일반 권한 실행 필요")
+    if action["kind"]=="keys":
+        send_keys(action["keys"])
+    elif action["kind"]=="app":
+        p=Path(action["path"])
+        if not p.is_absolute() or p.suffix.lower()!=".exe" or not p.is_file():
+            raise RuntimeError("PC에 등록된 실행 파일 없음")
+        subprocess.Popen([str(p)],cwd=str(p.parent),shell=False,
+                         stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    else: raise ValueError("unknown_action")
+
+def foreground():
+    if os.name!="nt": return ""
+    try:
+        import psutil
+        u=ctypes.windll.user32
+        u.GetForegroundWindow.restype=ctypes.c_void_p
+        pid=ctypes.c_ulong()
+        u.GetWindowThreadProcessId(ctypes.c_void_p(u.GetForegroundWindow()),ctypes.byref(pid))
+        return psutil.Process(pid.value).name().lower()[:100]
+    except Exception: return ""
+
+class ControlService:
+    def __init__(self,data_dir,runner=execute,available=normal_windows):
+        self.path=Path(data_dir)/"control.json"
+        self.runner=runner
+        self.available=available
+        self.lock=threading.RLock()
+        self.last=0.0
+        self.seen={}
+        self.config={"approved":[],"actions":[],"foreground":False}
+        try:
+            cfg=json.loads(self.path.read_text(encoding="utf-8"))
+            if isinstance(cfg,dict):
+                self.config["approved"]=[x for x in cfg.get("approved",[]) if isinstance(x,str)][:100]
+                self.config["foreground"]=cfg.get("foreground") is True
+                for a in cfg.get("actions",[])[:50]:
+                    if isinstance(a,dict) and ID.fullmatch(str(a.get("id",""))) and a.get("kind") in ("keys","app"):
+                        self.config["actions"].append(a)
+        except (OSError,ValueError,TypeError,AttributeError): pass
+
+    def save(self):
+        self.path.parent.mkdir(parents=True,exist_ok=True)
+        tmp=self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.config,ensure_ascii=False,indent=2),encoding="utf-8")
+        os.replace(tmp,self.path)
+
+    def approved(self,device):
+        return bool(device and self.available() and device.get("id") in self.config["approved"])
+
+    def set_approved(self,ids,foreground_enabled):
+        with self.lock:
+            self.config["approved"]=list(dict.fromkeys(ids))[:100]
+            self.config["foreground"]=bool(foreground_enabled)
+            self.save()
+
+    def add(self,name,kind,value):
+        with self.lock:
+            if len(self.config["actions"])>=50: raise ValueError("최대 50개 등록")
+            name=str(name).strip()[:35]
+            if not name: raise ValueError("이름을 입력하세요.")
+            a={"id":"custom_"+uuid.uuid4().hex[:16],"label":name,"icon":"◇","kind":kind}
+            if kind=="keys": a["keys"]=parse_shortcut(value)
+            elif kind=="app":
+                path=Path(value)
+                if not path.is_absolute() or path.suffix.lower()!=".exe" or not path.is_file():
+                    raise ValueError("로컬 EXE 파일을 선택하세요.")
+                a["path"]=str(path.resolve())
+            else: raise ValueError("지원되지 않는 등록 형식")
+            self.config["actions"].append(a);self.save()
+
+    def remove(self,aid):
+        with self.lock:
+            self.config["actions"]=[a for a in self.config["actions"] if a["id"]!=aid]
+            self.save()
+
+    def actions(self):
+        result={k:{"id":k,"label":v[0],"icon":v[1],"kind":"keys","keys":list(v[2])}
+                for k,v in {**BASE,**EXTRA}.items()}
+        result.update({a["id"]:a for a in self.config["actions"] if a["id"].startswith("custom_")})
+        return result
+
+    def status(self,device):
+        with self.lock:
+            allowed=self.approved(device)
+            return {"allowed":allowed,"available":self.available(),
+                    "actions":[{**{k:a[k] for k in ("id","label","icon")}, "pro":a["id"].startswith("custom_") and a["kind"]=="keys"} for a in self.actions().values()] if allowed else [],
+                    "foreground":foreground() if allowed and self.config["foreground"] else ""}
+
+    def run(self,device,body):
+        if not isinstance(body,dict) or set(body)!={"id","actions"}:
+            return 400,{"error":"invalid_request"}
+        rid=body["id"]; ids=body["actions"]
+        if not isinstance(rid,str) or not ID.fullmatch(rid) or not isinstance(ids,list) or not 1<=len(ids)<=5 or not all(isinstance(a,str) and ID.fullmatch(a) for a in ids):
+            return 400,{"error":"invalid_request"}
+        if not self.lock.acquire(blocking=False): return 429,{"error":"busy"}
+        try:
+            if not self.approved(device): return 403,{"error":"control_not_approved"}
+            actions=self.actions()
+            if any(a not in actions for a in ids): return 400,{"error":"unknown_action"}
+            key=(device["id"],rid)
+            if key in self.seen: return 409,{"error":"duplicate_request"}
+            now=time.monotonic()
+            if now-self.last<.35: return 429,{"error":"busy"}
+            self.last=now
+            self.seen[key]=now
+            if len(self.seen)>256: self.seen.pop(next(iter(self.seen)))
+            try:
+                for a in ids:
+                    self.runner(actions[a])
+                    if len(ids)>1: time.sleep(.12)
+            except Exception: return 500,{"error":"action_failed"}
+            return 200,{"ok":True}
+        finally: self.lock.release()

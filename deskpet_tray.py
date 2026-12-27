@@ -28,7 +28,7 @@ def set_console(show):
         if show or count<=2:
             ctypes.windll.user32.ShowWindow(hwnd,5 if show else 0)
 
-def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None, sampler=None, *, hidden=False, instance=None, connection_urls=(), paired_count=lambda:0):
+def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None, sampler=None, *, hidden=False, instance=None, connection_urls=(), paired_count=lambda:0, control=None, devices=lambda:[]):
     import tkinter as tk
     from tkinter import ttk, messagebox
     import pystray
@@ -66,6 +66,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
     driver_marker=Path(data_dir)/'sensor-driver-prompted'
     qr_window=None
     log_window=None
+    control_window=None
     exiting=False
 
     def post(fn):
@@ -115,6 +116,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         root.focus_force()
 
     def hide_dashboard():
+        if control_window is not None and control_window.winfo_exists(): control_window.destroy()
         if qr_window is not None and qr_window.winfo_exists(): qr_window.destroy()
         if log_window is not None and log_window.winfo_exists(): log_window.destroy()
         root.withdraw()
@@ -137,6 +139,53 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
             output.see("end")
         ttk.Button(log_window,text="새로 고침",command=refresh_log).pack(pady=(0,8))
         refresh_log()
+
+    def show_control():
+        nonlocal control_window
+        if not control: return
+        if control_window is not None and control_window.winfo_exists():
+            control_window.lift();return
+        from tkinter import filedialog, simpledialog
+        win=tk.Toplevel(root);control_window=win
+        win.title("DeskPanel · PC 제어 권한")
+        win.geometry("550x520");win.transient(root)
+        ttk.Label(win,text="원격 제어 허용 기기",font=("Segoe UI",13,"bold")).pack(anchor="w",padx=14,pady=(14,4))
+        ttk.Label(win,text="신뢰하는 기기만 선택하세요. LAN HTTP는 암호화되지 않습니다.",wraplength=510).pack(anchor="w",padx=14)
+        peers=tk.Listbox(win,selectmode="multiple",height=5,exportselection=False)
+        peers.pack(fill="x",padx=14,pady=8)
+        records=devices()
+        for n,d in enumerate(records):
+            peers.insert("end",f"{d.get('name','기기')} · {d.get('id','')}")
+            if d.get("id") in control.config["approved"]: peers.selection_set(n)
+        fg=tk.BooleanVar(value=control.config["foreground"])
+        ttk.Checkbutton(win,text="승인 기기에 현재 프로그램 이름 보내기 (자동 프로필용)",variable=fg).pack(anchor="w",padx=12)
+        def save_control():
+            try:
+                control.set_approved([records[i]["id"] for i in peers.curselection()],fg.get())
+                messagebox.showinfo("PC 제어","권한 저장 완료",parent=win)
+            except Exception as e: messagebox.showerror("PC 제어",str(e),parent=win)
+        ttk.Button(win,text="기기 승인 저장",command=save_control).pack(anchor="w",padx=14,pady=7)
+        ttk.Separator(win).pack(fill="x",padx=14,pady=4)
+        ttk.Label(win,text="PC에서 승인한 사용자 동작",font=("Segoe UI",12,"bold")).pack(anchor="w",padx=14,pady=5)
+        acts=tk.Listbox(win,height=6,exportselection=False);acts.pack(fill="both",expand=True,padx=14,pady=4)
+        def refresh():
+            acts.delete(0,"end")
+            for a in control.config["actions"]: acts.insert("end",a["label"]+" · "+a["kind"])
+        def add(kind):
+            label=simpledialog.askstring("동작 이름","버튼 이름",parent=win)
+            if not label:return
+            val=filedialog.askopenfilename(parent=win,filetypes=[("Windows 실행 파일","*.exe")]) if kind=="app" else simpledialog.askstring("단축키","예: Ctrl+Shift+S (Windows 키 제외)",parent=win)
+            if not val:return
+            try: control.add(label,kind,val);refresh()
+            except Exception as e:messagebox.showerror("동작 등록",str(e),parent=win)
+        def remove():
+            sel=acts.curselection()
+            if sel:control.remove(control.config["actions"][sel[0]]["id"]);refresh()
+        buttons=ttk.Frame(win);buttons.pack(fill="x",padx=14,pady=(4,14))
+        ttk.Button(buttons,text="프로그램 등록",command=lambda:add("app")).pack(side="left")
+        ttk.Button(buttons,text="단축키 등록",command=lambda:add("keys")).pack(side="left",padx=5)
+        ttk.Button(buttons,text="삭제",command=remove).pack(side="left")
+        refresh()
 
     def show_pair():
         nonlocal qr_window
@@ -324,7 +373,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
     dashboard=build_dashboard(root,VERSION,root_photo,show_pair=show_pair,check_update=lambda:check(True),
         toggle_auto=toggle,toggle_startup=toggle_startup,setup_permission=lambda:setup_permission(True),
         setup_driver=lambda:setup_driver(True),remove_permission=lambda:setup_permission(True,True),
-        show_logs=show_logs,quit_agent=quit_agent,hide=hide_dashboard,can_update=can_update,can_startup=can_startup)
+        show_logs=show_logs,show_control=show_control,quit_agent=quit_agent,hide=hide_dashboard,can_update=can_update,can_startup=can_startup)
     def refresh_dashboard():
         if exiting: return
         if root.state()!="withdrawn":
@@ -345,6 +394,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
     icon=pystray.Icon("DeskPetAgent",img,f"DeskPet Agent {VERSION}",
         pystray.Menu(item("관리 화면 열기",show_dashboard,default=True),
                      item("PC 연결 / QR",lambda:(show_dashboard(),show_pair())),
+                     item("PC 제어 권한 설정",lambda:(show_dashboard(),show_control())),
                      item("지금 업데이트 확인",lambda:check(True),enabled=can_update),
                      item("자동 업데이트",toggle,checked=lambda _: auto,enabled=can_update),
                      item("Windows 로그인 시 자동 실행",toggle_startup,checked=lambda _: startup,enabled=can_startup),

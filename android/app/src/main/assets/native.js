@@ -225,6 +225,7 @@
     e.preventDefault(); e.stopImmediatePropagation(); DeskPetNative.unpair();
   }, true);
   window.deskpetNativeConnection = function (address, mode) {
+    window.__deckNativeOrigin=address||'';
     label.textContent = address || '연결된 PC 없음';
     if (mode === 'live') { window.deskpet.setSource('live'); window.deskpet.closeDrawer(); }
     else if (mode === 'sim') window.deskpet.setSource('sim');

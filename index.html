@@ -819,6 +819,71 @@ body.night .conn-chip[data-conn="offline"] i{animation:none}
 }
 .reset-actions{display:flex;flex-wrap:wrap;gap:7px}
 .reset-actions button:disabled{opacity:.45;cursor:default}
+
+/* DeskPanel modes — header occupies its own row; no bottom navigator. */
+.screen{--mode-head:clamp(30px,10vh,42px)}
+.mode-head{position:absolute;top:0;left:0;right:0;height:var(--mode-head);display:flex;align-items:center;justify-content:space-between;gap:5px;padding:3px clamp(5px,1.4vw,14px);background:#0b171b;z-index:15;border-bottom:1px solid #263e42;color:#8eb7ac}
+.mode-brand{font:700 clamp(9px,1.7vw,14px) var(--mono);letter-spacing:.06em;white-space:nowrap}
+.mode-tabs{display:flex;gap:3px;background:#14262b;border-radius:8px;padding:3px}
+.mode-tabs button,.deck-toolbar button{border:1px solid transparent;background:transparent;color:#9db9b5;border-radius:5px;padding:4px clamp(7px,1.4vw,16px);font-size:clamp(10px,2.9vh,14px);white-space:nowrap;cursor:pointer}
+.mode-tabs button[aria-pressed=true]{background:#2f5a51;color:#d8ffea;border-color:#497e70;font-weight:bold}
+.mode-side{display:flex;gap:8px;align-items:center;padding-right:clamp(28px,5vw,52px);font:700 clamp(9px,2.6vh,13px) var(--mono)}
+.mode-side [data-conn=live]{color:#80e7ae}.mode-side [data-conn=offline],.mode-side [data-conn=retry]{color:#ffb783}
+.screen>.corner,body.native-app .screen>.corner{height:var(--mode-head);width:clamp(26px,5vw,44px);top:0;right:2px;opacity:1}
+.screen>.live{height:calc(100% - var(--mode-head));margin-top:var(--mode-head);min-height:0}
+body.native-app .screen>.live .panel{padding-top:clamp(3px,1.5vh,8px);padding-bottom:clamp(3px,1vh,8px)}
+.screen .live[data-view=pet] .deck{display:none!important}
+.screen .live[data-view=hybrid]{grid-template-columns:minmax(0,36fr) minmax(0,64fr)!important;gap:5px;padding:5px}
+.screen .live[data-view=control]{grid-template-columns:minmax(0,1fr)!important;padding:5px}
+.live[data-view=hybrid] .stage,.live[data-view=control] .stage,.live[data-view=control] .panel{display:none!important}
+.screen .live[data-view=hybrid] .panel{padding:clamp(4px,1.5vh,9px)!important;gap:clamp(4px,1.3vh,9px)!important;justify-content:space-between!important;background:#112127;border:1px solid #29414a;border-radius:10px}
+.live[data-view=hybrid] .clock{font-size:clamp(24px,min(7vw,18vh),80px)!important}
+.live[data-view=hybrid] .clock .clk-ss{font-size:.24em}
+.live[data-view=hybrid] .date-line{font-size:clamp(10px,min(1.8vw,3.6vh),17px)!important}
+.live[data-view=hybrid] #nativeWeather strong{font-size:clamp(15px,min(3vw,8vh),35px)!important}
+.live[data-view=hybrid] #nativeWeather{max-width:100px!important}
+.live[data-view=hybrid] #pcStrip{display:none!important}
+.live[data-view=hybrid] #pcStatus .pc-grid{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto auto auto!important;gap:3px!important}
+.live[data-view=hybrid] #pcStatus .pc-card{height:auto!important;grid-template-columns: auto 1fr;grid-template-rows:auto auto!important;padding:4px 6px!important;gap:3px!important}
+.live[data-view=hybrid] #pcStatus .pc-card-vals{justify-content:flex-end;gap:8px}
+.live[data-view=hybrid] #pcStatus .pc-usage{font-size:clamp(13px,4.6vh,22px)!important}
+.live[data-view=hybrid] #pcStatus .pc-temp{font-size:clamp(11px,3.7vh,18px)!important}
+.live[data-view=hybrid] #pcStatus .pc-meter{grid-column:1/-1;height:3px!important}
+.live[data-view=hybrid] #pcCardRam .pc-meter{grid-column:auto;height:7px!important}
+.live[data-view=hybrid] #pcStatus .sec-head{display:none}
+.deck{display:flex;flex-direction:column;min-width:0;min-height:0;gap:5px;padding:3px}
+.deck-toolbar{display:flex;align-items:center;justify-content:space-between;gap:3px;flex:none;color:#9ebeb7;font-size:clamp(9px,2.5vh,13px)}
+.deck-toolbar button{background:#182c32;border-color:#36514f;padding:3px 9px}
+.deck-toolbar button:disabled{opacity:.35}
+.deck-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:5px;flex:1;min-height:0}
+.live[data-view=control] .deck-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+.deck-key{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:0;min-width:0;gap:3px;background:#14272d;border:1px solid #35514f;border-radius:9px;color:#d8ebe4;font-size:clamp(10px,2.7vh,14px);padding:2px;overflow:hidden;touch-action:manipulation}
+.deck-key:active{background:#31584f}
+.deck-key:disabled{opacity:.36}
+.deck-key .deck-icon{font-weight:700;font-size:clamp(17px,6vh,32px);color:#92dec8;line-height:1}
+.deck-key .deck-icon img{max-width:clamp(20px,9vh,42px);max-height:clamp(20px,9vh,42px);object-fit:contain}
+.deck-key .deck-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.deck-key.is-empty{border-style:dashed;background:#0b181d;color:#7faaa1}
+.deck-key[data-edit=true]{border-color:#82c4af}
+body.night .deck-key{background:#1c1712;border-color:#483729;color:#c6a281}
+body.night .deck-icon{color:#e4ab72}
+body.night .deck-key img{display:none}
+.deck-editor{position:absolute;inset:0;z-index:50;background:#0d191ef5;color:#d7eee7;padding:12px;overflow:auto;font:13px var(--sans)}
+.deck-editor h3{margin:0 0 8px;font-size:16px}
+.deck-editor .edit-row{display:flex;align-items:center;gap:8px;margin:6px 0;flex-wrap:wrap}
+.deck-editor input,.deck-editor select,.deck-editor textarea,.deck-editor button{background:#20343a;color:#e3f5ef;border:1px solid #40605c;border-radius:5px;padding:7px;max-width:100%;font:inherit}
+.deck-editor textarea{width:100%;min-height:80px}
+.deck-editor label{color:#a7c6bf}
+.deck-editor button{cursor:pointer}
+.deck-editor button:disabled{opacity:.4}
+@media(max-height:330px) and (orientation:landscape){
+ body.native-app .screen>.live[data-view=pet] .panel{gap:2px;padding-top:2px;padding-bottom:2px}
+ body.native-app .screen>.live[data-view=pet] .clock{font-size:clamp(30px,min(11vw,23vh),100px)}
+ body.native-app .screen>.live[data-view=pet] #pcStatus .pc-card{height:clamp(54px,17vh,80px)}
+ .live[data-view=hybrid] .clock{font-size:clamp(22px,min(6vw,16vh),60px)!important}
+ .deck-grid{gap:3px}.deck-key{gap:1px}
+}
+
 </style>
 </head>
 <body>
@@ -2294,6 +2359,7 @@ body.night .conn-chip[data-conn="offline"] i{animation:none}
   }
   function syncGifStageView(){
     if (!el.petGif || !el.gifStill || !el.pet) return;
+    if (el.live.getAttribute("data-view") === "hybrid" || el.live.getAttribute("data-view") === "control") { clearPetGifSrc(); hideStageGif(); gifView.key=""; return; }
     var target = desiredGif();
     var night = isNight();
     var nv = gifNextView(gifView, target, night);
@@ -3258,7 +3324,7 @@ body.night .conn-chip[data-conn="offline"] i{animation:none}
   /* ======================= main draw ======================= */
   var drawRaf = 0;
   function syncDrawLoop(){
-    var want = !gifStageActive() && !document.hidden;
+    var want = el.live.getAttribute("data-view") !== "hybrid" && el.live.getAttribute("data-view") !== "control" && !gifStageActive() && !document.hidden;
     if (want && !drawRaf){ lastNow = 0; drawRaf = requestAnimationFrame(tick); }
     else if (!want && drawRaf){ cancelAnimationFrame(drawRaf); drawRaf = 0; }
   }
@@ -3892,8 +3958,223 @@ body.night .conn-chip[data-conn="offline"] i{animation:none}
     setInterval(tickClock, 1000);
   }
 
+
+  /* DeskPanel v0.5.20 — local layouts; control transport only to paired PC. */
+  var DECK_KEY='deskpet.control.layout.v1';
+  var BASE_BUTTONS=[
+    {id:'volume_up',label:'볼륨 업',icon:'+'},{id:'volume_down',label:'볼륨 다운',icon:'−'},
+    {id:'mute',label:'음소거',icon:'♫'},{id:'previous',label:'이전 곡',icon:'⏮'},
+    {id:'play_pause',label:'재생 / 정지',icon:'▶'},{id:'next',label:'다음 곡',icon:'⏭'}
+  ];
+  var deckData={view:'pet',pages:[{name:'기본',profile:'',buttons:[]}],page:0};
+  var deckRemote={allowed:false,actions:[],foreground:''};
+  var deckPending={}, deckBusy=false, deckEdit=false, deckRendered='', deckTimer=0, deckHash='';
+  var deckMsg='', deckSeq=0;
+  function safeDeckImage(data){
+    if(typeof data!=='string'||data.length>100000||!/^data:image\/(png|gif);base64,[A-Za-z0-9+/=]+$/.test(data))return '';
+    try{
+      var raw=atob(data.split(',')[1]),bytes=new Uint8Array(raw.length);
+      if(raw.length>65536)return '';
+      for(var j=0;j<raw.length;j++)bytes[j]=raw.charCodeAt(j);
+      if(data.indexOf('data:image/gif')===0){
+        var info=validateGifBytes('image/gif',bytes.length,bytes);
+        return info.ok&&info.width<=160&&info.height<=160&&info.frames<=30?data:'';
+      }
+      if(bytes.length<24||bytes[0]!==137||bytes[1]!==80||bytes[2]!==78||bytes[3]!==71)return '';
+      var dv=new DataView(bytes.buffer),w=dv.getUint32(16),h=dv.getUint32(20);
+      return w>0&&h>0&&w<=160&&h<=160?data:'';
+    }catch(e){return '';}
+  }
+  function safeButton(b){
+    if (!b || !Array.isArray(b.ids) || b.ids.length<1 || b.ids.length>5 || !b.ids.every(function(a){return typeof a==='string'&&/^[a-z0-9_]{1,48}$/.test(a);})) return null;
+    return {label:String(b.label||'동작').slice(0,35),icon:String(b.icon||'◇').slice(0,4),ids:b.ids,
+      image:safeDeckImage(b.image)};
+  }
+  function sanitizeDeck(data){
+    if(!data||!Array.isArray(data.pages))throw Error('백업 형식 오류');
+    var pages=data.pages.slice(0,12).map(function(p){
+      p=p||{};
+      var buttons=Array.isArray(p.buttons)?p.buttons.slice(0,15).map(safeButton):[];
+      return {name:String(p.name||'페이지').slice(0,24),profile:String(p.profile||'').slice(0,100).toLowerCase(),buttons:buttons};
+    });
+    return {view:['pet','hybrid','control'].indexOf(data.view)>=0?data.view:'pet',pages:pages.length?pages:[{name:'기본',profile:'',buttons:[]}],page:Math.max(0,Math.min(pages.length-1,Math.floor(Number(data.page))||0))};
+  }
+  function loadDeck(){try{var raw=localStorage.getItem(DECK_KEY);if(raw)deckData=sanitizeDeck(JSON.parse(raw));}catch(e){}}
+  function saveDeck(){try{localStorage.setItem(DECK_KEY,JSON.stringify(deckData));return true;}catch(e){deckMsg='저장 공간 부족';return false;}}
+  function activePage(){return deckData.pages[PRO_ENABLED?Math.min(deckData.page,deckData.pages.length-1):0];}
+  function currentButtons(){
+    var p=activePage(),out=[];
+    for(var i=0;i<15;i++){
+      if (!PRO_ENABLED && i<6) { var b=BASE_BUTTONS[i];out.push({ids:[b.id],label:b.label,icon:b.icon,image:''});continue; }
+      if (!PRO_ENABLED && i>=8){out.push(null);continue;}
+      var stored=p.buttons[i];
+      if(!PRO_ENABLED && stored && (stored.ids.length!==1 || (deckRemote.actions||[]).some(function(a){return a.id===stored.ids[0]&&a.pro;})))stored=null;
+      if(stored)out.push(stored);
+      else if(i<6){var b=BASE_BUTTONS[i];out.push({ids:[b.id],label:b.label,icon:b.icon,image:''});}
+      else out.push(null);
+    }
+    return out;
+  }
+  function newDeckId(){return 'r'+Date.now().toString(36)+'_'+(++deckSeq).toString(36)+'_'+Math.random().toString(36).slice(2,8);}
+  window.deskpetControlResponse=function(id,code,raw){
+    var p=deckPending[id];if(!p)return;delete deckPending[id];clearTimeout(p.timer);
+    try{p.resolve({code:code,data:JSON.parse(raw)});}catch(e){p.reject(e);}
+  };
+  function deckRequest(payload){
+    if(S.pc.source!=='live')return Promise.reject(Error('LIVE 연결 필요'));
+    var id=newDeckId();
+    if(window.DeskPetNative&&typeof DeskPetNative.control==='function'){
+      return new Promise(function(resolve,reject){
+        deckPending[id]={resolve:resolve,reject:reject,timer:setTimeout(function(){delete deckPending[id];reject(Error('응답 시간 초과'));},7000)};
+        try{DeskPetNative.control(id,payload?JSON.stringify(payload):'');}catch(e){clearTimeout(deckPending[id].timer);delete deckPending[id];reject(e);}
+      });
+    }
+    var token=liveToken();if(!token)return Promise.reject(Error('인증 필요'));
+    var endpoint=liveEndpoint().replace(/\/api\/v1\/metrics$/,'/api/v1/control');
+    var opts={method:payload?'POST':'GET',headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error'};
+    if(payload){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(payload);}
+    var ctrl=window.AbortController?new AbortController():null;
+    if(ctrl)opts.signal=ctrl.signal;
+    var timer=setTimeout(function(){if(ctrl)ctrl.abort();},5500);
+    return fetch(endpoint,opts).then(function(res){return res.json().then(function(data){return {code:res.status,data:data};});}).then(function(r){clearTimeout(timer);return r;},function(e){clearTimeout(timer);throw e;});
+  }
+  function controlStatus(){
+    if(deckData.view==='pet'||deckBusy||document.hidden)return;
+    if(S.pc.source!=='live'){deckRemote={allowed:false,actions:[],foreground:''};renderDeck();return;}
+    deckBusy=true;
+    var key=liveEndpoint()+'|'+liveToken()+'|'+(window.__deckNativeOrigin||'');
+    deckRequest(null).then(function(r){
+      if(key!==liveEndpoint()+'|'+liveToken()+'|'+(window.__deckNativeOrigin||''))return;
+      deckRemote=r.code===200&&r.data? r.data:{allowed:false,actions:[],foreground:''};
+      if(!deckRemote.allowed)deckMsg='PC에서 제어 권한 승인 필요';
+      else if(deckMsg==='PC에서 제어 권한 승인 필요')deckMsg='';
+      if(PRO_ENABLED&&deckRemote.foreground&&!deckEdit){
+        var at=deckData.pages.findIndex(function(p){return p.profile&&p.profile===deckRemote.foreground;});
+        if(at>=0&&deckData.page!==at){deckData.page=at;saveDeck();}
+      }
+    }).catch(function(){deckRemote={allowed:false,actions:[],foreground:''};deckMsg='PC 제어 연결 대기';}).then(function(){deckBusy=false;renderDeck();});
+  }
+  function runDeck(b){
+    if(deckEdit||deckBusy||!deckRemote.allowed||S.pc.source!=='live'||PC.state==='offline'||(!PRO_ENABLED&&(b.ids.length!==1||(deckRemote.actions||[]).some(function(a){return a.id===b.ids[0]&&a.pro;}))))return;
+    deckBusy=true;deckMsg='전송 중…';renderDeck();
+    deckRequest({id:newDeckId(),actions:b.ids}).then(function(r){
+      deckMsg=r.code===200?'동작 전송 완료':r.code===403?'PC에서 제어 권한 승인 필요':'전송 실패 ('+r.code+') · 일부 실행 가능';
+      if(r.code===403)deckRemote.allowed=false;
+    }).catch(function(){deckMsg='응답 없음 · 동작이 실행됐을 수 있음';}).then(function(){deckBusy=false;renderDeck();});
+  }
+  function node(tag,cls,txt){
+    var n=document.createElement(tag);if(cls)n.className=cls;if(txt!=null)n.textContent=txt;return n;
+  }
+  function button(text,fn){var b=node('button','',text);b.type='button';b.addEventListener('click',fn);return b;}
+  function setView(view){
+    if(['pet','hybrid','control'].indexOf(view)<0)return;
+    deckData.view=view;deckEdit=false;el.live.setAttribute('data-view',view);saveDeck();
+    Array.prototype.forEach.call(document.querySelectorAll('[data-view-choice]'),function(b){b.setAttribute('aria-pressed',String(b.dataset.viewChoice===view));});
+    syncGifStage();syncDrawLoop();fitCanvas();renderDeck();controlStatus();
+  }
+  function editLayer(){
+    var old=document.getElementById('deckEditor');if(old)old.remove();
+    var box=node('div','deck-editor');box.id='deckEditor';box.setAttribute('role','dialog');el.screen.appendChild(box);return box;
+  }
+  function editButton(index,b){
+    if(!PRO_ENABLED&&(index<6||index>7))return;
+    var box=editLayer(),page=activePage();
+    var heading=node('h3','', '버튼 설정');box.appendChild(heading);
+    var lbl=node('input');lbl.placeholder='버튼 이름';lbl.maxLength=35;lbl.value=b?b.label:'';
+    var row=node('div','edit-row');row.appendChild(node('label','','이름'));row.appendChild(lbl);box.appendChild(row);
+    var picks=[],list=BASE_BUTTONS.concat((deckRemote.actions||[]).filter(function(a){return !BASE_BUTTONS.some(function(x){return x.id===a.id;});}));
+    if(!PRO_ENABLED)list=list.filter(function(a){return !a.pro;});
+    var count=PRO_ENABLED?5:1;
+    for(var i=0;i<count;i++){
+      var select=node('select');select.appendChild(new Option(i===0?'동작 선택':'추가 동작 없음',''));
+      list.forEach(function(a){select.appendChild(new Option(a.label,a.id));});
+      if(b&&b.ids[i])select.value=b.ids[i];
+      picks.push(select);box.appendChild(select);
+    }
+    var image=b?b.image:'';
+    if(PRO_ENABLED){
+      var imageRow=node('div','edit-row'),file=node('input');file.type='file';file.accept='image/png,image/jpeg,image/gif,image/webp';
+      imageRow.appendChild(node('label','','아이콘 (64KB 이하)'));imageRow.appendChild(file);box.appendChild(imageRow);
+      file.onchange=function(){
+        var f=file.files&&file.files[0];if(!f||f.size>65536){deckMsg='아이콘은 64KB 이하';return;}
+        var fr=new FileReader();fr.onload=function(){
+          var data=String(fr.result||'');if(!/^data:image\/(png|jpeg|gif|webp);base64,/.test(data))return;
+          if(f.type==='image/gif'){image=safeDeckImage(data);if(!image)alert('GIF는 160×160, 30프레임, 15fps 이하');return;}
+          var im=new Image();im.onload=function(){
+            if(im.width>160||im.height>160){alert('아이콘은 160×160 이하');return;}
+            var cv=document.createElement('canvas');cv.width=im.width;cv.height=im.height;cv.getContext('2d').drawImage(im,0,0);
+            image=safeDeckImage(cv.toDataURL('image/png'));if(!image)alert('아이콘 저장 크기 초과');
+          };im.src=data;
+        };fr.readAsDataURL(f);
+      };
+      imageRow.appendChild(button('이미지 제거',function(){image='';file.value='';}));
+    }
+    var actions=node('div','edit-row');
+    actions.appendChild(button('저장',function(){
+      var ids=picks.map(function(s){return s.value;}).filter(Boolean);if(!ids.length){alert('동작을 선택하세요.');return;}
+      page.buttons[index]=safeButton({label:lbl.value||picks[0].options[picks[0].selectedIndex].text,ids:ids,icon:b?b.icon:'◇',image:image});
+      if(!saveDeck()){alert('저장 실패');return;}box.remove();renderDeck();
+    }));
+    actions.appendChild(button('초기화',function(){page.buttons[index]=null;saveDeck();box.remove();renderDeck();}));
+    actions.appendChild(button('취소',function(){box.remove();}));box.appendChild(actions);
+    box.appendChild(node('p','','프로그램·단축키는 PC의 제어 권한 설정에서 먼저 등록하세요.'));
+  }
+  function editPages(){
+    var box=editLayer(),p=activePage();box.appendChild(node('h3','','페이지 / 프로필 / 백업'));
+    if(!PRO_ENABLED){box.appendChild(node('p','','페이지, 자동 프로필, 백업은 PRO 기능입니다.'));box.appendChild(button('닫기',function(){box.remove();}));return;}
+    var name=node('input');name.value=p.name;name.maxLength=24;var profile=node('input');profile.placeholder='활성 프로그램 이름 (예: code.exe)';profile.value=p.profile;
+    var r=node('div','edit-row');r.appendChild(name);r.appendChild(profile);box.appendChild(r);
+    if(deckRemote.foreground)r.appendChild(button('현재 프로그램 지정',function(){profile.value=deckRemote.foreground;}));
+    r=node('div','edit-row');r.appendChild(button('저장',function(){p.name=name.value.slice(0,24)||'페이지';p.profile=profile.value.trim().toLowerCase().slice(0,100);saveDeck();box.remove();renderDeck();}));
+    r.appendChild(button('페이지 추가',function(){if(deckData.pages.length<12){deckData.pages.push({name:'페이지 '+(deckData.pages.length+1),profile:'',buttons:[]});deckData.page=deckData.pages.length-1;saveDeck();box.remove();renderDeck();}}));
+    r.appendChild(button('페이지 삭제',function(){if(deckData.pages.length>1&&confirm('이 페이지를 삭제할까요?')){deckData.pages.splice(deckData.page,1);deckData.page=0;saveDeck();box.remove();renderDeck();}}));box.appendChild(r);
+    var text=node('textarea');text.value=JSON.stringify(deckData);box.appendChild(node('p','','백업: 아래 JSON을 복사하거나 이전 백업을 붙여넣으세요. PC 권한/토큰은 포함되지 않습니다.'));box.appendChild(text);
+    r=node('div','edit-row');r.appendChild(button('복원',function(){try{if(text.value.length>2500000)throw Error('백업이 너무 큼');var old=deckData;deckData=sanitizeDeck(JSON.parse(text.value));if(!saveDeck()){deckData=old;throw Error('저장 실패');}box.remove();setView(deckData.view);}catch(e){alert('복원 실패: '+e.message);}}));r.appendChild(button('닫기',function(){box.remove();}));box.appendChild(r);
+  }
+  function renderDeck(){
+    var grid=document.getElementById('deckGrid');if(!grid)return;
+    var status=document.getElementById('modeLive');status.textContent=el.connLabel.textContent;status.dataset.conn=el.connChip.getAttribute('data-conn');
+    var msg=document.getElementById('deckMsg'),page=activePage();
+    msg.textContent=deckData.view==='pet'?'':(deckMsg||(!deckRemote.allowed?'PC 제어 권한 승인 필요':page.name));
+    document.getElementById('deckPage').textContent=PRO_ENABLED?page.name+' '+(deckData.page+1)+'/'+deckData.pages.length:'기본';
+    document.getElementById('deckEdit').textContent=deckEdit?'완료':'편집';
+    document.getElementById('deckPrev').disabled=!PRO_ENABLED||deckData.page<=0;
+    document.getElementById('deckNext').disabled=!PRO_ENABLED||deckData.page>=deckData.pages.length-1;
+    var buttons=currentButtons(),count=deckData.view==='hybrid'?9:15;
+    var key=JSON.stringify([buttons,deckData.view,deckEdit,deckBusy,deckRemote.allowed,PC.state,S.pc.source,PRO_ENABLED]);
+    if(key===deckRendered)return;deckRendered=key;grid.textContent='';
+    for(var i=0;i<count;i++)(function(index){
+      var b=buttons[index],k=node('button','deck-key');k.type='button';
+      var allowedEdit=PRO_ENABLED||(index===6||index===7);
+      k.dataset.edit=String(deckEdit&&allowedEdit);
+      if(!b)k.classList.add('is-empty');
+      var icon=node('span','deck-icon',b?b.icon:(allowedEdit?'+':'·'));
+      if(b&&b.image&&PRO_ENABLED){var im=node('img');im.src=b.image;im.alt='';icon.textContent='';icon.appendChild(im);}
+      k.appendChild(icon);k.appendChild(node('span','deck-name',b?b.label:allowedEdit?'버튼 추가':'PRO'));
+      k.disabled=deckEdit?!allowedEdit:(!b||deckBusy||!deckRemote.allowed||S.pc.source!=='live'||PC.state==='offline');
+      k.addEventListener('click',function(){if(deckEdit)editButton(index,b);else if(b)runDeck(b);});
+      grid.appendChild(k);
+    })(i);
+  }
+  function initDeck(){
+    loadDeck();
+    var head=node('nav','mode-head'),brand=node('span','mode-brand','DESKPANEL'),tabs=node('div','mode-tabs'),side=node('span','mode-side');
+    [['pet','펫'],['hybrid','하이브리드'],['control','컨트롤']].forEach(function(a){var b=button(a[1],function(){setView(a[0]);});b.dataset.viewChoice=a[0];tabs.appendChild(b);});
+    var status=node('span','','SIM');status.id='modeLive';side.appendChild(status);
+    head.appendChild(brand);head.appendChild(tabs);head.appendChild(side);el.screen.insertBefore(head,el.live);
+    var deck=node('section','deck'),toolbar=node('div','deck-toolbar'),msg=node('span','','');msg.id='deckMsg';toolbar.appendChild(msg);
+    var page=node('span','','');page.id='deckPage';toolbar.appendChild(page);
+    var prev=button('‹',function(){deckData.page=Math.max(0,deckData.page-1);saveDeck();renderDeck();});prev.id='deckPrev';toolbar.appendChild(prev);
+    var next=button('›',function(){deckData.page=Math.min(deckData.pages.length-1,deckData.page+1);saveDeck();renderDeck();});next.id='deckNext';toolbar.appendChild(next);
+    var edit=button('편집',function(){deckEdit=!deckEdit;renderDeck();});edit.id='deckEdit';toolbar.appendChild(edit);
+    toolbar.appendChild(button('페이지',editPages));deck.appendChild(toolbar);
+    var grid=node('div','deck-grid');grid.id='deckGrid';deck.appendChild(grid);el.live.appendChild(deck);
+    setView(deckData.view);setInterval(function(){renderDeck();},1000);setInterval(controlStatus,4000);
+  }
+
   // small debug / automation handle
   window.deskpet = {
+    setView: setView,
     action: doAction,
     setStage: function(s){ setStage(s); renderStageSeg(); },
     setNight: function(mode){ nightParam = null; S.nightMode = mode; saveSettings(); applyNight(); syncDrawer(); },
@@ -3917,7 +4198,7 @@ body.night .conn-chip[data-conn="offline"] i{animation:none}
     liveRetry: function(){ if (S.pc.source === 'live') startPolling(); },
     kick: kickPolling,
     /* v5 custom GIF 3-slot hooks (also used by a future Android WebView bridge) */
-    setPro: function(on){ PRO_ENABLED = !!on; renderGifRows(true); applyPcFx(); return PRO_ENABLED; },
+    setPro: function(on){ PRO_ENABLED = !!on; renderGifRows(true); applyPcFx(); renderDeck(); return PRO_ENABLED; },
     getPro: function(){ return PRO_ENABLED; },
     setGifSlot: function(slot, url){
       if (GIF_SLOTS.indexOf(slot) < 0) return false;
@@ -3953,6 +4234,7 @@ body.night .conn-chip[data-conn="offline"] i{animation:none}
   };
 
   boot();
+  initDeck();
 })();
 </script>
 </body>

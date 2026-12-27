@@ -9,6 +9,64 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, colorchooser, messagebox, simpledialog
 from deskpet_layout import default_layout, default_button, normalize_layout, normalize_button
+from deskpet_control import parse_shortcut
+
+# Text symbols are supported by Windows and Android without an icon font download.
+ICONS=(("기본 / 프로그램 자동",""),("재생","▶"),("일시정지","Ⅱ"),("정지","■"),("이전","⏮"),("다음","⏭"),("음악","♫"),
+       ("볼륨 업","+"),("볼륨 다운","−"),("홈","⌂"),("설정","⚙"),("검색","⌕"),("전원","⏻"),("실행","↗"),
+       ("새로고침","↻"),("저장","↓"),("폴더","▣"),("창","⊞"),("카메라","◉"),("별","★"),("하트","♥"),("체크","✓"),("도구","◆"),("기본 도형","◇"))
+
+def shortcut_from_key(key, modifiers):
+    key=str(key).upper()
+    if key in ("CONTROL_L","CONTROL_R","SHIFT_L","SHIFT_R","ALT_L","ALT_R","META_L","META_R","SUPER_L","SUPER_R"): return None
+    if key.startswith("KP_") and key[3:].isdigit():key=key[3:]
+    parts=[m for m in ("CTRL","ALT","SHIFT","WIN") if m in modifiers]+[key]
+    value="+".join(parts)
+    parse_shortcut(value)  # Same allowlist as execution; no global hooks or key logging.
+    return value
+
+def capture_shortcut(parent):
+    win=tk.Toplevel(parent);win.title("단축키 입력");win.transient(parent.winfo_toplevel());win.resizable(False,False)
+    ttk.Label(win,text="입력 칸을 클릭한 뒤 원하는 키 조합을 누르세요.",padding=12).pack()
+    value=tk.StringVar();hint=tk.StringVar(value="예: Ctrl + Shift + S (Windows 키 제외)")
+    field=ttk.Entry(win,textvariable=value,state="readonly",width=35,justify="center")
+    field.pack(padx=14,pady=4,ipady=10)
+    ttk.Label(win,textvariable=hint,wraplength=360,padding=10).pack()
+    buttons=ttk.Frame(win);buttons.pack(pady=(0,12))
+    result=[]
+    def press(event):
+        mods=set()
+        key=event.keysym
+        if os.name=="nt":
+            import ctypes
+            for m,keys in (("CTRL",(0x11,)),("ALT",(0x12,)),("SHIFT",(0x10,)),("WIN",(0x5B,0x5C))):
+                if any(ctypes.windll.user32.GetKeyState(k)&0x8000 for k in keys):mods.add(m)
+            vk=event.keycode
+            if 0x30<=vk<=0x39 or 0x41<=vk<=0x5A:key=chr(vk)
+            elif 0x70<=vk<=0x7B:key="F"+str(vk-0x70+1)
+            elif 0x60<=vk<=0x69:key=str(vk-0x60)
+        else:
+            if event.state&0x4:mods.add("CTRL")
+            if event.state&0x1:mods.add("SHIFT")
+            if event.state&(0x8|0x20000):mods.add("ALT")
+        try:
+            combo=shortcut_from_key(key,mods)
+            if combo is not None:value.set(combo);hint.set("입력 완료 · 등록을 누르세요.");ok.configure(state="normal")
+        except ValueError as e:
+            value.set("");hint.set(str(e));ok.configure(state="disabled")
+        return "break"
+    def accept():
+        if value.get():result.append(value.get());win.destroy()
+    ok=ttk.Button(buttons,text="등록",command=accept,state="disabled");ok.pack(side="left",padx=4)
+    ttk.Button(buttons,text="취소",command=win.destroy).pack(side="left")
+    field.bind("<KeyPress>",press)
+    win.wait_visibility();win.grab_set();field.focus_force();parent.wait_window(win)
+    return result[0] if result else None
+
+def choose_program(parent,initialdir=None):
+    return filedialog.askopenfilename(parent=parent,title="실행할 프로그램 선택",initialdir=initialdir or os.environ.get("ProgramFiles",str(Path.home())),
+                                      filetypes=[("Windows 실행 파일","*.exe")])
+
 
 BG="#101c21"; PANEL="#17282e"; EDGE="#29424a"; TEXT="#eaf6f4"; MUTED="#9eb7ba"; ACCENT="#80e7cc"; FONT="Segoe UI"
 
@@ -77,7 +135,17 @@ def build_editor(parent,layouts,control,devices,show_control):
     label(inspector,"이름",color=MUTED,bg=PANEL).pack(anchor="w",padx=10)
     name=tk.StringVar();ttk.Entry(inspector,textvariable=name).pack(fill="x",padx=10,pady=(0,4))
     label(inspector,"아이콘 문자",color=MUTED,bg=PANEL).pack(anchor="w",padx=10)
-    glyph=tk.StringVar(value="◇");ttk.Entry(inspector,textvariable=glyph).pack(fill="x",padx=10,pady=(0,4))
+    glyph=tk.StringVar(value="◇");icon_mode="auto";icon_choice=tk.StringVar()
+    glyph_picker=ttk.Combobox(inspector,textvariable=icon_choice,state="readonly",width=22)
+    glyph_picker.pack(fill="x",padx=10,pady=(0,4))
+    icon_options={f"{label}  {symbol}".rstrip():(symbol,"glyph" if symbol else "auto") for label,symbol in ICONS}
+    def glyph_changed(_=None):
+        nonlocal icon_mode
+        symbol,mode_value=icon_options.get(icon_choice.get(),(glyph.get(),"glyph"))
+        icon_mode=mode_value
+        if symbol:glyph.set(symbol)
+        apply_visual()
+    glyph_picker.bind("<<ComboboxSelected>>",glyph_changed)
     label(inspector,"동작 (최대 5개 순서대로)",color=MUTED,bg=PANEL).pack(anchor="w",padx=10)
     combos=[]
     for _ in range(5):
@@ -96,9 +164,10 @@ def build_editor(parent,layouts,control,devices,show_control):
     btn(edit_actions,"비우기",lambda:empty_slot()).pack(side="left",padx=3)
     btn(edit_actions,"초기화",lambda:reset_slot()).pack(side="left")
     reg=tk.Frame(inspector,bg=PANEL);reg.pack(fill="x",padx=10,pady=(0,5))
-    btn(reg,"프로그램 등록",lambda:register_app()).pack(side="left")
+    btn(reg,"프로그램 등록",lambda:register_direct()).pack(side="left")
     btn(reg,"단축키 등록",lambda:register_shortcut()).pack(side="left",padx=3)
     btn(reg,"아이콘 일괄 적용",lambda:bulk_icons()).pack(side="left",padx=2)
+    btn(reg,"설치 앱 검색",lambda:register_app()).pack(side="left",padx=2)
     footer=tk.Frame(outer,bg=BG);footer.grid(row=3,column=0,sticky="ew",pady=(8,0))
     for t,fn in (("페이지 추가",lambda:add_page()),("프로필 설정",lambda:profile()),("페이지 삭제",lambda:remove_page()),
                  ("백업",lambda:backup()),("복원",lambda:restore()),("제어 권한",show_control)):
@@ -167,19 +236,24 @@ def build_editor(parent,layouts,control,devices,show_control):
         return v
     def auto_image(v):
         ids=v.get("ids") or []
-        if not ids:return ""
+        if not ids or v.get("icon_mode")=="glyph":return ""
         return action_rows.get(ids[0],{}).get("icon_data","")
     def load_form():
-        nonlocal image,color,form_loading,saved_form
+        nonlocal image,color,form_loading,saved_form,icon_mode
         form_loading=True
         v=cell(selected) if mode.get()!="pet" else {"empty":True}
-        name.set(v.get("label",""));glyph.set(v.get("icon","◇"));image=v.get("image","");color=v.get("color","")
+        name.set(v.get("label",""));glyph.set(v.get("icon","◇"));image=v.get("image","");color=v.get("color","");icon_mode=v.get("icon_mode","auto")
+        opts=dict(icon_options)
+        if icon_mode=="glyph" and not any(symbol==glyph.get() and m=="glyph" for symbol,m in opts.values()):
+            opts["기존 아이콘  "+glyph.get()]=(glyph.get(),"glyph")
+        picked=next((k for k,(symbol,m) in opts.items() if m==icon_mode and (m=="auto" or symbol==glyph.get())),next(iter(opts)))
+        glyph_picker.configure(values=list(opts));icon_choice.set(picked)
         img_label.set("사용자 지정" if image else "프로그램 자동" if auto_image(v) else "기본");color_label.set(color or "기본")
         rev={val:key for key,val in actions.items()}
         ids=v.get("ids",[])
         for i,c in enumerate(combos):c.set(rev.get(ids[i],"") if i<len(ids) else "")
         form_loading=False;saved_form=form_signature()
-    def form_signature():return (name.get(),glyph.get(),tuple(c.get() for c in combos),image,color)
+    def form_signature():return (name.get(),glyph.get(),tuple(c.get() for c in combos),image,color,icon_mode)
     def draw():
         nonlocal grid_buttons,photos
         for c in preview.winfo_children():c.destroy()
@@ -241,25 +315,32 @@ def build_editor(parent,layouts,control,devices,show_control):
         except (OSError,ValueError) as e:messagebox.showerror("아이콘",str(e),parent=outer)
     def clear_image():
         nonlocal image
-        image="";img_label.set("프로그램 자동" if action_rows.get(actions.get(combos[0].get(),""),{}).get("icon_data") else "기본")
+        image="";img_label.set("프로그램 자동" if icon_mode=="auto" and action_rows.get(actions.get(combos[0].get(),""),{}).get("icon_data") else "기본")
     def primary_changed(_=None):
         a=action_rows.get(actions.get(combos[0].get(),""),{})
         if not name.get().strip() and a:name.set(a["label"])
-        if not image:img_label.set("프로그램 자동" if a.get("icon_data") else "기본")
+        if not image:img_label.set("프로그램 자동" if a.get("icon_data") and icon_mode=="auto" else "기본")
     combos[0].bind("<<ComboboxSelected>>",primary_changed)
     def choose_color():
         nonlocal color
         _,v=colorchooser.askcolor(color or "#20373d",parent=outer)
-        if v:color=v;color_label.set(v)
+        if v:color=v.lower();color_label.set(color);apply_visual()
     def clear_color():
         nonlocal color
-        color="";color_label.set("기본")
+        color="";color_label.set("기본");apply_visual()
+    def apply_visual():
+        if mode.get()=="pet":return
+        if any(c.get() in actions for c in combos):
+            apply_button()
+        elif selected<len(grid_buttons):
+            grid_buttons[selected].configure(bg=color or "#20373d")
+            note.set("동작 선택 후 저장 및 동기화")
     def apply_button():
         if mode.get()=="pet":return False
         ids=[actions[c.get()] for c in combos if c.get() in actions]
         if not ids:messagebox.showwarning("동작","동작을 선택하세요.",parent=outer);return False
         try:
-            v=normalize_button({"label":name.get().strip() or combos[0].get().split("  [")[0],"icon":glyph.get(),"ids":ids,"image":image,"color":color})
+            v=normalize_button({"label":name.get().strip() or combos[0].get().split("  [")[0],"icon":glyph.get(),"ids":ids,"image":image,"color":color,"icon_mode":icon_mode})
             set_slot(getpage(),mode.get(),selected,v);mark();draw();return True
         except ValueError as e:messagebox.showerror("버튼",str(e),parent=outer);return False
     def empty_slot():
@@ -331,10 +412,30 @@ def build_editor(parent,layouts,control,devices,show_control):
     def register_shortcut():
         n=simpledialog.askstring("동작 이름","이름",parent=outer)
         if not n:return
-        v=simpledialog.askstring("단축키","예: CTRL+SHIFT+S",parent=outer)
+        v=capture_shortcut(outer)
         if v:
-            try:control.add(n,"keys",v);refresh_actions()
+            try:select_registered(control.add(n,"keys",v))
             except (OSError,ValueError) as e:messagebox.showerror("등록",str(e),parent=outer)
+    last_folder=None
+    def select_registered(aid):
+        refresh_actions()
+        if mode.get()=="pet":return
+        choice=next((label for label,value in actions.items() if value==aid),"")
+        if choice:
+            combos[0].set(choice)
+            name.set(action_rows[aid]["label"])
+            primary_changed()
+            note.set("등록 완료 · 버튼 적용 또는 저장 및 동기화")
+    def register_path(path,parent):
+        nonlocal last_folder
+        if not path:return False
+        n=simpledialog.askstring("동작 이름","이름",initialvalue=Path(path).stem,parent=parent)
+        if not n:return False
+        try:
+            aid=control.add(n,"app",path);last_folder=str(Path(path).parent);select_registered(aid);return True
+        except (OSError,ValueError) as e:messagebox.showerror("등록",str(e),parent=parent);return False
+    def register_direct():
+        register_path(choose_program(outer,last_folder),outer)
     def register_app():
         win=tk.Toplevel(outer);win.title("설치 프로그램 검색");win.geometry("510x420");win.transient(outer.winfo_toplevel());win.grab_set()
         entries=installed_apps();query=tk.StringVar()
@@ -346,13 +447,9 @@ def build_editor(parent,layouts,control,devices,show_control):
             for n,p in shown:view.insert("end",n+"  ·  "+p)
         query.trace_add("write",filter_apps);filter_apps()
         def register(path):
-            if not path:return
-            n=simpledialog.askstring("동작 이름","이름",initialvalue=Path(path).stem,parent=win)
-            if n:
-                try:control.add(n,"app",path);refresh_actions();win.destroy()
-                except (OSError,ValueError) as e:messagebox.showerror("등록",str(e),parent=win)
+            if register_path(path,win):win.destroy()
         ttk.Button(win,text="선택 등록",command=lambda:register(shown[view.curselection()[0]][1]) if view.curselection() else None).pack(pady=4)
-        ttk.Button(win,text="EXE 직접 선택",command=lambda:register(filedialog.askopenfilename(parent=win,filetypes=[("Windows EXE","*.exe")]))).pack(pady=4)
+        ttk.Button(win,text="EXE 직접 선택",command=lambda:register(choose_program(win,last_folder))).pack(pady=4)
     picker.bind("<<ComboboxSelected>>",select_device);page_pick.bind("<<ComboboxSelected>>",select_page)
     # No device list reads while the window is hidden or the dashboard is updated.
     refresh_actions();refresh_pages();draw()

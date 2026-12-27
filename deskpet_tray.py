@@ -214,7 +214,8 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         def add(kind):
             label=simpledialog.askstring("동작 이름","버튼 이름",parent=win)
             if not label:return
-            val=filedialog.askopenfilename(parent=win,filetypes=[("Windows 실행 파일","*.exe")]) if kind=="app" else simpledialog.askstring("단축키","예: Ctrl+Shift+S (Windows 키 제외)",parent=win)
+            from deskpet_studio import choose_program, capture_shortcut
+            val=choose_program(win) if kind=="app" else capture_shortcut(win)
             if not val:return
             try: control.add(label,kind,val);refresh()
             except Exception as e:messagebox.showerror("동작 등록",str(e),parent=win)

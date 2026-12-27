@@ -1,0 +1,58 @@
+"""Focused shortcut capture, icon selection and live PC color preview."""
+import os
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from deskpet_studio import shortcut_from_key,choose_program,build_editor
+from deskpet_layout import LayoutStore,normalize_button
+from deskpet_control import ControlService
+
+assert shortcut_from_key("s",{"SHIFT","CTRL"})=="CTRL+SHIFT+S"
+assert shortcut_from_key("F8",{"ALT"})=="ALT+F8"
+assert shortcut_from_key("Control_L",{"CTRL"}) is None
+assert shortcut_from_key("KP_3",{"CTRL"})=="CTRL+3"
+for k,mods in [("F4",{"ALT"}),("r",{"WIN"}),("s",set()),("Tab",{"CTRL"})]:
+    try:shortcut_from_key(k,mods)
+    except ValueError:pass
+    else:raise AssertionError((k,mods))
+with patch("deskpet_studio.filedialog.askopenfilename",return_value="selected.exe") as picker:
+    assert choose_program(None,"C:/Program Files")=="selected.exe"
+    assert picker.call_args.kwargs["initialdir"]=="C:/Program Files"
+assert normalize_button({"ids":["mute"],"color":"#AABBCC","icon_mode":"glyph"})["color"]=="#aabbcc"
+assert normalize_button({"ids":["mute"]})["icon_mode"]=="auto"
+try:normalize_button({"ids":["mute"],"icon_mode":"bad"})
+except ValueError:pass
+else:raise AssertionError("invalid icon mode")
+print("PASS shortcut allowlist, direct file chooser and layout color/icon validation")
+
+if os.name=="nt":
+    import tkinter as tk
+    from tkinter import ttk
+    root=tk.Tk();root.geometry("1100x650")
+    def children(w):
+        return [c for x in w.winfo_children() for c in [x,*children(x)]]
+    try:
+        with TemporaryDirectory() as tmp:
+            layouts=LayoutStore(tmp);control=ControlService(tmp,available=lambda:True)
+            did="dev-12345678"
+            outer,refresh=build_editor(root,layouts,control,lambda:[{"id":did,"name":"test","live":True}],lambda:None)
+            outer.pack(fill="both",expand=True);refresh();root.update()
+            def b(text):return next(w for w in children(outer) if isinstance(w,tk.Button) and w.cget("text")==text)
+            with patch("deskpet_studio.colorchooser.askcolor",return_value=((51,102,153),"#336699")):b("배경색").invoke()
+            root.update()
+            assert any(isinstance(w,tk.Label) and "볼륨 업" in w.cget("text") and w.cget("bg")=="#336699" for w in children(outer))
+            glyph=next(w for w in children(outer) if isinstance(w,ttk.Combobox) and any(str(v).startswith("기본 / 프로그램 자동") for v in w["values"]))
+            glyph.set("별  ★");glyph.event_generate("<<ComboboxSelected>>");root.update()
+            assert any(isinstance(w,tk.Label) and "★" in w.cget("text") and "볼륨 업" in w.cget("text") for w in children(outer))
+            b("저장 및 동기화").invoke();root.update()
+            row=layouts.get(did)["layout"]["pages"][0]["hybrid"][0]
+            assert row["color"]=="#336699" and row["icon"]=="★" and row["icon_mode"]=="glyph",row
+            # Clear color without losing glyph selection.
+            b("기본").invoke();b("저장 및 동기화").invoke()
+            row=layouts.get(did)["layout"]["pages"][0]["hybrid"][0]
+            assert row["color"]=="" and row["icon"]=="★"
+            outer.destroy()
+        print("PASS actual Tk color preview, preset selection, persistent save and reset")
+    finally:root.destroy()

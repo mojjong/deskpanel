@@ -67,7 +67,9 @@ def normalize_button(b):
     label=b.get("label","동작"); icon=b.get("icon","◇")
     if not isinstance(label,str) or not isinstance(icon,str):
         raise ValueError("버튼 이름 형식 오류")
-    return {"label":label[:35],"icon":icon[:4],"ids":ids[:],"image":image_data(b.get("image","")),"color":color.lower()}
+    mode=b.get("icon_mode","auto")
+    if mode not in ("auto","glyph"): raise ValueError("아이콘 표시 방식 오류")
+    return {"label":label[:35],"icon":icon[:4],"ids":ids[:],"image":image_data(b.get("image","")),"color":color.lower(),"icon_mode":mode}
 
 def normalize_layout(data):
     if not isinstance(data,dict) or not isinstance(data.get("pages"),list) or not 1<=len(data["pages"])<=12:

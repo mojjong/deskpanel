@@ -1,0 +1,67 @@
+"""Real Chromium touch input: swipes page, taps execute once, no swiping in edit/free."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+from test_connection_resilience import MOCK
+from test_layout_sync import BRIDGE
+from test_app_icon_ui import EXTRA
+ROOT=Path(__file__).resolve().parents[1]
+MORE=r"""
+(() => {
+ const first=window.__server.layout.pages[0];
+ const firstButton={label:'Blue',icon:'★',ids:['custom_0123456789abcdef'],image:'',color:'#336699',icon_mode:'glyph'};
+ first.buttons[0]=firstButton;first.hybrid[0]=firstButton;
+ const second={label:'Second',icon:'▶',ids:['next'],image:'',color:'#ffcc33'};
+ window.__server.layout.pages.push({name:'Two',profile:'',buttons:[second],hybrid:[second]});
+ window.__runs=0;window.__approved=true;
+ const old=window.DeskPetNative.control;
+ window.DeskPetNative.control=(id,payload)=>{if(payload){window.__runs++;setTimeout(()=>window.deskpetControlResponse(id,200,'{"ok":true}'),5);}else old(id,payload);};
+})();
+"""
+def main():
+    with sync_playwright() as p:
+        b=p.chromium.launch(headless=True,args=["--no-sandbox"])
+        page=b.new_page(viewport={"width":844,"height":390},has_touch=True,is_mobile=True)
+        page.add_init_script(MOCK);page.add_init_script(BRIDGE+EXTRA+MORE)
+        page.clock.install();page.goto((ROOT/"index.html").as_uri())
+        page.evaluate("window.deskpet.setSource('live');window.deskpet.setView('hybrid')")
+        page.clock.run_for(5000)
+        key=page.locator(".deck-key").first
+        assert key.locator(".deck-icon").inner_text()=="★"
+        assert key.locator("img").count()==0
+        assert key.evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(51, 102, 153)"
+        cdp=page.context.new_cdp_session(page)
+        def swipe(dx,dy=0):
+            box=key.bounding_box();x=box["x"]+box["width"]/2;y=box["y"]+box["height"]/2
+            # Start inside the grid, using both directions without leaving the screen.
+            if dx<0:
+                box=page.locator(".deck-key").nth(1).bounding_box();x=box["x"]+box["width"]/2;y=box["y"]+box["height"]/2
+            def send(kind,x=None,y=None):
+                cdp.send("Input.dispatchTouchEvent",{"type":kind,"touchPoints":[] if x is None else [{"x":x,"y":y,"id":1}]})
+            send("touchStart",x,y)
+            for i in range(1,6):send("touchMove",x+dx*i/5,y+dy*i/5)
+            send("touchEnd")
+            page.clock.run_for(100)
+        for mode in ("hybrid","control"):
+            page.evaluate("mode=>window.deskpet.setView(mode)",mode)
+            swipe(-110)
+            assert page.locator("#deckPage").inner_text()=="Two 2/2"
+            assert key.evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(255, 204, 51)"
+            swipe(-110)  # last page clamps
+            assert page.locator("#deckPage").inner_text()=="Two 2/2"
+            swipe(110)
+            assert page.locator("#deckPage").inner_text()=="Icons 1/2"
+            assert page.evaluate("window.__runs")==0
+        # A subsequent genuine tap must not be blocked by the prior gesture.
+        key.tap();page.clock.run_for(200)
+        assert page.evaluate("window.__runs")==1
+        page.locator("#deckEdit").tap();swipe(-110)
+        assert page.locator("#deckPage").inner_text()=="Icons 1/2"
+        # A touch drag in edit mode must not open a modal or execute.
+        if page.locator("#deckEditor").count():page.locator("#deckEditor").get_by_role("button",name="취소").click()
+        page.locator("#deckEdit").tap()
+        page.evaluate("window.deskpet.setPro(false)");swipe(-110)
+        assert page.locator("#deckPage").inner_text()=="기본"
+        assert page.evaluate("window.__runs")==1
+        print("PASS touch page switching in both modes, bounds, tap safety, colors, glyph override and FREE/edit gating")
+        b.close()
+if __name__=="__main__":main()

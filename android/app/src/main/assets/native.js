@@ -42,8 +42,20 @@
     'body.native-app.night #nativeWeather .weather-icon{filter:sepia(1) saturate(1.4);opacity:.76}',
     'body.native-app #nativeWeather strong{grid-column:2;grid-row:1/3;font-family:var(--mono);font-size:clamp(24px,min(5.4vw,12.4vh),64px);color:var(--accent);font-weight:700;white-space:nowrap}',
     'body.native-app #nativeWeather .weather-condition{font-size:.86em;overflow-wrap:anywhere;color:var(--text-2)}',
-    'body.native-app .screen .corner{top:2px;right:4px}',
-    '@media(max-height:330px) and (orientation:landscape){body.native-app .panel{padding-top:24px;padding-bottom:6px;gap:3px}body.native-app .clock{font-size:clamp(36px,min(11.8vw,25vh),100px)}body.native-app .date-line{font-size:clamp(11px,4vh,14px)}body.native-app #nativeWeather strong{font-size:clamp(23px,min(5vw,11.8vh),40px)}body.native-app #pcStatus .pc-ram-row{padding:3px 8px}}'
+    // Header consumes real vertical space. Keep the clock large, but make weather
+    // a compact two-line row instead of stacking three items vertically.
+    'body.native-app .screen>.live[data-view=pet] .clock{font-size:clamp(38px,min(12vw,22vh),145px)}',
+    'body.native-app .screen>.live[data-view=pet] .panel{gap:clamp(2px,.8vh,6px);padding-top:3px;padding-bottom:3px}',
+    'body.native-app #nativeWeather .weather-meta{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:4px;row-gap:2px;text-align:left;align-items:center}',
+    'body.native-app #nativeWeather .weather-icon{grid-column:1;grid-row:1/3;justify-self:center}',
+    'body.native-app #nativeWeather .weather-name,body.native-app #nativeWeather .weather-condition{grid-column:2;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    'body.native-app #nativeWeather .weather-name{grid-row:1}',
+    'body.native-app #nativeWeather .weather-condition{grid-row:2}',
+    'body.native-app .screen>.live[data-view=pet] #nativeWeather strong{font-size:clamp(24px,min(4.6vw,10vh),58px)}',
+    'body.native-app .screen>.live[data-view=hybrid] #nativeWeather{max-width:clamp(100px,17vw,190px)!important}',
+    'body.native-app .screen .corner{top:0;right:4px}',
+    '@media(max-height:330px) and (orientation:landscape){body.native-app .panel{padding-top:24px;padding-bottom:6px;gap:3px}body.native-app .clock{font-size:clamp(36px,min(11.8vw,25vh),100px)}body.native-app .date-line{font-size:clamp(11px,4vh,14px)}body.native-app #nativeWeather strong{font-size:clamp(23px,min(5vw,11.8vh),40px)}body.native-app #pcStatus .pc-ram-row{padding:3px 8px}}',
+    '@media(max-height:330px) and (orientation:landscape){body.native-app .screen>.live[data-view=pet] .clock{font-size:clamp(36px,min(11vw,21.5vh),100px)}body.native-app .screen>.live[data-view=pet] .panel{padding-top:2px;padding-bottom:2px;gap:2px}body.native-app .screen>.live[data-view=pet] .strip-cell{padding-top:2px;padding-bottom:2px}}'
   ].join('\n');
   document.head.appendChild(style);
   var clockWrap = document.querySelector('.clock-wrap');
@@ -121,6 +133,7 @@
       var symbol = weatherIcon(condition);
       if (symbol) meta.appendChild(symbol);
     }
+    if (!meta.querySelector('.weather-icon')) meta.style.gridTemplateColumns = '0 minmax(0,1fr)';
     weather.appendChild(meta);
     if (typeof temp === 'number') {
       var strong = document.createElement('strong');

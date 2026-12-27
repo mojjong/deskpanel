@@ -4,25 +4,25 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰에서 실시간으로 확인하세요. PC가 바쁘거나 뜨거워지면 픽셀 펫의 모습과 테두리 효과가 달라집니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.19-278c7b)](https://github.com/mojjong/deskpet-pc-monitor/releases/tag/v0.5.0-beta.19)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.20-278c7b)](https://github.com/mojjong/deskpet-pc-monitor/releases/tag/v0.5.0-beta.20)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpet-pc-monitor/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpet-pc-monitor/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.19**
+현재 공개 베타: **v0.5.0-beta.20**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPetAgent.exe](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.19/DeskPetAgent.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPet.apk](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.19/DeskPet.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPetAgent.exe](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.20/DeskPetAgent.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPet.apk](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.20/DeskPet.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpet-pc-monitor/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpet-pc-monitor/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
 
-## DeskPanel 화면 모드 (beta.20 개발)
+## DeskPanel 화면 모드 (beta.20)
 
 - **펫:** 기존 픽셀 펫 + 시계·날씨·PC 상태.
 - **하이브리드:** 시계·날씨·PC 상태 + 3×3 제어 버튼.

@@ -25,7 +25,7 @@ def main():
                     for (const id of ['pcCpuVal','pcGpuVal']) document.getElementById(id).innerHTML='100<small>%</small>';
                     for (const id of ['pcCpuTempVal','pcGpuTempVal']) document.getElementById(id).innerHTML='100<small>°C</small>';
                     let r=s=>{let e=document.querySelector(s);if(!e)return null;let a=e.getBoundingClientRect();return {font:parseFloat(getComputedStyle(e).fontSize),left:a.left,top:a.top,right:a.right,bottom:a.bottom,height:a.height,width:a.width,display:getComputedStyle(e).display}};
-                    return {footer:r('.bezel-bottom'),screen:r('.screen'),clock:r('.clock'),hm:r('#clkHM'),ss:r('#clkSS'),date:r('.date-row'),clockWrap:r('.clock-wrap'),weather:r('#nativeWeather'),pc:r('#pcStatus'),summary:r('#pcStrip'),menu:r('#cornerBtn'),cpu:r('#pcCardCpu'),gpu:r('#pcCardGpu'),ram:r('#pcCardRam'),usage:r('#pcCpuVal'),temp:r('#pcCpuTempVal'),weatherTemp:r('#nativeWeather strong'),weatherIcon:r('#nativeWeather .weather-icon')};
+                    return {header:r('.mode-head'),footer:r('.bezel-bottom'),screen:r('.screen'),clock:r('.clock'),hm:r('#clkHM'),ss:r('#clkSS'),date:r('.date-row'),clockWrap:r('.clock-wrap'),weather:r('#nativeWeather'),pc:r('#pcStatus'),summary:r('#pcStrip'),menu:r('#cornerBtn'),cpu:r('#pcCardCpu'),gpu:r('#pcCardGpu'),ram:r('#pcCardRam'),usage:r('#pcCpuVal'),temp:r('#pcCpuTempVal'),weatherTemp:r('#nativeWeather strong'),weatherIcon:r('#nativeWeather .weather-icon')};
                 }""")
                 assert data['footer']['display']=='none', data
                 assert data['menu']['display']!='none', data
@@ -34,6 +34,7 @@ def main():
                 assert 0<=data['pc']['top']-data['clockWrap']['bottom']<=12, data
                 assert 0<=data['summary']['top']-data['pc']['bottom']<=12, data
                 assert data['summary']['bottom']<=data['screen']['bottom']+1, data
+                assert data['clock']['top']>=data['header']['bottom']-1, data
                 assert 53<=data['cpu']['height']<=97 and 53<=data['gpu']['height']<=97, data
                 assert data['cpu']['bottom']<=data['ram']['top']+1, data
                 assert data['usage']['right']<=data['temp']['left']+1 and data['temp']['right']<=data['cpu']['right']+1, data

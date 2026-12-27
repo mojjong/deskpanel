@@ -69,5 +69,6 @@ with TemporaryDirectory() as tmp:
         assert Path(desktop_folder()).is_dir()
         assert any("한글 이름" in n for n,_ in discover_shortcuts([("Desktop",desktop,False)]))
         service=ControlService(root/"actual-data",available=lambda:True,icon_extractor=lambda p:"")
-        assert Path(service.actions()[service.add("한글 이름","app",str(actual))]["path"]).samefile(source)
+        aid=service.add("한글 이름","app",str(actual))
+        assert Path(service.actions()[aid]["path"]).samefile(source)
         print("PASS real Windows Unicode IShellLinkW .lnk, Unicode filename, target, options and working directory")

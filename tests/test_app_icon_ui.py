@@ -24,8 +24,11 @@ EXTRA=r"""
  const custom={...app,image:CUSTOM};
  const slots=[null,null,null,null,null,null,app];
  window.__server.layout={pages:[{name:'Icons',profile:'',buttons:slots,hybrid:[null,null,null,null,null,null,custom]}]};
- window.__iconCalls=0;
- window.DeskPetNative.control=(id,payload)=>setTimeout(()=>window.deskpetControlResponse(id,200,JSON.stringify({device:'dev-12345678',allowed:true,actions:[{id:ID,label:'Program',icon:'◇',pro:false,icon_digest:DIGEST}],foreground:''})),5);
+ window.__iconCalls=0;window.__approved=false;
+ window.__acked=-1;
+ const oldLayout=window.DeskPetNative.layout;
+ window.DeskPetNative.layoutV2=(id,revision,device,payload,applied)=>{if(applied&&device===window.__server.device&&Number(revision)===window.__server.revision)window.__acked=Number(revision);oldLayout(id,revision,device,payload);};
+ window.DeskPetNative.control=(id,payload)=>setTimeout(()=>window.deskpetControlResponse(id,200,JSON.stringify({device:'dev-12345678',allowed:window.__approved===true,actions:[{id:ID,label:'Program',icon:'◇',pro:false,icon_digest:DIGEST}],foreground:''})),5);
  window.DeskPetNative.appIcon=(id,action,digest)=>{
   window.__iconCalls++;
   setTimeout(()=>window.deskpetControlResponse(id,200,JSON.stringify({id:action,digest,image:AUTO})),5);
@@ -45,6 +48,11 @@ def main():
         page.clock.run_for(5000)
         slot=page.locator(".deck-key").nth(6)
         assert slot.locator("img[data-auto=true]").get_attribute("src")==AUTO
+        assert slot.is_disabled()
+        assert page.evaluate("window.__acked")==1
+        page.evaluate("window.__approved=true")
+        page.clock.run_for(4500)
+        assert slot.is_enabled()
         page.evaluate("window.deskpet.setPro(false)")
         assert slot.locator("img[data-auto=true]").get_attribute("src")==AUTO
         page.evaluate("window.deskpet.setPro(true);window.deskpet.setView('hybrid')")

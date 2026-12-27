@@ -28,7 +28,7 @@ def set_console(show):
         if show or count<=2:
             ctypes.windll.user32.ShowWindow(hwnd,5 if show else 0)
 
-def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None, sampler=None, *, hidden=False, instance=None, connection_urls=(), paired_count=lambda:0, control=None, devices=lambda:[], layouts=None):
+def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None, sampler=None, *, hidden=False, instance=None, connection_urls=(), paired_count=lambda:0, control=None, devices=lambda:[], layouts=None, rename_device=lambda did,name:False, revoke_device=lambda did:False):
     import tkinter as tk
     from tkinter import ttk, messagebox
     import pystray
@@ -148,20 +148,60 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         from tkinter import filedialog, simpledialog
         win=tk.Toplevel(root);control_window=win
         win.title("DeskPanel · PC 제어 권한")
-        win.geometry("550x520");win.transient(root)
+        win.geometry("710x630");win.transient(root)
         ttk.Label(win,text="원격 제어 허용 기기",font=("Segoe UI",13,"bold")).pack(anchor="w",padx=14,pady=(14,4))
         ttk.Label(win,text="신뢰하는 기기만 선택하세요. LAN HTTP는 암호화되지 않습니다.",wraplength=510).pack(anchor="w",padx=14)
         peers=tk.Listbox(win,selectmode="multiple",height=5,exportselection=False)
         peers.pack(fill="x",padx=14,pady=8)
-        records=devices()
-        for n,d in enumerate(records):
-            peers.insert("end",f"{d.get('name','기기')} · {d.get('id','')}")
-            if d.get("id") in control.config["approved"]: peers.selection_set(n)
+        records=[]
+        def refresh_peers(preserve=False):
+            from datetime import datetime
+            selected={records[i]["id"] for i in peers.curselection()} if preserve else set(control.config["approved"])
+            records[:]=devices()
+            peers.delete(0,"end")
+            for n,d in enumerate(records):
+                seen=datetime.fromtimestamp(d["last_seen"]).strftime("%m/%d %H:%M:%S") if d.get("last_seen") else "기록 없음"
+                live="LIVE" if d.get("live") else "OFFLINE"
+                approved="승인" if d["id"] in control.config["approved"] else "승인 필요"
+                peers.insert("end",f"{live} · {d['name']} · {d['id']} · {approved} · {seen}")
+                if d.get("live") and approved=="승인 필요":peers.itemconfig(n,fg="#a05a00")
+                if d["id"] in selected:peers.selection_set(n)
+        refresh_peers()
+        def selected_peer():
+            indices=peers.curselection()
+            if len(indices)!=1:
+                messagebox.showinfo("기기 관리","관리할 기기 한 개만 선택하세요.",parent=win)
+                return None
+            return records[indices[0]]
+        def rename_peer():
+            d=selected_peer()
+            if not d:return
+            name=simpledialog.askstring("기기 이름","별칭 (빈칸은 모델명 사용)",initialvalue=d["name"],parent=win)
+            if name is not None:
+                try:rename_device(d["id"],name);refresh_peers(True)
+                except OSError as e:messagebox.showerror("기기 이름",str(e),parent=win)
+        def remove_peer():
+            d=selected_peer()
+            if not d or not messagebox.askyesno("페어링 해제",f"{d['name']} ({d['id']}) 연결을 해제할까요? 다시 QR 연결이 필요합니다. PC의 버튼 설정 파일은 보존됩니다.",parent=win):return
+            try:
+                revoke_device(d["id"])
+                control.set_approved([i for i in control.config["approved"] if i!=d["id"]],control.config["foreground"])
+                refresh_peers(True)
+            except OSError as e:messagebox.showerror("페어링 해제",str(e),parent=win)
+        manage=ttk.Frame(win);manage.pack(fill="x",padx=14)
+        ttk.Button(manage,text="새로고침",command=lambda:refresh_peers(True)).pack(side="left")
+        ttk.Button(manage,text="이름 변경",command=rename_peer).pack(side="left",padx=5)
+        ttk.Button(manage,text="선택 기기 페어링 해제",command=remove_peer).pack(side="left")
+        def live_refresh():
+            if win.winfo_exists():
+                refresh_peers(True);win.after(3000,live_refresh)
+        win.after(3000,live_refresh)
         fg=tk.BooleanVar(value=control.config["foreground"])
         ttk.Checkbutton(win,text="승인 기기에 현재 프로그램 이름 보내기 (자동 프로필용)",variable=fg).pack(anchor="w",padx=12)
         def save_control():
             try:
-                control.set_approved([records[i]["id"] for i in peers.curselection()],fg.get())
+                control.set_approved([records[i]["id"] for i in peers.curselection() if any(d["id"]==records[i]["id"] for d in devices())],fg.get())
+                refresh_peers()
                 messagebox.showinfo("PC 제어","권한 저장 완료",parent=win)
             except Exception as e: messagebox.showerror("PC 제어",str(e),parent=win)
         ttk.Button(win,text="기기 승인 저장",command=save_control).pack(anchor="w",padx=14,pady=7)
@@ -230,7 +270,8 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
             picker.configure(values=new)
             selected.set(new[0])
             redraw()
-        ttk.Button(win,text="새 페어링 코드",command=refresh).pack(pady=(0,12))
+        ttk.Button(win,text="새 페어링 코드",command=refresh).pack(pady=(0,6))
+        ttk.Button(win,text="연결 기기 관리 / 제어 승인",command=show_control).pack(pady=(0,12))
         win.lift()
 
     def check(manual=False):

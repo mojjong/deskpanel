@@ -125,13 +125,23 @@ def build_editor(parent,layouts,control,devices,show_control):
         current_id=d
         row=layouts.get(d) if d else {"revision":0,"layout":None}
         revision=row["revision"];data=row["layout"] or default_layout();dirty=False;page_index=0;selected=0
-        note.set(f"기기 설정 r{revision} · 저장 시 자동 동기화" if d else "먼저 QR로 앱을 연결하세요")
+        note.set(sync_note() if d else "먼저 QR로 앱을 연결하세요")
         refresh_actions();refresh_pages();draw()
+    def device_label(d):
+        return f'{"LIVE" if d.get("live") else "OFFLINE"} · {d.get("name","기기")} · {d["id"]}'
+    def sync_note():
+        d=next((d for d in devices() if d["id"]==current_id),None)
+        if not d:return "기기 연결 해제됨"
+        status="LIVE" if d.get("live") else "OFFLINE"
+        ack=d.get("ack",-1)
+        sync=f"앱 적용 완료 r{revision}" if ack==revision else f"앱 확인 대기 (r{ack if ack>=0 else '—'})"
+        permission="승인" if control.approved(d) else "제어 승인 필요"
+        return f"{status} · r{revision} · {sync} · {permission}"
     def refresh_devices():
         nonlocal records
         old=current_id
         records=devices()
-        picker.configure(values=[f'{d.get("name","기기")} · {d["id"]}' for d in records])
+        picker.configure(values=[device_label(d) for d in records])
         idx=next((i for i,d in enumerate(records) if d["id"]==old),-1)
         if idx>=0:
             picker.current(idx)
@@ -297,7 +307,7 @@ def build_editor(parent,layouts,control,devices,show_control):
                 if messagebox.askyesno("동기화 충돌","앱에서 설정이 바뀌었습니다. PC 편집 내용으로 앱 설정을 덮어쓸까요? 아니오를 누르면 편집을 유지합니다.",parent=outer):
                     ok,row=layouts.save(current_id,row["revision"],data)
                 if not ok:note.set("충돌 · 편집 내용 유지");return
-            data=row["layout"];revision=row["revision"];dirty=False;note.set(f"저장 완료 r{revision} · 연결 앱 자동 반영")
+            data=row["layout"];revision=row["revision"];dirty=False;note.set(sync_note())
             refresh_pages();draw()
         except (OSError,ValueError) as e:messagebox.showerror("저장 실패",str(e),parent=outer)
     def bulk_icons():
@@ -347,7 +357,13 @@ def build_editor(parent,layouts,control,devices,show_control):
     # No device list reads while the window is hidden or the dashboard is updated.
     refresh_actions();refresh_pages();draw()
     def follow_app():
-        nonlocal icon_state
+        nonlocal icon_state,records
+        if outer.winfo_viewable():
+            records=devices()
+            picker.configure(values=[device_label(d) for d in records])
+            at=next((i for i,d in enumerate(records) if d["id"]==current_id),-1)
+            if at>=0:picker.current(at)
+            if current_id and not dirty and saved_form==form_signature():note.set(sync_note())
         if outer.winfo_viewable() and saved_form==form_signature():
             with control.lock:
                 latest=tuple((k,a.get("icon_digest","")) for k,a in control.actions().items())

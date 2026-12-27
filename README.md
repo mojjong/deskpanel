@@ -4,25 +4,33 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰에서 실시간으로 확인하세요. PC가 바쁘거나 뜨거워지면 픽셀 펫의 모습과 테두리 효과가 달라집니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.22-278c7b)](https://github.com/mojjong/deskpet-pc-monitor/releases/tag/v0.5.0-beta.22)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.23-278c7b)](https://github.com/mojjong/deskpet-pc-monitor/releases/tag/v0.5.0-beta.23)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpet-pc-monitor/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpet-pc-monitor/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.22**
+현재 공개 베타: **v0.5.0-beta.23**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPetAgent.exe](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.22/DeskPetAgent.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPet.apk](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.22/DeskPet.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPetAgent.exe](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.23/DeskPetAgent.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPet.apk](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.23/DeskPet.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpet-pc-monitor/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpet-pc-monitor/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
 
-## DeskPanel 화면 모드 (beta.22)
+## beta.23 · 기기 관리 및 동기화 확인
+
+- 기존 APK/EXE는 삭제하지 않고 업데이트하세요. 연결된 앱은 제조사·모델명을 자동으로 전달합니다. 기존 페어링과 버튼 설정을 그대로 사용합니다.
+- Studio의 **PC 제어 권한**에서 LIVE/OFFLINE, 마지막 접속 시간, 기기 ID, 승인 상태를 확인하고 별칭을 지정하거나 오래된 페어링을 개별 해제할 수 있습니다. LIVE는 최근 15초 내 인증 요청 기준이며, 마지막 접속 시간은 약 1분 간격으로 저장합니다.
+- **버튼 편집 · 프로필**에서 저장 후 앱 적용 완료(r번호) 표시를 확인하세요. 구버전 앱은 확인 대기로 남을 수 있습니다. 앱 설정 캐시가 적용된 다음 조회에서 확인됩니다.
+- 제어 미승인 상태에서도 해당 기기의 버튼에 배정된 프로그램 아이콘은 표시됩니다. 실제 실행은 여전히 PC의 명시적 승인이 필요합니다.
+- 페어링 해제는 해당 기기 토큰을 폐기하며 해당 버튼 설정 파일은 보존합니다. 다시 QR 연결하면 새 기기 ID가 생기므로 필요시 기존 프로필 백업/복원을 사용하세요.
+
+## DeskPanel 화면 모드 (beta.23)
 
 - **펫:** 기존 픽셀 펫 + 시계·날씨·PC 상태.
 - **하이브리드:** 시계·날씨·PC 상태 + 3×3 제어 버튼.
@@ -53,7 +61,7 @@ Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰에서 실시간�
 - Windows EXE를 등록하면 실행하지 않고 내장 아이콘을 추출합니다. 투명 PNG(최대 128×128, 24KB)를 앱으로 자동 동기화하며 PC와 앱에서 오프라인 캐시를 재사용합니다.
 - 기존 등록 프로그램은 Agent 시작 시 자동 검사합니다. 편집 화면의 **아이콘 일괄 적용**으로 누락된 아이콘을 다시 추출할 수 있습니다.
 - 자동 아이콘은 무료에도 제공됩니다. PRO 사용자 지정 이미지/GIF가 있으면 우선 표시하며, 이를 제거하면 자동 아이콘으로 돌아갑니다. 매크로는 첫 동작이 프로그램일 때 해당 프로그램 아이콘을 사용합니다.
-- 아이콘이 없는 실행 파일은 기본 문자 아이콘을 표시합니다. 외부 다운로드를 하지 않으며, 앱에는 승인된 프로그램 아이콘만 제공됩니다.
+- 아이콘이 없는 실행 파일은 기본 문자 아이콘을 표시합니다. 외부 다운로드를 하지 않으며, 앱에는 승인된 등록 프로그램 또는 해당 기기 레이아웃에 배정된 프로그램 아이콘만 제공됩니다.
 
 ## 주요 기능
 

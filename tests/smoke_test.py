@@ -1,5 +1,6 @@
 """End-to-end localhost smoke test for source or packaged Windows executable."""
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -17,8 +18,9 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def request(base, path, data=None, token=None):
+def request(base, path, data=None, token=None, model=None):
     headers = {}
+    if model: headers["X-DeskPanel-Model"]=base64.urlsafe_b64encode(model.encode()).decode()
     if data is not None:
         data = json.dumps(data).encode()
         headers["Content-Type"] = "application/json"
@@ -166,6 +168,10 @@ def main():
             assert request(base,"/api/v1/layout",payload,token)[0]==409
             row=json.loads(request(base,"/api/v1/layout?rev=1&device="+first_layout["device"],token=token)[1])
             assert "layout" not in row and row["revision"]==1
+            assert request(base,"/api/v1/layout?rev=1&ack=1&device="+first_layout["device"],token=token)[0]==200
+            assert request(base,"/api/v1/metrics",token=token,model="Samsung SM-G991N")[0] in (200,503)
+            rec=json.loads((data_dir/"devices.json").read_text(encoding="utf-8"))["devices"][0]
+            assert rec["model"]=="Samsung SM-G991N" and rec["last_seen"]>0
             first = wait_metrics(base, token)
             time.sleep(1.2)
             second = wait_metrics(base, token)

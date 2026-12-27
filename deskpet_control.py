@@ -158,9 +158,9 @@ class ControlService:
             return count
         finally:self.icon_lock.release()
 
-    def app_icon(self,device,aid,expected):
+    def app_icon(self,device,aid,expected,visible_ids=()):
         with self.lock:
-            if not self.approved(device):
+            if not self.approved(device) and (not device or aid not in visible_ids):
                 return 403,{"error":"control_not_approved"}
             a=self.actions().get(aid)
             if not a or a.get("kind")!="app" or not a.get("icon_data") or a.get("icon_digest")!=expected:
@@ -178,12 +178,12 @@ class ControlService:
         result.update({a["id"]:a for a in self.config["actions"] if a["id"].startswith("custom_")})
         return result
 
-    def status(self,device):
+    def status(self,device,visible_ids=()):
         with self.lock:
             allowed=self.approved(device)
             return {"allowed":allowed,"available":self.available(),
                     "device":device["id"] if device else "",
-                    "actions":[{**{k:a[k] for k in ("id","label","icon")}, "pro":a["id"].startswith("custom_") and a["kind"]=="keys", "icon_digest":a.get("icon_digest","") if a["kind"]=="app" else ""} for a in self.actions().values()] if allowed else [],
+                    "actions":[{**{k:a[k] for k in ("id","label","icon")}, "pro":a["id"].startswith("custom_") and a["kind"]=="keys", "icon_digest":a.get("icon_digest","") if a["kind"]=="app" else ""} for a in self.actions().values() if allowed or (device and a["id"] in visible_ids and a["kind"]=="app")],
                     "foreground":foreground() if allowed and self.config["foreground"] else ""}
 
     def run(self,device,body):

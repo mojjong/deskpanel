@@ -14,6 +14,7 @@ CPU temperature sources (in order):
   3. Windows WMI MSAcpi_ThermalZoneTemperature via PowerShell (light, cached 5s+)
 """
 import argparse
+import base64
 import csv
 import ctypes
 import hashlib
@@ -118,7 +119,70 @@ PAIR_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O/1/I/L (easy to 
 PAIR_CODE_LENGTH = 8
 PAIR_TTL_SECONDS = 300  # 5 minutes, single-use
 MAX_BODY_BYTES = 4096
-_devices_lock = threading.Lock()
+_devices_lock = threading.RLock()
+_device_live = {}
+_device_ack = {}
+
+def device_model(header):
+    try:
+        if not header or len(header)>512: return ""
+        return "".join(c for c in base64.urlsafe_b64decode(header).decode("utf-8") if c.isprintable()).strip()[:64]
+    except (ValueError, UnicodeError): return ""
+
+def touch_device(data_dir, device, model=""):
+    now=time.time()
+    with _devices_lock:
+        # Check revocation again before a metadata write; never recreate a revoked record.
+        _device_live[device["id"]]=now
+        if not ((model and model!=device.get("model")) or now-device.get("last_seen",0)>=60):
+            return
+        records=load_devices(data_dir)
+        for row in records:
+            if row["id"]==device["id"] and row["token_hash"]==device["token_hash"]:
+                row["last_seen"]=now
+                if model: row["model"]=model
+                try: save_devices(data_dir,records)
+                except OSError: pass
+                break
+
+def device_records(data_dir):
+    with _devices_lock:
+        rows=[]
+        for d in load_devices(data_dir):
+            row={k:v for k,v in d.items() if k!="token_hash"}
+            seen=_device_live.get(d["id"],0)
+            row["live"]=time.time()-seen<15
+            row["last_seen"]=max(seen,d.get("last_seen",0))
+            row["ack"]=_device_ack.get(d["id"],-1)
+            row["name"]=d.get("alias") or d.get("model") or d.get("name","기기")
+            rows.append(row)
+        return sorted(rows,key=lambda r:(not r["live"],-r["last_seen"],r["id"]))
+
+def rename_device(data_dir, did, name):
+    with _devices_lock:
+        records=load_devices(data_dir)
+        for d in records:
+            if d["id"]==did:
+                d["alias"]="".join(c for c in name if c.isprintable()).strip()[:64]
+                save_devices(data_dir, records)
+                return True
+        return False
+
+def revoke_device(data_dir, did):
+    with _devices_lock:
+        records=load_devices(data_dir)
+        remaining=[d for d in records if d["id"]!=did]
+        if len(remaining)==len(records): return False
+        save_devices(data_dir,remaining)
+        _device_live.pop(did,None);_device_ack.pop(did,None)
+        return True
+
+def layout_icon_ids(layouts, did):
+    try: row=layouts.get(did)
+    except (OSError,ValueError,KeyError,TypeError): return set()
+    return {b["ids"][0] for p in (row["layout"] or {}).get("pages",[]) for b in p["buttons"]+p["hybrid"]
+            if b and b.get("ids")}
+
 
 
 def default_data_dir():
@@ -827,7 +891,9 @@ def main(diagnostic_output=False):
             if args.no_auth or legacy_token: return None
             header=self.headers.get("Authorization","")
             if not header.startswith("Bearer "): return None
-            return find_device_by_token(data_dir,header[7:].strip())
+            device=find_device_by_token(data_dir,header[7:].strip())
+            if device: touch_device(data_dir,device,device_model(self.headers.get("X-DeskPanel-Model","")))
+            return device
 
         def control_reply(self,status,obj):
             return self.reply(status,json.dumps(obj,ensure_ascii=False).encode("utf-8"),"application/json; charset=utf-8")
@@ -843,7 +909,7 @@ def main(diagnostic_output=False):
                 aid=params.get("id",[""])[0];expected=params.get("digest",[""])[0]
                 if len(aid)>48 or len(expected)!=64:
                     return self.control_reply(400,{"error":"invalid_icon_request"})
-                status,result=control.app_icon(device,aid,expected)
+                status,result=control.app_icon(device,aid,expected,layout_icon_ids(layouts,device["id"]))
                 return self.control_reply(status,result)
             if path == "/api/v1/layout":
                 device=self.control_device()
@@ -851,13 +917,17 @@ def main(diagnostic_output=False):
                 params=parse_qs(urlsplit(self.path).query)
                 try:
                     revision=int(params.get("rev",["-1"])[0])
-                    return self.control_reply(200,layouts.get(device["id"],revision,params.get("device",[""])[0]))
+                    known=params.get("device",[""])[0]
+                    row=layouts.get(device["id"],revision,known)
+                    if params.get("ack",[""])[0]=="1" and known==device["id"] and revision==row["revision"]:
+                        with _devices_lock: _device_ack[device["id"]]=revision
+                    return self.control_reply(200,row)
                 except (OSError,ValueError,KeyError,TypeError):
                     return self.control_reply(503,{"error":"layout_unavailable"})
             if path == "/api/v1/control":
                 device=self.control_device()
                 if not device: return self.control_reply(401,{"error":"unauthorized"})
-                return self.control_reply(200,control.status(device))
+                return self.control_reply(200,control.status(device,layout_icon_ids(layouts,device["id"])))
             if path != "/api/v1/metrics":
                 return self.reply(404, b"Not found", "text/plain")
             if not args.no_auth:
@@ -867,8 +937,11 @@ def main(diagnostic_output=False):
                     presented = auth[7:].decode("utf-8", errors="replace").strip()
                     if legacy_token and hmac.compare_digest(auth, expected):
                         authorized = True
-                    elif find_device_by_token(data_dir, presented):
-                        authorized = True
+                    else:
+                        device=find_device_by_token(data_dir,presented)
+                        if device:
+                            touch_device(data_dir,device,device_model(self.headers.get("X-DeskPanel-Model","")))
+                            authorized=True
                 if not authorized:
                     return self.reply(401, b'{"error":"unauthorized"}', "application/json")
             data = sampler.snapshot()
@@ -1015,7 +1088,9 @@ def main(diagnostic_output=False):
                 run_tray(data_dir, stop, server, pair_urls, sys.argv[1:], args.update_health_file, sampler,
                          hidden=args.hidden, instance=instance, connection_urls=[(ip_label(a, iface_by_addr.get(a,"")), u.split("#",1)[0]) for a,u in urls],
                          paired_count=lambda:len(load_devices(data_dir)),control=control,
-                         devices=lambda:load_devices(data_dir),layouts=layouts)
+                         devices=lambda:device_records(data_dir),layouts=layouts,
+                         rename_device=lambda did,name:rename_device(data_dir,did,name),
+                         revoke_device=lambda did:revoke_device(data_dir,did))
             finally:
                 server.shutdown()
         else:

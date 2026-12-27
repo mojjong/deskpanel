@@ -44,6 +44,8 @@ import java.util.concurrent.TimeUnit
 class MainActivity : Activity() {
     private data class Connection(val origin: HttpUrl, val token: String)
     @Volatile private var connection: Connection? = null
+    private val modelName get() = listOf(Build.MANUFACTURER, Build.MODEL).filter { it.isNotBlank() }.distinct().joinToString(" ").take(64)
+    private val modelHeader by lazy { android.util.Base64.encodeToString(modelName.toByteArray(Charsets.UTF_8), android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP) }
     private val prefs by lazy { getSharedPreferences("deskpet_connection", Context.MODE_PRIVATE) }
     private lateinit var web: WebView
     private lateinit var connectivity: ConnectivityManager
@@ -214,7 +216,9 @@ class MainActivity : Activity() {
                 }
             } catch (_: java.util.concurrent.RejectedExecutionException) { controlBusy.set(false); complete(503, """{"error":"control_failed"}""") }
         }
-        @JavascriptInterface fun layout(requestId: String, revision: String, device: String, payload: String) {
+        @JavascriptInterface fun layout(requestId: String, revision: String, device: String, payload: String) =
+            layoutV2(requestId, revision, device, payload, false)
+        @JavascriptInterface fun layoutV2(requestId: String, revision: String, device: String, payload: String, applied: Boolean) {
             if (!requestId.matches(Regex("[a-z0-9_]{1,48}")) ||
                 !revision.matches(Regex("-1|[0-9]{1,12}")) ||
                 (device.isNotEmpty() && !device.matches(Regex("dev-[0-9a-f]{8}"))) ||
@@ -232,7 +236,7 @@ class MainActivity : Activity() {
                     try {
                         if (connection !== current) { complete(401, """{"error":"connection_changed"}"""); return@execute }
                         val url=current.origin.newBuilder().addPathSegments("api/v1/layout")
-                            .addQueryParameter("rev",revision).addQueryParameter("device",device).build()
+                            .addQueryParameter("rev",revision).addQueryParameter("device",device).addQueryParameter("ack",if (applied && payload.isEmpty()) "1" else "0").build()
                         val builder=Request.Builder().url(url).header("Authorization","Bearer ${current.token}")
                             .header("Cache-Control","no-store").header("Connection","close")
                         if (payload.isNotEmpty()) builder.post(payload.toRequestBody("application/json".toMediaType()))
@@ -432,7 +436,7 @@ class MainActivity : Activity() {
     private class PairRejected(message: String) : IOException(message)
 
     private fun pairWithPc(origin: HttpUrl, code: String): String {
-        val payload = JSONObject().put("code", code).put("device_name", "DeskPet Android").toString()
+        val payload = JSONObject().put("code", code).put("device_name", modelName).toString()
         val req = Request.Builder().url(origin.newBuilder().addPathSegments("api/v1/pair").build())
             .post(payload.toRequestBody("application/json".toMediaType())).header("Cache-Control", "no-store").build()
         http.newCall(req).execute().use { res ->
@@ -447,6 +451,7 @@ class MainActivity : Activity() {
         val current = connection ?: return reply(401, """{"error":"not_paired"}""")
         val started = android.os.SystemClock.elapsedRealtime()
         val req = Request.Builder().url(current.origin.newBuilder().addPathSegments("api/v1/metrics").build())
+            .header("X-DeskPanel-Model", modelHeader)
             .header("Authorization", "Bearer ${current.token}")
             .header("Cache-Control", "no-store")
             .header("Connection", "close").build()

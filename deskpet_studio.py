@@ -10,6 +10,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, colorchooser, messagebox, simpledialog
 from deskpet_layout import default_layout, default_button, normalize_layout, normalize_button
 from deskpet_control import parse_shortcut
+from deskpet_programs import desktop_folder, discover_shortcuts, windows_choose_file
 
 # Text symbols are supported by Windows and Android without an icon font download.
 ICONS=(("기본 / 프로그램 자동",""),("재생","▶"),("일시정지","Ⅱ"),("정지","■"),("이전","⏮"),("다음","⏭"),("음악","♫"),
@@ -64,17 +65,23 @@ def capture_shortcut(parent):
     return result[0] if result else None
 
 def choose_program(parent,initialdir=None):
-    return filedialog.askopenfilename(parent=parent,title="실행할 프로그램 선택",initialdir=initialdir or os.environ.get("ProgramFiles",str(Path.home())),
-                                      filetypes=[("Windows 실행 파일","*.exe")])
+    folder=initialdir or desktop_folder()
+    if os.name=="nt":
+        try:return windows_choose_file(parent,folder)
+        except OSError as e:
+            messagebox.showwarning("프로그램 선택",str(e),parent=parent)
+            return ""
+    return filedialog.askopenfilename(parent=parent,title="실행 파일 또는 바로가기 선택",initialdir=folder,
+                                      filetypes=[("프로그램 및 바로가기","*.exe *.lnk"),("실행 파일","*.exe"),("바로가기","*.lnk")])
 
 
 BG="#101c21"; PANEL="#17282e"; EDGE="#29424a"; TEXT="#eaf6f4"; MUTED="#9eb7ba"; ACCENT="#80e7cc"; FONT="Segoe UI"
 
 def installed_apps():
-    """Only existing executable paths from Windows App Paths; never run a discovery command."""
+    """Search local shortcut names and registered Windows App Paths without launching apps."""
     if os.name!="nt": return []
     import winreg
-    found={}
+    found={p.casefold():(n,p) for n,p in discover_shortcuts()}
     for root in (winreg.HKEY_CURRENT_USER,winreg.HKEY_LOCAL_MACHINE):
         for view in (winreg.KEY_WOW64_64KEY,winreg.KEY_WOW64_32KEY):
             try:
@@ -167,7 +174,7 @@ def build_editor(parent,layouts,control,devices,show_control):
     btn(reg,"프로그램 등록",lambda:register_direct()).pack(side="left")
     btn(reg,"단축키 등록",lambda:register_shortcut()).pack(side="left",padx=3)
     btn(reg,"아이콘 일괄 적용",lambda:bulk_icons()).pack(side="left",padx=2)
-    btn(reg,"설치 앱 검색",lambda:register_app()).pack(side="left",padx=2)
+    btn(reg,"앱 이름 검색",lambda:register_app()).pack(side="left",padx=2)
     footer=tk.Frame(outer,bg=BG);footer.grid(row=3,column=0,sticky="ew",pady=(8,0))
     for t,fn in (("페이지 추가",lambda:add_page()),("프로필 설정",lambda:profile()),("페이지 삭제",lambda:remove_page()),
                  ("백업",lambda:backup()),("복원",lambda:restore()),("제어 권한",show_control)):
@@ -416,7 +423,6 @@ def build_editor(parent,layouts,control,devices,show_control):
         if v:
             try:select_registered(control.add(n,"keys",v))
             except (OSError,ValueError) as e:messagebox.showerror("등록",str(e),parent=outer)
-    last_folder=None
     def select_registered(aid):
         refresh_actions()
         if mode.get()=="pet":return
@@ -427,19 +433,19 @@ def build_editor(parent,layouts,control,devices,show_control):
             primary_changed()
             note.set("등록 완료 · 버튼 적용 또는 저장 및 동기화")
     def register_path(path,parent):
-        nonlocal last_folder
         if not path:return False
         n=simpledialog.askstring("동작 이름","이름",initialvalue=Path(path).stem,parent=parent)
         if not n:return False
         try:
-            aid=control.add(n,"app",path);last_folder=str(Path(path).parent);select_registered(aid);return True
+            aid=control.add(n,"app",path);select_registered(aid);return True
         except (OSError,ValueError) as e:messagebox.showerror("등록",str(e),parent=parent);return False
     def register_direct():
-        register_path(choose_program(outer,last_folder),outer)
+        register_path(choose_program(outer),outer)
     def register_app():
         win=tk.Toplevel(outer);win.title("설치 프로그램 검색");win.geometry("510x420");win.transient(outer.winfo_toplevel());win.grab_set()
         entries=installed_apps();query=tk.StringVar()
-        ttk.Entry(win,textvariable=query).pack(fill="x",padx=12,pady=8)
+        ttk.Label(win,text="바탕화면 · 시작 메뉴 · 설치 앱 이름으로 검색").pack(anchor="w",padx=12,pady=(8,0))
+        entry=ttk.Entry(win,textvariable=query);entry.pack(fill="x",padx=12,pady=8);entry.focus_set()
         view=tk.Listbox(win);view.pack(fill="both",expand=True,padx=12,pady=4);shown=[]
         def filter_apps(*_):
             shown[:]=[a for a in entries if query.get().lower() in (a[0]+" "+a[1]).lower()]
@@ -449,7 +455,8 @@ def build_editor(parent,layouts,control,devices,show_control):
         def register(path):
             if register_path(path,win):win.destroy()
         ttk.Button(win,text="선택 등록",command=lambda:register(shown[view.curselection()[0]][1]) if view.curselection() else None).pack(pady=4)
-        ttk.Button(win,text="EXE 직접 선택",command=lambda:register(choose_program(win,last_folder))).pack(pady=4)
+        view.bind("<Double-Button-1>",lambda _:register(shown[view.curselection()[0]][1]) if view.curselection() else None)
+        ttk.Button(win,text="바탕화면 / EXE·LNK 직접 선택",command=lambda:register(choose_program(win))).pack(pady=4)
     picker.bind("<<ComboboxSelected>>",select_device);page_pick.bind("<<ComboboxSelected>>",select_page)
     # No device list reads while the window is hidden or the dashboard is updated.
     refresh_actions();refresh_pages();draw()

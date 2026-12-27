@@ -17,9 +17,15 @@ for k,mods in [("F4",{"ALT"}),("r",{"WIN"}),("s",set()),("Tab",{"CTRL"})]:
     try:shortcut_from_key(k,mods)
     except ValueError:pass
     else:raise AssertionError((k,mods))
-with patch("deskpet_studio.filedialog.askopenfilename",return_value="selected.exe") as picker:
-    assert choose_program(None,"C:/Program Files")=="selected.exe"
-    assert picker.call_args.kwargs["initialdir"]=="C:/Program Files"
+if os.name=="nt":
+    with patch("deskpet_studio.windows_choose_file",return_value="selected.lnk") as picker:
+        assert choose_program(None,"C:/Program Files")=="selected.lnk"
+        assert picker.call_args.args[1]=="C:/Program Files"
+else:
+    with patch("deskpet_studio.filedialog.askopenfilename",return_value="selected.lnk") as picker:
+        assert choose_program(None,"C:/Program Files")=="selected.lnk"
+        assert picker.call_args.kwargs["initialdir"]=="C:/Program Files"
+        assert "*.lnk" in str(picker.call_args.kwargs["filetypes"])
 assert normalize_button({"ids":["mute"],"color":"#AABBCC","icon_mode":"glyph"})["color"]=="#aabbcc"
 assert normalize_button({"ids":["mute"]})["icon_mode"]=="auto"
 try:normalize_button({"ids":["mute"],"icon_mode":"bad"})

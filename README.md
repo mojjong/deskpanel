@@ -4,23 +4,30 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰에서 실시간으로 확인하세요. PC가 바쁘거나 뜨거워지면 픽셀 펫의 모습과 테두리 효과가 달라집니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.24-278c7b)](https://github.com/mojjong/deskpet-pc-monitor/releases/tag/v0.5.0-beta.24)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.25-278c7b)](https://github.com/mojjong/deskpet-pc-monitor/releases/tag/v0.5.0-beta.25)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpet-pc-monitor/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpet-pc-monitor/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.24**
+현재 공개 베타: **v0.5.0-beta.25**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPetAgent.exe](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.24/DeskPetAgent.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPet.apk](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.24/DeskPet.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPetAgent.exe](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.25/DeskPetAgent.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPet.apk](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.25/DeskPet.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpet-pc-monitor/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpet-pc-monitor/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
+
+## beta.25 · 설치 경로 없이 프로그램 등록
+
+- **프로그램 등록**은 바탕화면에서 Windows 파일 선택기를 열어 EXE와 LNK 바로가기를 그대로 선택합니다. OneDrive 등으로 이동한 바탕화면도 Windows의 실제 폴더 위치를 확인합니다.
+- **앱 이름 검색**은 사용자/공용 바탕화면 및 시작 메뉴 바로가기, Windows App Paths 등록 프로그램을 함께 검색합니다. 더블클릭 또는 선택 등록으로 연결할 수 있습니다.
+- 바로가기의 대상 EXE, 정상 실행 옵션, 시작 위치를 PC에서 한 번 확인해 등록하고 대상의 아이콘을 자동 추출합니다. 등록은 프로그램 실행을 하지 않습니다.
+- 인터넷 바로가기(.url), Microsoft Store 전용 링크, 없는 대상, 네트워크 경로 및 명령·스크립트 실행용 바로가기는 지원하지 않습니다. 기존 승인 정책과 원격 동작 ID만 허용하는 구조는 유지합니다.
 
 ## beta.24 · 버튼 편집 및 페이지 이동
 

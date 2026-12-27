@@ -9,6 +9,7 @@ import threading
 import time
 import uuid
 from deskpet_app_icon import extract_icon, digest
+from deskpet_programs import resolve_program, local_path, validate_arguments
 
 BASE = {
     "volume_up": ("볼륨 업", "+", (0xAF,)),
@@ -58,10 +59,12 @@ def execute(action):
     if action["kind"]=="keys":
         send_keys(action["keys"])
     elif action["kind"]=="app":
-        p=Path(action["path"])
-        if not p.is_absolute() or p.suffix.lower()!=".exe" or not p.is_file():
-            raise RuntimeError("PC에 등록된 실행 파일 없음")
-        subprocess.Popen([str(p)],cwd=str(p.parent),shell=False,
+        p=local_path(action["path"],".exe")
+        args=validate_arguments(p,action.get("arguments",""))
+        cwd=local_path(action["cwd"],directory=True) if action.get("cwd") else p.parent
+        # Use the exact locally approved Windows argument string; no shell, no remote argument input.
+        command=subprocess.list2cmdline([str(p)])+(" "+args if args else "")
+        subprocess.Popen(command,executable=str(p),cwd=str(cwd),shell=False,
                          stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     else: raise ValueError("unknown_action")
 
@@ -113,6 +116,7 @@ class ControlService:
             self.save()
 
     def add(self,name,kind,value):
+        program=resolve_program(value) if kind=="app" else None
         with self.lock:
             if len(self.config["actions"])>=50: raise ValueError("최대 50개 등록")
             name=str(name).strip()[:35]
@@ -120,10 +124,7 @@ class ControlService:
             a={"id":"custom_"+uuid.uuid4().hex[:16],"label":name,"icon":"◇","kind":kind}
             if kind=="keys": a["keys"]=parse_shortcut(value)
             elif kind=="app":
-                path=Path(value)
-                if not path.is_absolute() or path.suffix.lower()!=".exe" or not path.is_file():
-                    raise ValueError("로컬 EXE 파일을 선택하세요.")
-                a["path"]=str(path.resolve())
+                a.update(program)
             else: raise ValueError("지원되지 않는 등록 형식")
             self.config["actions"].append(a);self.save()
         if kind=="app":

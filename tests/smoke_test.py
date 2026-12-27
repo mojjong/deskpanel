@@ -37,8 +37,13 @@ def request(base, path, data=None, token=None, model=None):
 def stop(proc):
     if proc.poll() is not None:
         return
+    children = []
     if os.name == "nt":
-        # Kill the onefile bootloader and its child process.
+        # PyInstaller has a bootloader parent and an application child. Wait for
+        # both, otherwise Windows can still hold startup-test.log after taskkill.
+        import psutil
+        try: children = psutil.Process(proc.pid).children(recursive=True)
+        except psutil.NoSuchProcess: pass
         subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
     else:
@@ -48,6 +53,28 @@ def stop(proc):
     except subprocess.TimeoutExpired:
         proc.kill()
         proc.wait(timeout=10)
+    if children:
+        _, alive = psutil.wait_procs(children, timeout=5)
+        for child in alive:
+            try: child.kill()
+            except psutil.NoSuchProcess: pass
+        _, alive = psutil.wait_procs(alive, timeout=5)
+        if alive: raise RuntimeError("Agent subprocess did not exit")
+
+
+class SmokeDirectory(tempfile.TemporaryDirectory):
+    def cleanup(self):
+        # Antivirus/indexing or a just-terminated process may briefly lock a
+        # file. Retry actual cleanup, never suppress a persistent failure.
+        for attempt in range(20):
+            try:
+                import shutil
+                if attempt == 0: super().cleanup()
+                elif Path(self.name).exists(): shutil.rmtree(self.name)
+                return
+            except PermissionError:
+                if os.name != "nt" or attempt == 19: raise
+                time.sleep(.25)
 
 
 def launch(command, data_dir, tray=False):
@@ -139,7 +166,7 @@ def main():
             subsystem=struct.unpack("<H",exe_file.read(2))[0]
             assert subsystem==2, "Expected Windows GUI subsystem, not console EXE"
     cmd = [str(args.exe.resolve())] if args.exe else [sys.executable, str(ROOT / "deskpet_agent.py")]
-    with tempfile.TemporaryDirectory(prefix="deskpet-smoke-") as tmp:
+    with SmokeDirectory(prefix="deskpet-smoke-") as tmp:
         data_dir = Path(tmp)
         proc, base, pair = launch(cmd, data_dir, args.tray)
         try:

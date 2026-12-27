@@ -1,13 +1,11 @@
 """Discover and resolve local .lnk files without executing them."""
 import os
 import sys
-import base64
-import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from deskpet_programs import discover_shortcuts,resolve_program,desktop_folder,validate_arguments,read_shortcut
+from deskpet_programs import discover_shortcuts,resolve_program,desktop_folder,validate_arguments,read_shortcut,_shell_link,_com_method,_com_check
 from deskpet_control import ControlService,execute
 
 with TemporaryDirectory() as tmp:
@@ -53,21 +51,17 @@ with TemporaryDirectory() as tmp:
     print("PASS discover shortcuts, local target/options snapshot, permission gate and shell-free execution")
 
     if os.name=="nt":
-        # Create a genuine Windows Shell shortcut to Notepad; never launch it.
-        source=Path(os.environ["SystemRoot"])/"System32"/"notepad.exe"
+        # Create a real Unicode Shell Link through the same Windows interfaces.
+        import shutil
+        from ctypes import wintypes
+        source=root/"한글 프로그램.exe"
+        shutil.copyfile(Path(os.environ["SystemRoot"])/"System32"/"notepad.exe",source)
         actual=desktop/"한글 이름.lnk"
-        env=dict(os.environ,TEST_LINK=str(actual),TEST_TARGET=str(source),TEST_CWD=str(root))
-        script=r"""
-$ErrorActionPreference='Stop'
-$s=New-Object -ComObject WScript.Shell
-$l=$s.CreateShortcut($env:TEST_LINK)
-$l.TargetPath=$env:TEST_TARGET
-$l.Arguments='--example "hello world"'
-$l.WorkingDirectory=$env:TEST_CWD
-$l.Save()
-"""
-        powershell=Path(os.environ["SystemRoot"])/"System32"/"WindowsPowerShell"/"v1.0"/"powershell.exe"
-        subprocess.run([str(powershell),"-NoProfile","-NonInteractive","-EncodedCommand",base64.b64encode(script.encode("utf-16le")).decode("ascii")],env=env,check=True,timeout=10)
+        with _shell_link() as (link,persist):
+            _com_check(_com_method(link,20,wintypes.LPCWSTR)(link,str(source)))
+            _com_check(_com_method(link,11,wintypes.LPCWSTR)(link,'--example "hello world"'))
+            _com_check(_com_method(link,9,wintypes.LPCWSTR)(link,str(root)))
+            _com_check(_com_method(persist,6,wintypes.LPCWSTR,wintypes.BOOL)(persist,str(actual),True))
         resolved=resolve_program(actual)
         assert Path(resolved["path"]).samefile(source)
         assert resolved["arguments"]=='--example "hello world"'
@@ -76,4 +70,4 @@ $l.Save()
         assert any("한글 이름" in n for n,_ in discover_shortcuts([("Desktop",desktop,False)]))
         service=ControlService(root/"actual-data",available=lambda:True,icon_extractor=lambda p:"")
         assert Path(service.actions()[service.add("한글 이름","app",str(actual))]["path"]).samefile(source)
-        print("PASS real Windows WScript Shell .lnk, Unicode filename, target, options and working directory")
+        print("PASS real Windows Unicode IShellLinkW .lnk, Unicode filename, target, options and working directory")

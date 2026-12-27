@@ -1,11 +1,10 @@
 """Local Windows program discovery and read-only shortcut registration."""
-import base64
 import ctypes
 from ctypes import wintypes
-import json
 import os
 from pathlib import Path
-import subprocess
+from contextlib import contextmanager
+import uuid
 
 # CSIDL values for the actual folders, including redirected / OneDrive desktops.
 def known_folder(code):
@@ -61,26 +60,60 @@ def local_path(value,suffix=None,directory=False):
         raise ValueError("실행 파일을 찾을 수 없습니다.")
     return p
 
-_READ_LINK=r"""
-$ErrorActionPreference='Stop'
-[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false)
-$s=New-Object -ComObject WScript.Shell
-$l=$s.CreateShortcut($env:DESKPANEL_SHORTCUT)
-[pscustomobject]@{target=$l.TargetPath;arguments=$l.Arguments;cwd=$l.WorkingDirectory} | ConvertTo-Json -Compress
-"""
+# IShellLinkW and IPersistFile are Unicode interfaces. Unlike the legacy
+# WScript.Shell shortcut automation object, they handle Korean names regardless
+# of the machine's ANSI code page. Never call IShellLink::Resolve or execute.
+class GUID(ctypes.Structure):
+    _fields_=[("Data1",ctypes.c_uint32),("Data2",ctypes.c_uint16),
+              ("Data3",ctypes.c_uint16),("Data4",ctypes.c_ubyte*8)]
+
+def guid(value):
+    return GUID.from_buffer_copy(uuid.UUID(value).bytes_le)
+
+def _com_check(hr):
+    if hr<0:raise OSError(f"Windows Shell HRESULT 0x{hr & 0xffffffff:08X}")
+    return hr
+
+def _com_method(ptr,index,*argtypes,restype=ctypes.c_long):
+    address=ctypes.cast(ptr,ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents[index]
+    return ctypes.WINFUNCTYPE(restype,ctypes.c_void_p,*argtypes)(address)
+
+@contextmanager
+def _shell_link():
+    if os.name!="nt":raise ValueError("Windows에서만 바로가기를 읽을 수 있습니다.")
+    ole=ctypes.windll.ole32
+    ole.CoInitializeEx.argtypes=[ctypes.c_void_p,wintypes.DWORD];ole.CoInitializeEx.restype=ctypes.c_long
+    hr=ole.CoInitializeEx(None,2)
+    initialized=hr>=0
+    if not initialized and (hr & 0xffffffff)!=0x80010106:_com_check(hr)
+    link=ctypes.c_void_p();persist=ctypes.c_void_p()
+    try:
+        cls=guid("00021401-0000-0000-C000-000000000046")
+        iid=guid("000214F9-0000-0000-C000-000000000046")
+        piid=guid("0000010B-0000-0000-C000-000000000046")
+        ole.CoCreateInstance.argtypes=[ctypes.POINTER(GUID),ctypes.c_void_p,wintypes.DWORD,ctypes.POINTER(GUID),ctypes.POINTER(ctypes.c_void_p)]
+        ole.CoCreateInstance.restype=ctypes.c_long
+        _com_check(ole.CoCreateInstance(ctypes.byref(cls),None,1,ctypes.byref(iid),ctypes.byref(link)))
+        _com_check(_com_method(link,0,ctypes.POINTER(GUID),ctypes.POINTER(ctypes.c_void_p))(link,ctypes.byref(piid),ctypes.byref(persist)))
+        yield link,persist
+    finally:
+        if persist:_com_method(persist,2,restype=wintypes.ULONG)(persist)
+        if link:_com_method(link,2,restype=wintypes.ULONG)(link)
+        if initialized:ole.CoUninitialize()
 
 def read_shortcut(path):
-    """Windows Shell shortcut metadata only. Does not call Run, Save or Resolve."""
-    if os.name!="nt":raise ValueError("Windows에서만 바로가기를 읽을 수 있습니다.")
-    powershell=Path(os.environ.get("SystemRoot",r"C:\Windows"))/"System32"/"WindowsPowerShell"/"v1.0"/"powershell.exe"
-    env=dict(os.environ,DESKPANEL_SHORTCUT=str(path))
+    """Read a local .lnk via Unicode COM; file load only, no link resolution."""
     try:
-        result=subprocess.run([str(powershell),"-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand",base64.b64encode(_READ_LINK.encode("utf-16le")).decode("ascii")],
-                              env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=5,check=True,creationflags=subprocess.CREATE_NO_WINDOW)
-        row=json.loads(result.stdout.decode("utf-8-sig"))
-        if not isinstance(row,dict):raise ValueError("invalid")
-        return row
-    except (OSError,subprocess.SubprocessError,ValueError) as exc:
+        with _shell_link() as (link,persist):
+            _com_check(_com_method(persist,5,wintypes.LPCWSTR,wintypes.DWORD)(persist,str(path),0))
+            target=ctypes.create_unicode_buffer(32768)
+            args=ctypes.create_unicode_buffer(32768)
+            cwd=ctypes.create_unicode_buffer(32768)
+            _com_check(_com_method(link,3,wintypes.LPWSTR,ctypes.c_int,ctypes.c_void_p,wintypes.DWORD)(link,target,len(target),None,4))
+            _com_check(_com_method(link,8,wintypes.LPWSTR,ctypes.c_int)(link,cwd,len(cwd)))
+            _com_check(_com_method(link,10,wintypes.LPWSTR,ctypes.c_int)(link,args,len(args)))
+            return {"target":target.value,"arguments":args.value,"cwd":cwd.value}
+    except (OSError,ValueError) as exc:
         raise ValueError("바로가기를 읽을 수 없습니다. 실행 파일을 직접 선택해 주세요.") from exc
 
 # Local shortcut arguments are snapshotted, not accepted over the network.

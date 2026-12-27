@@ -70,6 +70,8 @@ class MainActivity : Activity() {
     private val updater by updaterDelegate
     private var picker: ValueCallback<Array<Uri>>? = null
     private val worker = Executors.newSingleThreadExecutor()
+    private val iconWorker = Executors.newSingleThreadExecutor()
+    private val iconBusy = java.util.concurrent.atomic.AtomicBoolean(false)
     private val layoutWorker = Executors.newSingleThreadExecutor()
     private val layoutBusy = java.util.concurrent.atomic.AtomicBoolean(false)
     private val controlBusy = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -243,6 +245,34 @@ class MainActivity : Activity() {
                     finally { layoutBusy.set(false) }
                 }
             } catch (_: java.util.concurrent.RejectedExecutionException) { layoutBusy.set(false); complete(503, """{"error":"layout_failed"}""") }
+        }
+        @JavascriptInterface fun appIcon(requestId: String, action: String, digest: String) {
+            if (!requestId.matches(Regex("[a-z0-9_]{1,48}")) ||
+                !action.matches(Regex("custom_[0-9a-f]{16}")) ||
+                !digest.matches(Regex("[0-9a-f]{64}"))) return
+            val current=connection
+            fun complete(code: Int, response: String) = runOnUiThread {
+                if (pageReady && !isFinishing && !isDestroyed) {
+                    web.evaluateJavascript("window.deskpetControlResponse && window.deskpetControlResponse(${JSONObject.quote(requestId)},$code,${JSONObject.quote(response)})",null)
+                }
+            }
+            if (current==null) { complete(401,"""{"error":"not_paired"}""");return }
+            if (!iconBusy.compareAndSet(false,true)) { complete(429,"""{"error":"busy"}""");return }
+            try {
+                iconWorker.execute {
+                    try {
+                        if (connection!==current) { complete(401,"""{"error":"connection_changed"}""");return@execute }
+                        val url=current.origin.newBuilder().addPathSegments("api/v1/icon").addQueryParameter("id",action).addQueryParameter("digest",digest).build()
+                        val request=Request.Builder().url(url).header("Authorization","Bearer ${current.token}").header("Cache-Control","no-store").header("Connection","close").build()
+                        http.newCall(request).execute().use { res ->
+                            if (connection!==current) complete(401,"""{"error":"connection_changed"}""")
+                            else if (res.code in 300..399) complete(502,"""{"error":"redirect_blocked"}""")
+                            else complete(res.code,readLimited(res.body).toString(Charsets.UTF_8))
+                        }
+                    } catch (_: Exception) { complete(503,"""{"error":"icon_failed"}""") }
+                    finally { iconBusy.set(false) }
+                }
+            } catch (_: java.util.concurrent.RejectedExecutionException) { iconBusy.set(false);complete(503,"""{"error":"icon_failed"}""") }
         }
         @JavascriptInterface fun configureWeather() = runOnUiThread {
             if (!isFinishing && !isDestroyed) weather.configure()
@@ -556,6 +586,7 @@ class MainActivity : Activity() {
         http.dispatcher.cancelAll()
         worker.shutdownNow()
         layoutWorker.shutdownNow()
+        iconWorker.shutdownNow()
         setupDialog?.dismiss()
         if (::web.isInitialized) {
             web.removeJavascriptInterface("DeskPetNative")

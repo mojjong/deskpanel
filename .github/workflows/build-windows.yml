@@ -60,6 +60,8 @@ jobs:
         run: python tests/test_windows_update.py
       - name: Test control authorization and action validation
         run: python tests/test_control.py
+      - name: Test executable icon extraction and legacy migration
+        run: python tests/test_app_icons.py
       - name: Test mode layout and revision conflict policy
         run: python tests/test_layout.py
       - name: Test Python source

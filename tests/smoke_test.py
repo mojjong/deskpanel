@@ -156,6 +156,8 @@ def main():
             assert token not in data
             assert hashlib.sha256(token.encode()).hexdigest() in data
             assert request(base, "/api/v1/layout")[0]==401
+            assert request(base, "/api/v1/icon?id=custom_0123456789abcdef&digest="+"a"*64)[0]==401
+            assert request(base, "/api/v1/icon?id=custom_0123456789abcdef&digest="+"a"*64,token=token)[0]==403
             first_layout=json.loads(request(base,"/api/v1/layout",token=token)[1])
             assert first_layout["revision"]==0 and first_layout["layout"] is None
             payload={"revision":0,"layout":{"pages":[{"name":"CI","buttons":[{"ids":["mute"],"label":"Control"}],"hybrid":[{"ids":["next"],"label":"Hybrid"}]}]}}

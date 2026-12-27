@@ -3,6 +3,8 @@ import base64
 import copy
 import json
 import os
+import threading
+import queue
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, colorchooser, messagebox, simpledialog
@@ -60,7 +62,7 @@ def build_editor(parent,layouts,control,devices,show_control):
     label(header,color=MUTED,textvariable=note).pack(side="right")
     bar=tk.Frame(outer,bg=BG);bar.grid(row=1,column=0,sticky="ew",pady=(0,8))
     device=tk.StringVar();mode=tk.StringVar(value="hybrid");page_index=0;revision=0;data=default_layout();current_id="";dirty=False;selected=0
-    records=[];actions={};grid_buttons=[];drag_start=None;form_loading=False;photos=[];saved_form=None
+    records=[];actions={};action_rows={};grid_buttons=[];drag_start=None;form_loading=False;photos=[];saved_form=None;icon_state=();bulk_running=False
     picker=ttk.Combobox(bar,textvariable=device,state="readonly",width=26);picker.pack(side="left",padx=(0,5))
     page_var=tk.StringVar();page_pick=ttk.Combobox(bar,textvariable=page_var,state="readonly",width=16);page_pick.pack(side="left",padx=4)
     for key,label_text in (("pet","펫"),("hybrid","하이브리드"),("control","컨트롤")):
@@ -96,6 +98,7 @@ def build_editor(parent,layouts,control,devices,show_control):
     reg=tk.Frame(inspector,bg=PANEL);reg.pack(fill="x",padx=10,pady=(0,5))
     btn(reg,"프로그램 등록",lambda:register_app()).pack(side="left")
     btn(reg,"단축키 등록",lambda:register_shortcut()).pack(side="left",padx=3)
+    btn(reg,"아이콘 일괄 적용",lambda:bulk_icons()).pack(side="left",padx=2)
     footer=tk.Frame(outer,bg=BG);footer.grid(row=3,column=0,sticky="ew",pady=(8,0))
     for t,fn in (("페이지 추가",lambda:add_page()),("프로필 설정",lambda:profile()),("페이지 삭제",lambda:remove_page()),
                  ("백업",lambda:backup()),("복원",lambda:restore()),("제어 권한",show_control)):
@@ -106,9 +109,10 @@ def build_editor(parent,layouts,control,devices,show_control):
         dirty=True;note.set("수정됨 · 저장 및 동기화 필요")
     def getpage():return data["pages"][page_index]
     def refresh_actions():
-        nonlocal actions
+        nonlocal actions,action_rows
         with control.lock:
             rows=control.actions()
+            action_rows={k:dict(v) for k,v in rows.items()}
         actions={f'{a["label"]}  [{a["id"]}]':a["id"] for a in rows.values()}
         for c in combos:c.configure(values=[""]+list(actions))
     def refresh_pages():
@@ -151,12 +155,16 @@ def build_editor(parent,layouts,control,devices,show_control):
     def cell(i):
         v=slot_value(getpage(),mode.get(),i)
         return v
+    def auto_image(v):
+        ids=v.get("ids") or []
+        if not ids:return ""
+        return action_rows.get(ids[0],{}).get("icon_data","")
     def load_form():
         nonlocal image,color,form_loading,saved_form
         form_loading=True
         v=cell(selected) if mode.get()!="pet" else {"empty":True}
         name.set(v.get("label",""));glyph.set(v.get("icon","◇"));image=v.get("image","");color=v.get("color","")
-        img_label.set("설정됨" if image else "기본");color_label.set(color or "기본")
+        img_label.set("사용자 지정" if image else "프로그램 자동" if auto_image(v) else "기본");color_label.set(color or "기본")
         rev={val:key for key,val in actions.items()}
         ids=v.get("ids",[])
         for i,c in enumerate(combos):c.set(rev.get(ids[i],"") if i<len(ids) else "")
@@ -188,11 +196,12 @@ def build_editor(parent,layouts,control,devices,show_control):
             text=("＋\n추가" if empty else f'{v.get("icon","◇")}\n{v.get("label","")}')
             key=tk.Label(grid,text=text,bg=bg,fg=fg,font=(FONT,10),wraplength=75,justify="center",
                          highlightthickness=2,highlightbackground=ACCENT if i==selected else EDGE,cursor="hand2")
-            if v.get("image") and not empty:
+            rendered_image=v.get("image") or auto_image(v)
+            if rendered_image and not empty:
                 try:
                     import io
                     from PIL import Image,ImageTk
-                    im=Image.open(io.BytesIO(base64.b64decode(v["image"].split(",",1)[1]))).convert("RGBA");im.thumbnail((40,40))
+                    im=Image.open(io.BytesIO(base64.b64decode(rendered_image.split(",",1)[1]))).convert("RGBA");im.thumbnail((40,40))
                     ph=ImageTk.PhotoImage(im,master=outer);photos.append(ph);key.configure(image=ph,compound="top",text=v["label"])
                 except Exception:pass
             key.grid(row=i//cols,column=i%cols,sticky="nsew",padx=2,pady=2)
@@ -222,7 +231,12 @@ def build_editor(parent,layouts,control,devices,show_control):
         except (OSError,ValueError) as e:messagebox.showerror("아이콘",str(e),parent=outer)
     def clear_image():
         nonlocal image
-        image="";img_label.set("기본")
+        image="";img_label.set("프로그램 자동" if action_rows.get(actions.get(combos[0].get(),""),{}).get("icon_data") else "기본")
+    def primary_changed(_=None):
+        a=action_rows.get(actions.get(combos[0].get(),""),{})
+        if not name.get().strip() and a:name.set(a["label"])
+        if not image:img_label.set("프로그램 자동" if a.get("icon_data") else "기본")
+    combos[0].bind("<<ComboboxSelected>>",primary_changed)
     def choose_color():
         nonlocal color
         _,v=colorchooser.askcolor(color or "#20373d",parent=outer)
@@ -286,6 +300,24 @@ def build_editor(parent,layouts,control,devices,show_control):
             data=row["layout"];revision=row["revision"];dirty=False;note.set(f"저장 완료 r{revision} · 연결 앱 자동 반영")
             refresh_pages();draw()
         except (OSError,ValueError) as e:messagebox.showerror("저장 실패",str(e),parent=outer)
+    def bulk_icons():
+        nonlocal bulk_running
+        if bulk_running:return
+        bulk_running=True;note.set("기존 프로그램 아이콘 확인 중…")
+        result=queue.Queue()
+        def work():
+            try:result.put((control.fill_icons(wait=True),None))
+            except Exception as e:result.put((0,str(e)))
+        threading.Thread(target=work,daemon=True).start()
+        def poll():
+            nonlocal bulk_running,icon_state
+            try:count,error=result.get_nowait()
+            except queue.Empty:outer.after(150,poll);return
+            bulk_running=False;refresh_actions()
+            icon_state=tuple((k,a.get("icon_digest","")) for k,a in action_rows.items())
+            if saved_form==form_signature():draw()
+            note.set("아이콘 확인 실패" if error else f"프로그램 아이콘 {count}개 추가 · 앱 자동 반영")
+        outer.after(150,poll)
     def register_shortcut():
         n=simpledialog.askstring("동작 이름","이름",parent=outer)
         if not n:return
@@ -294,7 +326,7 @@ def build_editor(parent,layouts,control,devices,show_control):
             try:control.add(n,"keys",v);refresh_actions()
             except (OSError,ValueError) as e:messagebox.showerror("등록",str(e),parent=outer)
     def register_app():
-        win=tk.Toplevel(outer);win.title("설치 프로그램 검색");win.geometry("510x420")
+        win=tk.Toplevel(outer);win.title("설치 프로그램 검색");win.geometry("510x420");win.transient(outer.winfo_toplevel());win.grab_set()
         entries=installed_apps();query=tk.StringVar()
         ttk.Entry(win,textvariable=query).pack(fill="x",padx=12,pady=8)
         view=tk.Listbox(win);view.pack(fill="both",expand=True,padx=12,pady=4);shown=[]
@@ -315,6 +347,12 @@ def build_editor(parent,layouts,control,devices,show_control):
     # No device list reads while the window is hidden or the dashboard is updated.
     refresh_actions();refresh_pages();draw()
     def follow_app():
+        nonlocal icon_state
+        if outer.winfo_viewable() and saved_form==form_signature():
+            with control.lock:
+                latest=tuple((k,a.get("icon_digest","")) for k,a in control.actions().items())
+            if latest!=icon_state:
+                icon_state=latest;refresh_actions();draw()
         if current_id and not dirty and saved_form==form_signature() and outer.winfo_viewable():
             try:
                 row=layouts.get(current_id,revision,current_id)

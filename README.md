@@ -4,25 +4,25 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰에서 실시간으로 확인하세요. PC가 바쁘거나 뜨거워지면 픽셀 펫의 모습과 테두리 효과가 달라집니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.21-278c7b)](https://github.com/mojjong/deskpet-pc-monitor/releases/tag/v0.5.0-beta.21)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.22-278c7b)](https://github.com/mojjong/deskpet-pc-monitor/releases/tag/v0.5.0-beta.22)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpet-pc-monitor/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpet-pc-monitor/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.21**
+현재 공개 베타: **v0.5.0-beta.22**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPetAgent.exe](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.21/DeskPetAgent.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPet.apk](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.21/DeskPet.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPetAgent.exe](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.22/DeskPetAgent.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPet.apk](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.22/DeskPet.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpet-pc-monitor/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpet-pc-monitor/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
 
-## DeskPanel 화면 모드 (beta.21)
+## DeskPanel 화면 모드 (beta.22)
 
 - **펫:** 기존 픽셀 펫 + 시계·날씨·PC 상태.
 - **하이브리드:** 시계·날씨·PC 상태 + 3×3 제어 버튼.
@@ -48,6 +48,12 @@ Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰에서 실시간�
 - 페이지(최대 12개), 프로필, JSON 백업/복원 지원. PC와 앱에서 동시에 수정하면 PC 설정을 적용하고 앱 변경을 충돌 백업에 보관합니다. PC 편집 중이라면 저장할 때 덮어쓰기 확인을 표시합니다.
 - 개인 레이아웃은 PC의 데이터 폴더 `layouts/`에 기기별로 저장되며 페어링 토큰 및 실행 경로는 백업에 포함되지 않습니다. 전체 설정은 512KB 이하, 버튼 아이콘은 64KB/160×160 이하, GIF는 30프레임/15fps 이하입니다.
 - 무료 구성에서는 두 화면의 기본 미디어 6개와 사용자 슬롯 2개를 공유하며, PRO 테스트에서는 모드별 자유 배치가 가능합니다. 베타에는 실제 결제 검증이 없습니다.
+
+### 프로그램 아이콘 자동 적용 (beta.22)
+- Windows EXE를 등록하면 실행하지 않고 내장 아이콘을 추출합니다. 투명 PNG(최대 128×128, 24KB)를 앱으로 자동 동기화하며 PC와 앱에서 오프라인 캐시를 재사용합니다.
+- 기존 등록 프로그램은 Agent 시작 시 자동 검사합니다. 편집 화면의 **아이콘 일괄 적용**으로 누락된 아이콘을 다시 추출할 수 있습니다.
+- 자동 아이콘은 무료에도 제공됩니다. PRO 사용자 지정 이미지/GIF가 있으면 우선 표시하며, 이를 제거하면 자동 아이콘으로 돌아갑니다. 매크로는 첫 동작이 프로그램일 때 해당 프로그램 아이콘을 사용합니다.
+- 아이콘이 없는 실행 파일은 기본 문자 아이콘을 표시합니다. 외부 다운로드를 하지 않으며, 앱에는 승인된 프로그램 아이콘만 제공됩니다.
 
 ## 주요 기능
 

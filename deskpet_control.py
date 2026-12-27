@@ -8,6 +8,7 @@ import subprocess
 import threading
 import time
 import uuid
+from deskpet_app_icon import extract_icon, digest
 
 BASE = {
     "volume_up": ("볼륨 업", "+", (0xAF,)),
@@ -76,9 +77,11 @@ def foreground():
     except Exception: return ""
 
 class ControlService:
-    def __init__(self,data_dir,runner=execute,available=normal_windows):
+    def __init__(self,data_dir,runner=execute,available=normal_windows,icon_extractor=extract_icon):
         self.path=Path(data_dir)/"control.json"
         self.runner=runner
+        self.icon_extractor=icon_extractor
+        self.icon_lock=threading.Lock()
         self.available=available
         self.lock=threading.RLock()
         self.last=0.0
@@ -123,6 +126,46 @@ class ControlService:
                 a["path"]=str(path.resolve())
             else: raise ValueError("지원되지 않는 등록 형식")
             self.config["actions"].append(a);self.save()
+        if kind=="app":
+            if self.icon_lock.locked():
+                threading.Thread(target=self.fill_icons,kwargs={"action_id":a["id"],"wait":True},daemon=True).start()
+            else:
+                self.fill_icons(action_id=a["id"],wait=True)
+        return a["id"]
+
+    def fill_icons(self,action_id=None,wait=False):
+        """Migrate missing icons; one worker, extraction outside the control lock."""
+        if not self.icon_lock.acquire(blocking=wait):
+            return 0
+        try:
+            with self.lock:
+                pending=[(a["id"],a.get("path","")) for a in self.config["actions"]
+                         if a["kind"]=="app" and (action_id is None or a["id"]==action_id)
+                         and not a.get("icon_data")]
+            count=0
+            for aid,path in pending:
+                try: data=self.icon_extractor(path)
+                except Exception: continue
+                if not isinstance(data,str) or not data.startswith("data:image/png;base64,") or len(data)>33000:continue
+                with self.lock:
+                    current=next((a for a in self.config["actions"] if a["id"]==aid and a.get("path")==path),None)
+                    if current is not None and not current.get("icon_data"):
+                        current["icon_data"]=data;current["icon_digest"]=digest(data)
+                        try:self.save()
+                        except OSError:
+                            current.pop("icon_data",None);current.pop("icon_digest",None);continue
+                        count+=1
+            return count
+        finally:self.icon_lock.release()
+
+    def app_icon(self,device,aid,expected):
+        with self.lock:
+            if not self.approved(device):
+                return 403,{"error":"control_not_approved"}
+            a=self.actions().get(aid)
+            if not a or a.get("kind")!="app" or not a.get("icon_data") or a.get("icon_digest")!=expected:
+                return 404,{"error":"icon_not_found"}
+            return 200,{"id":aid,"digest":expected,"image":a["icon_data"]}
 
     def remove(self,aid):
         with self.lock:
@@ -139,7 +182,8 @@ class ControlService:
         with self.lock:
             allowed=self.approved(device)
             return {"allowed":allowed,"available":self.available(),
-                    "actions":[{**{k:a[k] for k in ("id","label","icon")}, "pro":a["id"].startswith("custom_") and a["kind"]=="keys"} for a in self.actions().values()] if allowed else [],
+                    "device":device["id"] if device else "",
+                    "actions":[{**{k:a[k] for k in ("id","label","icon")}, "pro":a["id"].startswith("custom_") and a["kind"]=="keys", "icon_digest":a.get("icon_digest","") if a["kind"]=="app" else ""} for a in self.actions().values()] if allowed else [],
                     "foreground":foreground() if allowed and self.config["foreground"] else ""}
 
     def run(self,device,body):

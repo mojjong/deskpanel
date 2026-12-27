@@ -788,6 +788,7 @@ def main(diagnostic_output=False):
         pair_code = pairing.issue()
     control = ControlService(data_dir)
     layouts = LayoutStore(data_dir)
+    threading.Thread(target=control.fill_icons,daemon=True,name="program-icons").start()
     stop = threading.Event()
     sampler = Sampler(stop, not args.no_gpu, lhm_url=args.lhm_url, cpu_temp_enabled=not args.no_cpu_temp)
 
@@ -835,6 +836,15 @@ def main(diagnostic_output=False):
             path = urlsplit(self.path).path
             if path == "/":
                 return self.reply(200, page, "text/html; charset=utf-8")
+            if path == "/api/v1/icon":
+                device=self.control_device()
+                if not device: return self.control_reply(401,{"error":"unauthorized"})
+                params=parse_qs(urlsplit(self.path).query)
+                aid=params.get("id",[""])[0];expected=params.get("digest",[""])[0]
+                if len(aid)>48 or len(expected)!=64:
+                    return self.control_reply(400,{"error":"invalid_icon_request"})
+                status,result=control.app_icon(device,aid,expected)
+                return self.control_reply(status,result)
             if path == "/api/v1/layout":
                 device=self.control_device()
                 if not device: return self.control_reply(401,{"error":"unauthorized"})

@@ -2,6 +2,7 @@
 import argparse
 import base64
 import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -176,6 +177,18 @@ def main():
             status, body = request(base, "/api/v1/pair", {"code": pair, "device_name": "ci-smoke-test"})
             assert status == 200
             token = json.loads(body)["token"]
+            nonce = "ab" * 16
+            secret = hashlib.sha256(token.encode()).digest()
+            mac = lambda value: hmac.new(secret, value.encode(), hashlib.sha256).hexdigest()
+            route_path = "/api/v1/route?nonce=" + nonce + "&proof="
+            assert request(base, route_path + "00"*32)[0] == 401
+            status, route_body = request(base, route_path + mac("deskpanel-route-request:" + nonce))
+            assert status == 200
+            signed = json.loads(route_body)
+            assert signed["mac"] == mac("deskpanel-route-response:" + signed["payload"])
+            info = json.loads(signed["payload"])
+            assert info["nonce"] == nonce and info["ip"] == "127.0.0.1"
+            print("PASS authenticated alternate route challenge without bearer")
             assert request(base, "/api/v1/control")[0] == 401
             assert request(base, "/api/v1/control",token=token)[0] == 200
             assert json.loads(request(base, "/api/v1/control",token=token)[1])["allowed"] is False

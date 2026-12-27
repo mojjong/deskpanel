@@ -42,7 +42,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
-    private data class Connection(val origin: HttpUrl, val token: String)
+    private data class Connection(val origin: HttpUrl, val token: String, val routes: ConnectionRoutes = ConnectionRoutes(origin, token))
     @Volatile private var connection: Connection? = null
     private val modelName get() = listOf(Build.MANUFACTURER, Build.MODEL).filter { it.isNotBlank() }.distinct().joinToString(" ").take(64)
     private val modelHeader by lazy { android.util.Base64.encodeToString(modelName.toByteArray(Charsets.UTF_8), android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP) }
@@ -87,8 +87,10 @@ class MainActivity : Activity() {
         .retryOnConnectionFailure(false)
         .build()
 
+    private val routeListener = RouteListener { ip, port -> connection?.routes?.learn(ip, port) }
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) = requestKick()
+        override fun onAvailable(network: Network) = networkChanged()
+        override fun onLost(network: Network) = networkChanged()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -97,7 +99,7 @@ class MainActivity : Activity() {
         pendingPairLink = if (savedInstanceState == null) pairingLink(intent) else null
         val savedOrigin = prefs.getString("origin", null)?.toHttpUrlOrNull()
         val savedToken = prefs.getString("token", null)
-        if (savedOrigin != null && !savedToken.isNullOrBlank()) connection = Connection(savedOrigin, savedToken)
+        if (savedOrigin != null && !savedToken.isNullOrBlank()) connection = Connection(savedOrigin, savedToken, ConnectionRoutes(savedOrigin, savedToken, prefs.getString("routes", "").orEmpty(), prefs.getBoolean("route_verified", false)))
 
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -192,18 +194,20 @@ class MainActivity : Activity() {
         @JavascriptInterface fun control(requestId: String, payload: String) {
             if (!requestId.matches(Regex("[a-z0-9_]{1,48}")) || payload.length > 2048) return
             val current = connection
+            val activeOrigin = current?.routes?.active?.url
             fun complete(code: Int, response: String) = runOnUiThread {
                 if (pageReady && !isFinishing && !isDestroyed) {
                     web.evaluateJavascript("window.deskpetControlResponse && window.deskpetControlResponse(${JSONObject.quote(requestId)},$code,${JSONObject.quote(response)})", null)
                 }
             }
             if (current == null) { complete(401, """{"error":"not_paired"}"""); return }
+            if (activeOrigin == null) { complete(503, """{"error":"route_unavailable"}"""); return }
             if (!controlBusy.compareAndSet(false,true)) { complete(429, """{"error":"busy"}"""); return }
             try {
                 worker.execute {
                     try {
-                        if (connection !== current) { complete(401, """{"error":"connection_changed"}"""); return@execute }
-                        val builder = Request.Builder().url(current.origin.newBuilder().addPathSegments("api/v1/control").build())
+                        if (connection !== current || current.routes.active?.url != activeOrigin) { complete(401, """{"error":"connection_changed"}"""); return@execute }
+                        val builder = Request.Builder().url(activeOrigin.newBuilder().addPathSegments("api/v1/control").build())
                             .header("Authorization","Bearer ${current.token}").header("Cache-Control","no-store").header("Connection","close")
                         if (payload.isNotEmpty()) builder.post(payload.toRequestBody("application/json".toMediaType()))
                         http.newCall(builder.build()).execute().use { res ->
@@ -224,18 +228,20 @@ class MainActivity : Activity() {
                 (device.isNotEmpty() && !device.matches(Regex("dev-[0-9a-f]{8}"))) ||
                 payload.toByteArray(Charsets.UTF_8).size > MAX_LAYOUT_RESPONSE) return
             val current = connection
+            val activeOrigin = current?.routes?.active?.url
             fun complete(code: Int, response: String) = runOnUiThread {
                 if (pageReady && !isFinishing && !isDestroyed) {
                     web.evaluateJavascript("window.deskpetControlResponse && window.deskpetControlResponse(${JSONObject.quote(requestId)},$code,${JSONObject.quote(response)})", null)
                 }
             }
             if (current == null) { complete(401, """{"error":"not_paired"}"""); return }
+            if (activeOrigin == null) { complete(503, """{"error":"route_unavailable"}"""); return }
             if (!layoutBusy.compareAndSet(false,true)) { complete(429, """{"error":"busy"}"""); return }
             try {
                 layoutWorker.execute {
                     try {
-                        if (connection !== current) { complete(401, """{"error":"connection_changed"}"""); return@execute }
-                        val url=current.origin.newBuilder().addPathSegments("api/v1/layout")
+                        if (connection !== current || current.routes.active?.url != activeOrigin) { complete(401, """{"error":"connection_changed"}"""); return@execute }
+                        val url=activeOrigin.newBuilder().addPathSegments("api/v1/layout")
                             .addQueryParameter("rev",revision).addQueryParameter("device",device).addQueryParameter("ack",if (applied && payload.isEmpty()) "1" else "0").build()
                         val builder=Request.Builder().url(url).header("Authorization","Bearer ${current.token}")
                             .header("Cache-Control","no-store").header("Connection","close")
@@ -255,18 +261,20 @@ class MainActivity : Activity() {
                 !action.matches(Regex("custom_[0-9a-f]{16}")) ||
                 !digest.matches(Regex("[0-9a-f]{64}"))) return
             val current=connection
+            val activeOrigin = current?.routes?.active?.url
             fun complete(code: Int, response: String) = runOnUiThread {
                 if (pageReady && !isFinishing && !isDestroyed) {
                     web.evaluateJavascript("window.deskpetControlResponse && window.deskpetControlResponse(${JSONObject.quote(requestId)},$code,${JSONObject.quote(response)})",null)
                 }
             }
             if (current==null) { complete(401,"""{"error":"not_paired"}""");return }
+            if (activeOrigin == null) { complete(503, """{"error":"route_unavailable"}"""); return }
             if (!iconBusy.compareAndSet(false,true)) { complete(429,"""{"error":"busy"}""");return }
             try {
                 iconWorker.execute {
                     try {
-                        if (connection!==current) { complete(401,"""{"error":"connection_changed"}""");return@execute }
-                        val url=current.origin.newBuilder().addPathSegments("api/v1/icon").addQueryParameter("id",action).addQueryParameter("digest",digest).build()
+                        if (connection!==current || current.routes.active?.url != activeOrigin) { complete(401,"""{"error":"connection_changed"}""");return@execute }
+                        val url=activeOrigin.newBuilder().addPathSegments("api/v1/icon").addQueryParameter("id",action).addQueryParameter("digest",digest).build()
                         val request=Request.Builder().url(url).header("Authorization","Bearer ${current.token}").header("Cache-Control","no-store").header("Connection","close").build()
                         http.newCall(request).execute().use { res ->
                             if (connection!==current) complete(401,"""{"error":"connection_changed"}""")
@@ -299,6 +307,8 @@ class MainActivity : Activity() {
                 }.show()
         }
     }
+
+    private fun networkChanged() { connection?.routes?.invalidate(); requestKick() }
 
     private fun requestKick() = runOnUiThread {
         if (pageReady && !isFinishing && !isDestroyed)
@@ -353,7 +363,7 @@ class MainActivity : Activity() {
             setSingleLine(true)
         }
         val status = TextView(this).apply {
-            text = if (prefill != null) "QR에서 받은 PC 주소입니다. 확인 후 연결하세요." else "PC 트레이의 QR을 스캔하거나 주소와 코드를 입력하세요."
+            text = if (prefill != null) "QR에서 받은 PC 주소입니다. 확인 후 연결하세요." else "USB 테더링 또는 Wi-Fi/Tailscale 연결 후 PC QR을 스캔하세요. 페어링 후 연결 경로를 자동 선택합니다."
         }
         val scanner = Button(this).apply {
             text = "QR 스캔"
@@ -412,14 +422,14 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     if (isFinishing || isDestroyed || !dialog.isShowing) return@runOnUiThread
                     result.onSuccess { token ->
-                        if (prefs.edit().putString("origin", pair.origin.toString()).putString("token", token).commit()) {
+                        if (prefs.edit().putString("origin", pair.origin.toString()).putString("token", token).remove("routes").remove("route_verified").commit()) {
                             connection = Connection(pair.origin, token)
                             dialog.dismiss()
                             updatePage("live")
                         } else status.text = "토큰 저장 실패. PC에서 새 코드를 발급하세요."
                     }.onFailure { e ->
                         // Never display exception URLs or credentials.
-                        status.text = if (e is PairRejected) e.message else "연결 실패 · PC 실행, 주소, 방화벽, Wi-Fi/Tailscale을 확인하세요."
+                        status.text = if (e is PairRejected) e.message else "연결 실패 · PC 실행, 주소, 방화벽, USB 테더링/Wi-Fi/Tailscale을 확인하세요."
                     }
                     if (dialog.isShowing) {
                         dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
@@ -449,41 +459,83 @@ class MainActivity : Activity() {
 
     private fun metrics(): WebResourceResponse {
         val current = connection ?: return reply(401, """{"error":"not_paired"}""")
+        val routes = current.routes
         val started = android.os.SystemClock.elapsedRealtime()
-        val req = Request.Builder().url(current.origin.newBuilder().addPathSegments("api/v1/metrics").build())
-            .header("X-DeskPanel-Model", modelHeader)
-            .header("Authorization", "Bearer ${current.token}")
-            .header("Cache-Control", "no-store")
-            .header("Connection", "close").build()
+        fun now() = android.os.SystemClock.elapsedRealtime()
+        fun remaining() = 5000L - (now() - started)
+        var error = "pc_connection_refused"
         var recovered = ""
-        for (attempt in 0..1) {
-            try {
-                val remaining = 5000L - (android.os.SystemClock.elapsedRealtime() - started)
-                if (remaining <= 0) return reply(504, """{"error":"pc_timeout"}""")
-                val call = http.newCall(req)
-                call.timeout().timeout(remaining, TimeUnit.MILLISECONDS)
-                call.execute().use { res ->
-                    if (res.code in 300..399) return reply(502, """{"error":"redirect_blocked"}""")
-                    val bytes = readLimited(res.body)
-                    val headers = mutableMapOf("Cache-Control" to "no-store")
-                    if (recovered.isNotEmpty()) headers["X-DeskPet-Recovered"] = recovered
-                    return WebResourceResponse("application/json", "UTF-8", res.code, "PC response",
-                        headers, ByteArrayInputStream(bytes))
-                }
-            } catch (e: Exception) {
-                val code = MetricsFailure.code(e)
-                val elapsed = android.os.SystemClock.elapsedRealtime() - started
-                // GET only: retry once for a fast connection failure. Never replay pairing POST.
-                // Keep both attempts inside the existing 5s deadline.
-                if (attempt == 0 && elapsed < 1500 && connection === current && MetricsFailure.retryable(code)) {
-                    recovered = code
-                    continue
-                }
-                android.util.Log.w("DeskPetNet", "metrics $code (${e.javaClass.simpleName}), ${elapsed}ms, attempt=${attempt+1}")
-                return reply(if (code == "pc_timeout") 504 else 503, """{"error":"$code"}""")
+        val excluded = mutableSetOf<HttpUrl>()
+        // Try one higher-priority route every five seconds, while retaining a live fallback.
+        // No discovery probe carries the bearer. Existing active connections are periodically
+        // re-verified and network changes drop the selection immediately.
+        fun probe(c: PcRoute): PcRoute? {
+            if (remaining() < 350 || connection !== current) return null
+            val result = routes.prove(c, http, now(), minOf(800L, remaining()))
+            if (routes.verified && connection === current) {
+                val serialized = routes.serialized()
+                if (!prefs.getBoolean("route_verified", false) || prefs.getString("routes", "") != serialized)
+                    prefs.edit().putBoolean("route_verified", true).putString("routes", serialized).apply()
             }
+            return result
         }
-        return reply(503, """{"error":"pc_internal"}""")
+        fun sample(route: PcRoute, timeout: Long): WebResourceResponse? {
+            if (remaining() < 100 || connection !== current) return null
+            val req = Request.Builder().url(route.url.newBuilder().addPathSegments("api/v1/metrics").build())
+                .header("X-DeskPanel-Model", modelHeader)
+                .header("Authorization", "Bearer ${current.token}")
+                .header("Cache-Control", "no-store").header("Connection", "close").build()
+            try {
+                val call = http.newCall(req)
+                call.timeout().timeout(minOf(timeout, remaining()), TimeUnit.MILLISECONDS)
+                call.execute().use { res ->
+                    if (res.code in 300..399) return null
+                    val bytes = readLimited(res.body)
+                    if (connection !== current) return null
+                    if (res.code == 200) {
+                        val data = JSONObject(bytes.toString(Charsets.UTF_8))
+                        if (data.optInt("v") != 1 || !data.has("session_id") || !data.has("seq")) return null
+                        routes.accept(route)
+                        val headers = mutableMapOf("Cache-Control" to "no-store", "X-DeskPet-Transport" to route.kind)
+                        if (recovered.isNotEmpty()) headers["X-DeskPet-Recovered"] = recovered
+                        return WebResourceResponse("application/json", "UTF-8", 200, "PC response", headers, ByteArrayInputStream(bytes))
+                    }
+                    // Don't resend credentials to another host after revocation; only a fresh
+                    // successful cryptographic proof can select an alternate.
+                    if (res.code == 401) { error = "unauthorized"; routes.failed(route) }
+                    else error = "pc_io"
+                }
+            } catch (e: Exception) { error = MetricsFailure.code(e); recovered = error }
+            routes.failed(route)
+            return null
+        }
+        val active = routes.active
+        if (active != null) {
+            val better = routes.choices(now(), setOf(active.url), true).firstOrNull()
+            if (better != null) {
+                val confirmed = probe(better)
+                excluded.add(better.url)
+                if (confirmed != null && confirmed.priority < active.priority)
+                    sample(confirmed, 900)?.let { return it }
+            }
+            val confirmed = if (now() - active.checked >= 30000) probe(active) else active
+            if (confirmed != null) {
+                sample(confirmed, 1800)?.let { return it }
+                // Preserve the prior quick GET-only recovery behavior.
+                if (remaining() > 1100 && recovered.isNotEmpty() && MetricsFailure.retryable(recovered))
+                    sample(confirmed, 1000)?.let { return it }
+            }
+            routes.failed(active)
+            excluded.add(active.url)
+        }
+        for (candidate in routes.choices(now(), excluded, false).take(4)) {
+            if (remaining() < 400) break
+            val confirmed = probe(candidate) ?: continue
+            sample(confirmed, 1000)?.let { return it }
+        }
+        // Only authenticated route proofs authorize switching; POST is never replayed.
+        return reply(if (error == "unauthorized") 401 else if (error == "pc_timeout") 504 else 503,
+            """{"error":"$error"}""")
     }
 
     private fun readLimited(body: ResponseBody?, limit: Long = MAX_RESPONSE): ByteArray {
@@ -558,6 +610,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        routeListener.start()
         if (pageReady) weather.start()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         immersive()
@@ -566,6 +619,7 @@ class MainActivity : Activity() {
     }
     override fun onPause() {
         resumed = false
+        routeListener.stop()
         if (weatherDelegate.isInitialized()) weather.stop()
         if (::web.isInitialized) web.onPause()
         super.onPause()
@@ -583,6 +637,7 @@ class MainActivity : Activity() {
     }
     override fun onDestroy() {
         pageReady = false
+        routeListener.stop()
         if (weatherDelegate.isInitialized()) weather.close()
         if (updaterDelegate.isInitialized()) updater.close()
         if (callbackRegistered) connectivity.unregisterNetworkCallback(networkCallback)

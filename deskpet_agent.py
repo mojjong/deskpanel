@@ -41,6 +41,7 @@ from deskpet_sensors import SensorReader, needs_driver, driver_installed, helper
 from deskpet_control import ControlService
 from deskpet_layout import LayoutStore, MAX_LAYOUT_BYTES
 from deskpet_desktop import LOG, init_output, WindowsInstance
+from deskpet_routes import RouteAnnouncer, route_proof, USB
 
 # LibreHardwareMonitor Remote Web Server: bind it to 127.0.0.1:8085 (loopback only, no auth on that port).
 DEFAULT_LHM_URL = "http://127.0.0.1:8085/data.json"
@@ -417,6 +418,8 @@ def ip_priority(address, iface=""):
 
 
 def ip_label(address, iface=""):
+    if USB.search(str(iface)):
+        return "USB"
     try:
         ip = ipaddress.ip_address(str(address).split("%", 1)[0])
     except ValueError:
@@ -902,6 +905,14 @@ def main(diagnostic_output=False):
             path = urlsplit(self.path).path
             if path == "/":
                 return self.reply(200, page, "text/html; charset=utf-8")
+            if path == "/api/v1/route":
+                if args.no_auth or legacy_token:
+                    return self.control_reply(404, {"error":"not_available"})
+                params = parse_qs(urlsplit(self.path).query)
+                result = route_proof(load_devices(data_dir), params.get("nonce", [""])[0],
+                                     params.get("proof", [""])[0],
+                                     self.connection.getsockname()[0], port, announcer.routes)
+                return self.control_reply(200, result) if result else self.control_reply(401, {"error":"unauthorized"})
             if path == "/api/v1/icon":
                 device=self.control_device()
                 if not device: return self.control_reply(401,{"error":"unauthorized"})
@@ -991,6 +1002,9 @@ def main(diagnostic_output=False):
     server = ThreadingHTTPServer((args.bind, args.port), Handler)
     server.daemon_threads = True
     port = server.server_address[1]
+    announcer = RouteAnnouncer(stop, args.bind, port)
+    if not args.no_auth and not legacy_token and args.bind != "127.0.0.1":
+        announcer.start()
     threading.Thread(target=sampler.run, daemon=True).start()
     if sampler.gpu_enabled:
         threading.Thread(target=sampler.gpu_loop, daemon=True).start()
@@ -1073,6 +1087,7 @@ def main(diagnostic_output=False):
             entries = [(a.address, name) for name, addrs in psutil.net_if_addrs().items()
                        if stats.get(name) and stats[name].isup for a in addrs
                        if a.family == socket.AF_INET and not a.address.startswith(("127.", "169.254."))]
+            current.extend(r["ip"] for r in announcer.routes if r["kind"] == "usb")
             current.extend(sort_lan_ips(entries))
         else:
             current.append(args.bind)

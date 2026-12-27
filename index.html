@@ -828,7 +828,7 @@ body.night .conn-chip[data-conn="offline"] i{animation:none}
 .mode-tabs button,.deck-toolbar button{border:1px solid transparent;background:transparent;color:#9db9b5;border-radius:5px;padding:4px clamp(7px,1.4vw,16px);font-size:clamp(10px,2.9vh,14px);white-space:nowrap;cursor:pointer}
 .mode-tabs button[aria-pressed=true]{background:#2f5a51;color:#d8ffea;border-color:#497e70;font-weight:bold}
 .mode-side{display:flex;gap:8px;align-items:center;padding-right:clamp(28px,5vw,52px);font:700 clamp(9px,2.6vh,13px) var(--mono)}
-.mode-side [data-conn=live]{color:#80e7ae}.mode-side [data-conn=offline],.mode-side [data-conn=retry]{color:#ffb783}
+.mode-side [data-conn=live]{white-space:nowrap;}.mode-side [data-conn=live]{color:#80e7ae}.mode-side [data-conn=offline],.mode-side [data-conn=retry]{color:#ffb783}
 .screen>.corner,body.native-app .screen>.corner{height:var(--mode-head);width:clamp(26px,5vw,44px);top:0;right:2px;opacity:1}
 .screen>.live{height:calc(100% - var(--mode-head));margin-top:var(--mode-head);min-height:0}
 body.native-app .screen>.live .panel{padding-top:clamp(3px,1.5vh,8px);padding-bottom:clamp(3px,1vh,8px)}
@@ -1885,7 +1885,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
           throw reasonError(pcHttpError(res.status, body && body.error));
         });
         return res.json().then(function(m){
-          return { sample: m, retryCode: res.headers.get('X-DeskPet-Recovered') || '' };
+          return { sample: m, retryCode: res.headers.get('X-DeskPet-Recovered') || '', transport: res.headers.get('X-DeskPet-Transport') || '' };
         });
       });
       Promise.race([request, deadline]).then(function(result){
@@ -1898,6 +1898,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
         }
         PC.lastLatency = Math.round(performance.now() - started);
         PC.delay = 1000; nextDelay = 1000;
+        PC.transport = result.transport || "";
         onLiveSample(m);
       }).catch(failed).then(done, done);
     } catch (err){ failed(err); done(); }
@@ -4346,7 +4347,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
   }
   function renderDeck(){
     var grid=document.getElementById('deckGrid');if(!grid)return;
-    var status=document.getElementById('modeLive');status.textContent=el.connLabel.textContent;status.dataset.conn=el.connChip.getAttribute('data-conn');
+    var status=document.getElementById('modeLive');status.dataset.conn=el.connChip.getAttribute('data-conn');status.textContent=status.dataset.conn==='live'&&PC.transport?({usb:'USB LIVE',lan:'Wi-Fi LIVE',tailscale:'VPN LIVE'}[PC.transport]||'LIVE'):el.connLabel.textContent;
     var msg=document.getElementById('deckMsg'),page=activePage();
     msg.textContent=deckData.view==='pet'?'':([deckMsg||(!deckRemote.allowed?'PC에서 제어 권한 승인 필요':''),layoutNote,layoutMeta.device?'r'+layoutMeta.revision+' · '+layoutMeta.device:''].filter(Boolean).join(' · ')||page.name);
     msg.title=msg.textContent;

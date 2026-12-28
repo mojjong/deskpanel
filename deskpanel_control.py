@@ -10,9 +10,9 @@ import subprocess
 import threading
 import time
 import uuid
-from deskpet_app_icon import extract_icon, digest
-from deskpet_programs import resolve_program, local_path, validate_arguments
-from deskpet_power import execute_power
+from deskpanel_app_icon import extract_icon, digest
+from deskpanel_programs import resolve_program, local_path, validate_arguments
+from deskpanel_power import execute_power
 
 BASE = {
     "volume_up": ("볼륨 업", "+", (0xAF,)),

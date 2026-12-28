@@ -20,13 +20,13 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 try:
-    from deskpet_build_info import VERSION, SIGNER_SHA256
+    from deskpanel_build_info import VERSION, SIGNER_SHA256
 except ImportError:
-    VERSION, SIGNER_SHA256 = "0.5.0-beta.6", ""
+    VERSION, SIGNER_SHA256 = "0.5.0-beta.30", ""
 
-REPO = "mojjong/deskpet-pc-monitor"
+REPO = "mojjong/deskpanel"
 API = f"https://api.github.com/repos/{REPO}/releases?per_page=30"
-DOMAIN = b"DeskPet Windows Update v1\x00"
+DOMAIN = b"DeskPanel Windows Update v1\x00"
 MAX_EXE = 100 * 1024 * 1024
 HOSTS = {"api.github.com", "github.com", "release-assets.githubusercontent.com",
          "objects.githubusercontent.com", "github-releases.githubusercontent.com"}
@@ -50,7 +50,7 @@ def sha_file(path):
 
 def verify_manifest(envelope, pin):
     m = envelope["manifest"]
-    if set(m) != {"version", "name", "size", "sha256"} or m["name"] != "DeskPetAgent.exe":
+    if set(m) != {"version", "name", "size", "sha256"} or m["name"] != "DeskPanelStudio.exe":
         raise ValueError("Invalid update manifest")
     version(m["version"])
     if type(m["size"]) is not int or not 0 < m["size"] <= MAX_EXE or not re.fullmatch(r"[0-9a-f]{64}", m["sha256"]):
@@ -77,7 +77,7 @@ class SafeRedirect(urllib.request.HTTPRedirectHandler):
 def open_url(url):
     if not allowed_url(url):
         raise ValueError("Untrusted update URL")
-    req = urllib.request.Request(url, headers={"User-Agent":"DeskPetAgent","Accept":"application/octet-stream, application/vnd.github+json"})
+    req = urllib.request.Request(url, headers={"User-Agent":"DeskPanelStudio","Accept":"application/octet-stream, application/vnd.github+json"})
     return urllib.request.build_opener(SafeRedirect()).open(req, timeout=15)
 
 def read_json(url, limit):
@@ -99,7 +99,7 @@ def select_release(releases, current=VERSION):
             assets = {a["name"]:a for a in rel.get("assets",[]) if a.get("state")=="uploaded"}
             root = f"https://github.com/{REPO}/releases/download/{tag}/"
             if all(assets.get(n,{}).get("browser_download_url")==root+n
-                   for n in ("DeskPetAgent.exe", "DeskPetAgent.update.json")):
+                   for n in ("DeskPanelStudio.exe", "DeskPanelStudio.update.json")):
                 choices.append((version(tag), tag, root))
         except (KeyError, ValueError, TypeError):
             continue
@@ -114,16 +114,16 @@ def fetch_update(data_dir, blocked=None):
     _,tag,root = choice
     if tag == blocked:
         return None
-    envelope = read_json(root+"DeskPetAgent.update.json", 65536)
+    envelope = read_json(root+"DeskPanelStudio.update.json", 65536)
     m = verify_manifest(envelope, SIGNER_SHA256)
     if m["version"] != tag or version(tag) <= version(VERSION):
         raise ValueError("Update version mismatch")
     directory = Path(data_dir)/"updates"/tag
     directory.mkdir(parents=True, exist_ok=True)
-    staged = directory/"DeskPetAgent.exe"
+    staged = directory/"DeskPanelStudio.exe"
     tmp = directory/"download.tmp"
     try:
-        with open_url(root+"DeskPetAgent.exe") as r, tmp.open("wb") as f:
+        with open_url(root+"DeskPanelStudio.exe") as r, tmp.open("wb") as f:
             n = 0
             began = time.monotonic()
             while True:
@@ -169,8 +169,8 @@ def start_process(exe, args, cwd):
 
 def launch_update(staged, envelope, data_dir, original_args):
     target=Path(sys.executable).resolve()
-    if target.name.lower()!="deskpetagent.exe":
-        raise ValueError("Rename the agent to DeskPetAgent.exe to enable updates")
+    if target.name.lower()!="deskpanelstudio.exe":
+        raise ValueError("Rename the agent to DeskPanelStudio.exe to enable updates")
     if not os.access(target.parent, os.W_OK):
         raise OSError("Agent folder is not writable")
     identities=[process_identity(os.getpid())]
@@ -206,7 +206,7 @@ def apply_update(plan_path):
     staged=Path(sys.executable).resolve()
     m=verify_manifest(plan["envelope"],SIGNER_SHA256)
     if (m["version"].removeprefix("v")!=VERSION or staged.stat().st_size!=m["size"] or
-        sha_file(staged)!=m["sha256"] or target.name.lower()!="deskpetagent.exe" or target==staged):
+        sha_file(staged)!=m["sha256"] or target.name.lower()!="deskpanelstudio.exe" or target==staged):
         raise ValueError("Invalid staged update")
     wait_old(plan["identities"])
     backup=target.with_name(target.name+".previous")
@@ -219,7 +219,7 @@ def apply_update(plan_path):
     try:
         if sha_file(target)!=plan["old_hash"]:
             raise ValueError("Original executable changed")
-        fd,name=tempfile.mkstemp(prefix=".deskpet-",suffix=".exe",dir=target.parent)
+        fd,name=tempfile.mkstemp(prefix=".deskpanel-",suffix=".exe",dir=target.parent)
         os.close(fd); temp=Path(name)
         shutil.copyfile(staged,temp)
         if sha_file(temp)!=m["sha256"]:

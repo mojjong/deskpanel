@@ -13,8 +13,8 @@ MORE=r"""
  const second={label:'Second',icon:'⏻',ids:['next'],image:'',color:'#ffcc33'};
  window.__server.layout.pages.push({name:'Two',profile:'',buttons:[second],hybrid:[second]});
  window.__runs=0;window.__approved=true;
- const old=window.DeskPetNative.control;
- window.DeskPetNative.control=(id,payload)=>{if(payload){window.__runs++;setTimeout(()=>window.deskpetControlResponse(id,200,'{"ok":true}'),5);}else old(id,payload);};
+ const old=window.DeskPanelNative.control;
+ window.DeskPanelNative.control=(id,payload)=>{if(payload){window.__runs++;setTimeout(()=>window.deskpanelControlResponse(id,200,'{"ok":true}'),5);}else old(id,payload);};
 })();
 """
 def main():
@@ -23,7 +23,7 @@ def main():
         page=b.new_page(viewport={"width":844,"height":390},has_touch=True,is_mobile=True)
         page.add_init_script(MOCK);page.add_init_script(BRIDGE+EXTRA+MORE)
         page.clock.install();page.goto((ROOT/"index.html").as_uri())
-        page.evaluate("window.deskpet.setSource('live');window.deskpet.setView('hybrid')")
+        page.evaluate("window.deskpanel.setSource('live');window.deskpanel.setView('hybrid')")
         page.clock.run_for(5000)
         key=page.locator(".deck-key").first
         assert key.locator(".deck-icon").inner_text()=="★"
@@ -42,7 +42,7 @@ def main():
             send("touchEnd")
             page.clock.run_for(100)
         for mode in ("hybrid","control"):
-            page.evaluate("mode=>window.deskpet.setView(mode)",mode)
+            page.evaluate("mode=>window.deskpanel.setView(mode)",mode)
             swipe(-110)
             assert page.locator("#deckPage").inner_text()=="Two 2/2"
             assert key.evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(255, 204, 51)"
@@ -62,7 +62,7 @@ def main():
         # A touch drag in edit mode must not open a modal or execute.
         if page.locator("#deckEditor").count():page.locator("#deckEditor").get_by_role("button",name="취소").click()
         page.locator("#deckEdit").tap()
-        page.evaluate("window.deskpet.setPro(false)");swipe(-110)
+        page.evaluate("window.deskpanel.setPro(false)");swipe(-110)
         assert page.locator("#deckPage").inner_text()=="기본"
         assert page.evaluate("window.__runs")==1
         print("PASS touch page switching in both modes, bounds, tap safety, colors, glyph override and FREE/edit gating")

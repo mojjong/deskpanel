@@ -8,7 +8,7 @@ import os
 import re
 import threading
 from pathlib import Path
-from deskpet_control import BASE, ID, POWER
+from deskpanel_control import BASE, ID, POWER
 
 MAX_LAYOUT_BYTES = 512 * 1024
 DEVICE_ID = re.compile(r"dev-[0-9a-f]{8}")

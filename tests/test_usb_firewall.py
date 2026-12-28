@@ -6,8 +6,8 @@ import subprocess
 import sys
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from deskpet_usb_firewall import RULE_SCRIPT, command_for_port
-from deskpet_routes import POWERSHELL_ADAPTERS, adapter_index
+from deskpanel_usb_firewall import RULE_SCRIPT, command_for_port
+from deskpanel_routes import POWERSHELL_ADAPTERS, adapter_index
 import json
 
 MOCK = r"""

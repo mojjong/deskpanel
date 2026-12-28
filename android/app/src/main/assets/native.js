@@ -1,7 +1,7 @@
 // Runs only in the packaged WebView, after the unchanged root index.html boots.
 (function () {
-  if (window.__deskpetNativeReady || !window.deskpet || !window.DeskPetNative) return;
-  window.__deskpetNativeReady = true;
+  if (window.__deskpanelNativeReady || !window.deskpanel || !window.DeskPanelNative) return;
+  window.__deskpanelNativeReady = true;
   document.body.classList.add('native-app');
   var style = document.createElement('style');
   style.textContent = [
@@ -64,7 +64,7 @@
   weather.id = 'nativeWeather';
   weather.setAttribute('aria-label','날씨 설정');
   weather.hidden = true;
-  weather.addEventListener('click', function () { DeskPetNative.configureWeather(); });
+  weather.addEventListener('click', function () { DeskPanelNative.configureWeather(); });
   clockWrap.appendChild(weather);
   // Original 16×16 pixel weather symbols: static, no external assets or animation.
   function weatherIcon(condition) {
@@ -117,7 +117,7 @@
     }
     return canvas;
   }
-  window.deskpetNativeWeather = function (city, temp, condition, stale) {
+  window.deskpanelNativeWeather = function (city, temp, condition, stale) {
     weather.hidden = !city;
     clockWrap.classList.toggle('weather-off', !city);
     weather.textContent = '';
@@ -175,7 +175,7 @@
   weatherButton.className = 'mini-btn';
   weatherButton.textContent = '날씨 설정';
   weatherButton.style.minHeight = '36px';
-  weatherButton.addEventListener('click', function () { DeskPetNative.configureWeather(); });
+  weatherButton.addEventListener('click', function () { DeskPanelNative.configureWeather(); });
   weatherRow.appendChild(weatherLabel);
   weatherRow.appendChild(weatherButton);
   if (display) display.appendChild(weatherRow);
@@ -197,7 +197,7 @@
   button.style.minHeight = '36px';
   button.style.padding = '6px 12px';
   button.style.flexShrink = '0';
-  button.addEventListener('click', function () { DeskPetNative.configure(); });
+  button.addEventListener('click', function () { DeskPanelNative.configure(); });
   row.appendChild(label);
   row.appendChild(button);
   card.insertBefore(row, document.getElementById('srcSeg'));
@@ -226,7 +226,7 @@
   updateBtn.className = 'mini-btn';
   updateBtn.style.minHeight = '36px';
   updateBtn.textContent = '앱 업데이트';
-  updateBtn.addEventListener('click', function () { DeskPetNative.checkUpdate(); });
+  updateBtn.addEventListener('click', function () { DeskPanelNative.checkUpdate(); });
   updateRow.appendChild(updateText);
   updateRow.appendChild(updateBtn);
   if (wakeHint) wakeHint.parentNode.parentNode.appendChild(updateRow);
@@ -234,13 +234,13 @@
   // Native owns the token; do not expose it to JavaScript or the DOM.
   var unpair = document.getElementById('unpairPc');
   if (unpair) unpair.addEventListener('click', function (e) {
-    e.preventDefault(); e.stopImmediatePropagation(); DeskPetNative.unpair();
+    e.preventDefault(); e.stopImmediatePropagation(); DeskPanelNative.unpair();
   }, true);
-  window.deskpetNativeConnection = function (address, mode) {
+  window.deskpanelNativeConnection = function (address, mode) {
     window.__deckNativeOrigin=address||'';
     label.textContent = address || '연결된 PC 없음';
-    if (mode === 'live') { window.deskpet.setSource('live'); window.deskpet.closeDrawer(); }
-    else if (mode === 'sim') window.deskpet.setSource('sim');
-    else window.deskpet.kick();
+    if (mode === 'live') { window.deskpanel.setSource('live'); window.deskpanel.closeDrawer(); }
+    else if (mode === 'sim') window.deskpanel.setSource('sim');
+    else window.deskpanel.kick();
   };
 })();

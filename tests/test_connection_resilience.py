@@ -18,7 +18,7 @@ MOCK = r"""
     if (mode === 'alternating' && window.__calls % 2 === 0) return Promise.resolve(new Response('{"error":"pc_reset"}',{status:503}));
     if (mode === 'recovered') return Promise.resolve(new Response(JSON.stringify({
       v:1,session_id:session,seq:++seq,cpu:{usage_pct:20,temp_c:50},memory:{usage_pct:46},gpus:[],activity:{idle_s:0}
-    }),{status:200,headers:{'X-DeskPet-Recovered':'pc_eof'}}));
+    }),{status:200,headers:{'X-DeskPanel-Recovered':'pc_eof'}}));
     if (mode === 'fail') return Promise.resolve(new Response('{"error":"pc_unreachable"}',{status:503}));
     if (mode === 'hung') return new Promise(() => {});
     if (mode === 'newsession') { session = 'restarted'; seq = 0; window.__mode = 'ok'; }
@@ -44,9 +44,9 @@ def main():
         page.clock.pause_at(fixed+timedelta(seconds=10))
         page.goto((ROOT/'index.html').as_uri())
         page.clock.run_for(100)
-        page.evaluate("window.deskpet.setSource('live')")
+        page.evaluate("window.deskpanel.setSource('live')")
         def advance(ms): page.clock.run_for(ms)
-        def state(): return page.evaluate("window.deskpet.state().pc")
+        def state(): return page.evaluate("window.deskpanel.state().pc")
         def expect(value):
             d = state()
             assert d['conn'] == value, d
@@ -65,14 +65,14 @@ def main():
         assert d['metrics']['ram'] == 46, d
         advance(16000)
         expect('offline')
-        page.evaluate("window.__mode='ok'; window.deskpet.kick()")
+        page.evaluate("window.__mode='ok'; window.deskpanel.kick()")
         advance(600)
         expect('live')
         page.evaluate("window.__mode='frozen'")
         advance(16000)
         d = expect('offline')
         assert '갱신 지연' in d['lastFault'], d
-        page.evaluate("window.__mode='newsession'; window.deskpet.kick()")
+        page.evaluate("window.__mode='newsession'; window.deskpanel.kick()")
         advance(600)
         expect('live')
         page.evaluate("window.__mode='hung'")
@@ -80,7 +80,7 @@ def main():
         assert '시간 초과' in expect('retry')['lastFault']
         advance(16000)
         expect('offline')
-        page.evaluate("window.__mode='ok'; window.deskpet.kick()")
+        page.evaluate("window.__mode='ok'; window.deskpanel.kick()")
         advance(8000)
         expect('live')
         page.evaluate("window.__mode='alternating'")

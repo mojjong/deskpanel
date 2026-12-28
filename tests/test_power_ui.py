@@ -11,7 +11,7 @@ POWER=r"""
  window.__server.layout.pages[0].buttons=slots;
  window.__server.layout.pages[0].hybrid=slots;
  window.__powerCalls=[];window.__approved=true;
- window.DeskPetNative.control=(id,payload)=>{
+ window.DeskPanelNative.control=(id,payload)=>{
    let code=200, data={device:'dev-12345678',allowed:window.__approved,actions:powers.map(([id,label,icon])=>({id,label,icon,pro:false}))};
    if(payload){
      const x=JSON.parse(payload);window.__powerCalls.push(x);
@@ -20,7 +20,7 @@ POWER=r"""
        else data={ok:true};
      }else data={ok:true};
    }
-   setTimeout(()=>window.deskpetControlResponse(id,code,JSON.stringify(data)),5);
+   setTimeout(()=>window.deskpanelControlResponse(id,code,JSON.stringify(data)),5);
  };
 })();
 """
@@ -30,7 +30,7 @@ def main():
         page=b.new_page(viewport={"width":844,"height":390})
         page.add_init_script(MOCK);page.add_init_script(BRIDGE+POWER)
         page.clock.install();page.goto((ROOT/"index.html").as_uri())
-        page.evaluate("window.deskpet.setSource('live');window.deskpet.setView('hybrid')")
+        page.evaluate("window.deskpanel.setSource('live');window.deskpanel.setView('hybrid')")
         page.clock.run_for(5000)
         def calls(): return page.evaluate("window.__powerCalls")
         key=page.locator(".deck-key")
@@ -41,7 +41,7 @@ def main():
         popup.get_by_role("button",name="취소").click();assert not popup.count() and not calls()
         key.nth(0).click();page.keyboard.press("Escape");assert not popup.count() and not calls()
         key.nth(1).click();assert popup.get_by_role("heading").inner_text()=="PC 재시작할까요?"
-        page.evaluate("window.deskpet.cancelPowerConfirmation()");assert not popup.count() and not calls()
+        page.evaluate("window.deskpanel.cancelPowerConfirmation()");assert not popup.count() and not calls()
         key.nth(0).click();popup.get_by_role("button",name="종료",exact=True).click()
         page.clock.run_for(500)
         xs=calls();assert len(xs)==2 and xs[0]["id"]==xs[1]["id"] and xs[1]["confirmation"]=="a"*48
@@ -51,9 +51,9 @@ def main():
         key.nth(3).click();page.clock.run_for(200)
         assert len(calls())==6 and calls()[-2]["actions"]==["power_sleep"] and calls()[-1]["actions"]==["power_lock"]
         key.nth(0).click();page.clock.run_for(31000);assert not popup.count() and len(calls())==6
-        page.evaluate("window.deskpet.setView('control')");page.clock.run_for(300)
+        page.evaluate("window.deskpanel.setView('control')");page.clock.run_for(300)
         key.nth(1).click();assert popup.is_visible()
-        page.evaluate("window.deskpet.setView('hybrid')");assert not popup.count() and len(calls())==6
+        page.evaluate("window.deskpanel.setView('hybrid')");assert not popup.count() and len(calls())==6
         print("PASS power confirmation/cancel/back/timeout, one-time challenge, sleep and lock, mode switch")
         b.close()
 if __name__=="__main__":main()

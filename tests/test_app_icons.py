@@ -7,8 +7,8 @@ import sys
 import tempfile
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from PIL import Image
-from deskpet_app_icon import extract_icon, png_data, digest, MAX_PNG_BYTES
-from deskpet_control import ControlService
+from deskpanel_app_icon import extract_icon, png_data, digest, MAX_PNG_BYTES
+from deskpanel_control import ControlService
 
 def validate(data):
     assert data.startswith("data:image/png;base64,")

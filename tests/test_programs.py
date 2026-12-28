@@ -5,8 +5,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from deskpet_programs import discover_shortcuts,resolve_program,desktop_folder,validate_arguments,read_shortcut,_shell_link,_com_method,_com_check
-from deskpet_control import ControlService,execute
+from deskpanel_programs import discover_shortcuts,resolve_program,desktop_folder,validate_arguments,read_shortcut,_shell_link,_com_method,_com_check
+from deskpanel_control import ControlService,execute
 
 with TemporaryDirectory() as tmp:
     root=Path(tmp);desktop=root/"desktop";desktop.mkdir()
@@ -32,7 +32,7 @@ with TemporaryDirectory() as tmp:
         else:raise AssertionError(name)
     calls=[]
     service=ControlService(root/"data",runner=calls.append,available=lambda:True,icon_extractor=lambda p:"")
-    with patch("deskpet_control.resolve_program",return_value=target):
+    with patch("deskpanel_control.resolve_program",return_value=target):
         aid=service.add("Easy App","app",str(link))
     peer={"id":"dev-12345678"}
     service.set_approved([peer["id"]],False)
@@ -43,7 +43,7 @@ with TemporaryDirectory() as tmp:
     link.unlink()
     saved=ControlService(root/"data",available=lambda:True).actions()[aid]
     assert saved["arguments"]==target["arguments"] and saved["cwd"]==target["cwd"]
-    with patch("deskpet_control.normal_windows",return_value=True),patch("deskpet_control.subprocess.Popen") as popen:
+    with patch("deskpanel_control.normal_windows",return_value=True),patch("deskpanel_control.subprocess.Popen") as popen:
         execute(saved)
         assert popen.call_args.kwargs["executable"]==target["path"]
         assert popen.call_args.kwargs["shell"] is False

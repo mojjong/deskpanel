@@ -1,26 +1,33 @@
-# DeskPet PC Monitor
+# DeskPanel
 
-**서랍 속 안드로이드 공기기를 PC 상태에 반응하는 픽셀 펫 데스크 모니터로.**
+**서랍 속 안드로이드 공기기를 PC 모니터링 및 제어 패널로.**
 
-Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰에서 실시간으로 확인하세요. PC가 바쁘거나 뜨거워지면 픽셀 펫의 모습과 테두리 효과가 달라집니다.
+Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰으로 확인하고, 프로그램 실행·단축키·전원 제어를 수행하세요. 펫, 하이브리드, 컨트롤 화면과 USB/Wi-Fi/Tailscale 연결을 지원합니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.29-278c7b)](https://github.com/mojjong/deskpet-pc-monitor/releases/tag/v0.5.0-beta.29)
-[![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpet-pc-monitor/releases)
-[![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpet-pc-monitor/releases)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.30-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.30)
+[![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpanel/releases)
+[![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpanel/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.29**
+현재 공개 베타: **v0.5.0-beta.30**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPetAgent.exe](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.29/DeskPetAgent.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPet.apk](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.29/DeskPet.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.30/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.30/DeskPanel.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
-[전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpet-pc-monitor/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpet-pc-monitor/issues)
+[전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpanel/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpanel/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
+
+## beta.30 · DeskPanel 브랜드 통일
+
+- 저장소: `mojjong/deskpanel` · PC: `DeskPanelStudio.exe` · Android: `DeskPanel.apk` / `com.mojjong.deskpanel`.
+- **beta.29 이하에서 처음 이전할 때:** 기존 PC Studio에서 자동 실행을 OFF로 바꾸고 종료한 뒤 새 EXE를 실행하세요. 필요한 GIF 원본 파일을 보관하고 기존 PC Studio에서 버튼 프로필을 JSON으로 백업한 뒤 새 앱을 설치해 QR로 다시 페어링하세요. Android 패키지가 달라 기존 앱과 새 앱은 별개이며, 설정은 자동 승계되지 않습니다. 기존 PC 데이터도 별도 폴더에 남습니다.
+- 신규 자동 업데이트는 DeskPanel 이름과 저장소를 사용하며, 기존 릴리스 파일은 변경하지 않습니다. 기존 서명키 및 이미 승인된 CPU 센서 브리지의 보호된 내부 식별자는 유지합니다.
+- USB 방화벽은 기존 설정을 유지합니다. Windows에서 새 EXE가 차단되는 경우 USB 연결 후 전용 방화벽 설정을 실행하세요.
 
 ## beta.29 · USB 연결 분류 및 방화벽 설정
 
@@ -118,16 +125,16 @@ Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰에서 실시간�
 
 ### Windows PC
 
-1. 공식 릴리스에서 `DeskPetAgent.exe`를 다운로드하고 이동하지 않을 폴더에 저장합니다. 자동 업데이트를 위해 현재 사용자가 쓸 수 있는 폴더를 사용하세요.
+1. 공식 릴리스에서 `DeskPanelStudio.exe`를 다운로드하고 이동하지 않을 폴더에 저장합니다. 자동 업데이트를 위해 현재 사용자가 쓸 수 있는 폴더를 사용하세요.
 2. EXE를 더블클릭하면 **CMD 없이 Windows 관리 화면**이 열립니다.
 3. 관리 화면에서 **QR 연결 / 주소 복사**를 선택합니다.
 4. 일반 Wi-Fi 사용자는 LAN 주소, Tailscale 사용자는 PC와 휴대폰을 같은 신뢰된 tailnet에 연결한 후 Tailscale 주소를 선택합니다.
 
 ### Android 공기기
 
-1. 같은 공식 릴리스의 `DeskPet.apk`를 다운로드합니다.
+1. 같은 공식 릴리스의 `DeskPanel.apk`를 다운로드합니다.
 2. APK를 여는 브라우저 또는 파일 관리자에 **출처를 알 수 없는 앱 설치**를 일시적으로 허용합니다. 설치를 마친 뒤 해당 허용을 다시 끄세요.
-3. DeskPet 앱을 실행하고 우측 상단 메뉴 → **PC 연결 설정 → QR 스캔**을 선택합니다. 최초 카메라 사용 권한을 허용합니다.
+3. DeskPanel 앱을 실행하고 우측 상단 메뉴 → **PC 연결 설정 → QR 스캔**을 선택합니다. 최초 카메라 사용 권한을 허용합니다.
 4. PC 관리 화면의 QR을 스캔합니다. **LIVE** 표시가 나타나면 연결 완료입니다.
 
 QR은 5분 동안 한 번만 사용할 수 있습니다. 만료되었거나 이미 사용했다면 PC에서 **새 페어링 코드**를 발급하세요. 앱 내 스캔을 권장하며, 외부 QR 스캐너의 앱 실행 지원 여부는 기기에 따라 다릅니다. QR 스캔이 어려우면 앱 PC 연결 설정에서 주소를 직접 입력하세요.
@@ -145,9 +152,9 @@ PC와 휴대폰이 서로 통신할 수 있는 신뢰된 네트워크여야 합�
 | 드라이버 설치 필요 | PC 관리 화면 또는 트레이의 **CPU 온도 드라이버 설정**(GUI에서는 **드라이버**) → 승인 후 공식 PawnIO 설치 |
 | 최초 1회 권한 설정 필요 | **CPU 온도 권한 설정**(GUI에서는 **권한 설정**) → 현재 로그인한 관리자 계정으로 승인 |
 | 온도 표시 정상 | 추가 설치나 관리자 승인은 필요하지 않음 |
-| 여전히 표시되지 않음 | 관리 화면의 센서 상태 및 진단 로그 확인 → [Issues](https://github.com/mojjong/deskpet-pc-monitor/issues) |
+| 여전히 표시되지 않음 | 관리 화면의 센서 상태 및 진단 로그 확인 → [Issues](https://github.com/mojjong/deskpanel/issues) |
 
-센서 권한 설정은 **CPU 수집 프로세스에만** 적용됩니다. 일반 DeskPetAgent 네트워크 서버는 관리자 권한으로 실행되지 않습니다. 승인 후 작업 스케줄러를 이용해 로그인 시 자동 실행하며, Agent를 종료하면 센서 측정을 멈춥니다. 기존 PawnIO가 설치된 PC는 중복 설치하지 않습니다.
+센서 권한 설정은 **CPU 수집 프로세스에만** 적용됩니다. 일반 DeskPanelStudio 네트워크 서버는 관리자 권한으로 실행되지 않습니다. 승인 후 작업 스케줄러를 이용해 로그인 시 자동 실행하며, Agent를 종료하면 센서 측정을 멈춥니다. 기존 PawnIO가 설치된 PC는 중복 설치하지 않습니다.
 
 관리자 권한의 CPU 온도 자동 수집을 중지하려면 **CPU 온도 자동 수집 해제**를 이용하세요(예약 작업 제거, 보호된 센서 파일과 PawnIO는 유지하며 일반 권한의 대체 센서는 사용될 수 있음). GPU 지표는 현재 NVIDIA의 `nvidia-smi`를 기반으로 하며 미지원 기기와 온도 센서는 `—`로 표시됩니다. WMI 대체 온도는 CPU Package 온도와 다를 수 있습니다.
 
@@ -206,20 +213,20 @@ beta.5 이하 Windows EXE는 자동 업데이트 기능이 없으므로 한 번 
 - **SmartScreen:** EXE의 Authenticode 코드 서명은 아직 없습니다. 공식 GitHub 릴리스와 SHA-256 체크섬을 확인하고 출처나 경고가 의심스러우면 실행하지 마세요. 업데이트 메타데이터는 별도로 서명됩니다.
 - **방화벽:** TCP 8765 인바운드는 신뢰하는 개인 LAN의 로컬 서브넷 또는 필요한 Tailscale 기기/인터페이스에만 허용하세요. 방화벽 전체 해제, 공용 Wi-Fi 및 인터넷 포트 노출은 피하세요.
 - **인증:** 일회용 QR, PC에는 토큰의 SHA-256 해시만 저장합니다. 로컬 HTTP는 암호화되지 않으므로 신뢰하는 네트워크에서만 사용하세요. Tailscale은 필요한 기기만 접근하도록 설정하세요.
-- **데이터:** PC 지표와 GIF는 자체 클라우드 서버로 전송하지 않습니다. PC 페어링 정보는 `%APPDATA%\DeskPetAgent\devices.json`에, 앱 주소·토큰 및 GIF 설정은 앱 내부 저장소에 보관됩니다.
+- **데이터:** PC 지표와 GIF는 자체 클라우드 서버로 전송하지 않습니다. PC 페어링 정보는 `%APPDATA%\DeskPanelStudio\devices.json`에, 앱 주소·토큰 및 GIF 설정은 앱 내부 저장소에 보관됩니다.
 - **날씨:** 선택 기능으로, 외부 날씨 서비스에 IP 및 0.1도 단위로 줄인 대략적인 좌표를 전달합니다.
-- **피드백:** [GitHub Issues](https://github.com/mojjong/deskpet-pc-monitor/issues)에 OS, 앱/EXE 버전, 증상과 관련 진단 정보를 알려 주세요. 페어링 QR, 접속 토큰, 개인 IP 주소, `devices.json`은 공유하지 마세요.
+- **피드백:** [GitHub Issues](https://github.com/mojjong/deskpanel/issues)에 OS, 앱/EXE 버전, 증상과 관련 진단 정보를 알려 주세요. 페어링 QR, 접속 토큰, 개인 IP 주소, `devices.json`은 공유하지 마세요.
 
 ## 개발자 문서
 
 <details>
 <summary>구조 및 소스 실행</summary>
 
-- `deskpet_agent.py`: HTTP 서버, 일회용 페어링, 지표 수집.
-- `deskpet_window.py`, `deskpet_tray.py`: Windows 관리 화면, 트레이.
-- `deskpet_desktop.py`: 창 활성화 및 진단 출력.
-- `deskpet_sensors.py`, `deskpet_sensor_bridge.py`, `sensor/`: CPU 센서 및 보호된 권한 설정.
-- `deskpet_update.py`, `deskpet_startup.py`: 서명된 업데이트 및 로그인 자동 실행.
+- `deskpanel_agent.py`: HTTP 서버, 일회용 페어링, 지표 수집.
+- `deskpanel_window.py`, `deskpanel_tray.py`: Windows 관리 화면, 트레이.
+- `deskpanel_desktop.py`: 창 활성화 및 진단 출력.
+- `deskpanel_sensors.py`, `deskpanel_sensor_bridge.py`, `sensor/`: CPU 센서 및 보호된 권한 설정.
+- `deskpanel_update.py`, `deskpanel_startup.py`: 서명된 업데이트 및 로그인 자동 실행.
 - `index.html`: 브라우저/APK 공용 UI. `android/`: Kotlin WebView 컨테이너.
 - `tests/`, `.github/workflows/`: 기능 테스트 및 빌드.
 
@@ -229,14 +236,14 @@ Python 3.12에서 소스 서버 실행(콘솔):
 
 ```powershell
 py -3.12 -m pip install psutil==7.2.2 qrcode==8.2
-py -3.12 deskpet_agent.py
+py -3.12 deskpanel_agent.py
 ```
 
 테스트:
 
 ```powershell
-py -3.12 deskpet_agent.py --bind 127.0.0.1 --no-gpu --no-cpu-temp
-py -3.12 deskpet_agent.py --list-devices
+py -3.12 deskpanel_agent.py --bind 127.0.0.1 --no-gpu --no-cpu-temp
+py -3.12 deskpanel_agent.py --list-devices
 py -3.12 tests/smoke_test.py
 ```
 
@@ -247,7 +254,7 @@ py -3.12 tests/smoke_test.py
 <details>
 <summary>Windows / Android 빌드 및 배포</summary>
 
-**Windows:** Python 3.12 x64, .NET 8 SDK 및 .NET Framework 4.7.2 빌드 대상이 필요합니다. 현재 정식 베타 빌드는 [build-windows.yml](.github/workflows/build-windows.yml)을 기준으로 하며, .NET Framework 및 .NET 8 센서 helper 빌드, 라이선스 수집, 파일 해시 고정, GUI용 PyInstaller `--onefile --windowed` 패키징과 테스트를 수행합니다. Windows만 빌드하려면 GitHub Actions에서 **Build Windows**를 수동 실행하세요. 결과물은 `dist/DeskPetAgent.exe`입니다.
+**Windows:** Python 3.12 x64, .NET 8 SDK 및 .NET Framework 4.7.2 빌드 대상이 필요합니다. 현재 정식 베타 빌드는 [build-windows.yml](.github/workflows/build-windows.yml)을 기준으로 하며, .NET Framework 및 .NET 8 센서 helper 빌드, 라이선스 수집, 파일 해시 고정, GUI용 PyInstaller `--onefile --windowed` 패키징과 테스트를 수행합니다. Windows만 빌드하려면 GitHub Actions에서 **Build Windows**를 수동 실행하세요. 결과물은 `dist/DeskPanelStudio.exe`입니다.
 
 **Android:** JDK 17, Android SDK 35, Gradle 8.9. Android Studio에서 `android/`를 열거나 아래 명령을 실행하세요. 루트 HTML은 빌드 시 자동 복사됩니다.
 
@@ -270,7 +277,7 @@ APK: `android/app/build/outputs/apk/debug/app-debug.apk`.
 Windows 관리 화면의 **진단 로그**에서 최근 기록을 확인할 수 있습니다. CMD 대신 GUI로 빌드되므로 PowerShell에서 파일로 센서 진단을 받으려면 다음 명령을 실행합니다.
 
 ```powershell
-Start-Process .\DeskPetAgent.exe -ArgumentList '--sensor-self-test --diagnostic-output sensor-test.txt' -Wait
+Start-Process .\DeskPanelStudio.exe -ArgumentList '--sensor-self-test --diagnostic-output sensor-test.txt' -Wait
 Get-Content .\sensor-test.txt
 ```
 
@@ -279,13 +286,13 @@ Get-Content .\sensor-test.txt
 GPU 및 CPU 온도 조회를 제외한 네트워크 비교 테스트는 기존 Agent를 종료한 뒤 실행합니다.
 
 ```powershell
-.\DeskPetAgent.exe --console --no-gpu --no-cpu-temp
+.\DeskPanelStudio.exe --console --no-gpu --no-cpu-temp
 ```
 
 모든 등록 기기를 해제하려면 Agent를 종료하고 실행합니다.
 
 ```powershell
-Start-Process .\DeskPetAgent.exe -ArgumentList '--revoke-devices' -Wait
+Start-Process .\DeskPanelStudio.exe -ArgumentList '--revoke-devices' -Wait
 ```
 
 일반 GUI 로그에는 페어링 코드를 기록하지 않습니다. 명시적으로 진단 파일을 지정한 서버 실행 로그에는 접속 코드가 포함될 수 있으므로 외부에 공유하지 마세요.
@@ -296,5 +303,5 @@ Start-Process .\DeskPetAgent.exe -ArgumentList '--revoke-devices' -Wait
 
 - CPU 센서: [LibreHardwareMonitorLib v0.9.6](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6), [공식 PawnIO 2.2.0](https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0). 포함 라이선스는 [sensor/licenses](sensor/licenses) 및 트레이의 센서 오픈소스 라이선스에서 확인할 수 있습니다. PawnIO 설치기는 내장 재배포하지 않으며 공식 파일을 크기·SHA-256·Authenticode 검사 후 설치합니다.
 - Weather data by [Open-Meteo](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). 현재 무료 API 사용은 개인·비상업용 베타 범위이며, 상업적 운영 전에 별도 이용 조건을 검토해야 합니다.
-- DeskPet 프로젝트 자체의 소스 재배포 및 라이선스 정책은 아직 별도로 정해지지 않았습니다.
+- DeskPanel 프로젝트 자체의 소스 재배포 및 라이선스 정책은 아직 별도로 정해지지 않았습니다.
 

@@ -3,8 +3,8 @@ import tempfile
 from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from deskpet_layout import LayoutStore, default_layout, normalize_layout
-from deskpet_studio import swap_slots, slot_value, set_slot
+from deskpanel_layout import LayoutStore, default_layout, normalize_layout
+from deskpanel_studio import swap_slots, slot_value, set_slot
 a,b="dev-00000001","dev-00000002"
 with tempfile.TemporaryDirectory() as tmp:
     s=LayoutStore(tmp)

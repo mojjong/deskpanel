@@ -73,25 +73,25 @@ jobs:
       - name: Sign APK with persistent owner key
         shell: bash
         env:
-          DESKPET_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          DESKPET_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          DESKPET_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+          DESKPANEL_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          DESKPANEL_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          DESKPANEL_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
         run: |
           set -euo pipefail
-          if [[ -z "$DESKPET_KEYSTORE_BASE64" || -z "$DESKPET_KEYSTORE_PASSWORD" || ! "$DESKPET_CERT_SHA256" =~ ^[0-9a-fA-F]{64}$ ]]; then
+          if [[ -z "$DESKPANEL_KEYSTORE_BASE64" || -z "$DESKPANEL_KEYSTORE_PASSWORD" || ! "$DESKPANEL_CERT_SHA256" =~ ^[0-9a-fA-F]{64}$ ]]; then
             echo "::error::Persistent signing is not configured. Run scripts/setup-android-signing.ps1 on the owner's PC. No debug-signed APK will be published."
             exit 1
           fi
           umask 077
-          key="$(mktemp "$RUNNER_TEMP/deskpet-signing.XXXXXX")"
+          key="$(mktemp "$RUNNER_TEMP/deskpanel-signing.XXXXXX")"
           trap 'rm -f "$key"' EXIT
-          export DESKPET_KEYSTORE_PASSWORD="$(printf '%s' "$DESKPET_KEYSTORE_PASSWORD" | tr -d '\r\n')"
-          printf '%s' "$DESKPET_KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > "$key"
+          export DESKPANEL_KEYSTORE_PASSWORD="$(printf '%s' "$DESKPANEL_KEYSTORE_PASSWORD" | tr -d '\r\n')"
+          printf '%s' "$DESKPANEL_KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > "$key"
           mkdir -p dist
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias deskpet --ks-pass env:DESKPET_KEYSTORE_PASSWORD --key-pass env:DESKPET_KEYSTORE_PASSWORD --out dist/DeskPet.apk android/app/build/outputs/apk/release/app-release-unsigned.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/DeskPet.apk > "$RUNNER_TEMP/deskpet-signing-cert.txt"
-          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/deskpet-signing-cert.txt")"
-          if [[ "${actual,,}" != "${DESKPET_CERT_SHA256,,}" ]]; then
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias deskpet --ks-pass env:DESKPANEL_KEYSTORE_PASSWORD --key-pass env:DESKPANEL_KEYSTORE_PASSWORD --out dist/DeskPanel.apk android/app/build/outputs/apk/release/app-release-unsigned.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/DeskPanel.apk > "$RUNNER_TEMP/deskpanel-signing-cert.txt"
+          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/deskpanel-signing-cert.txt")"
+          if [[ "${actual,,}" != "${DESKPANEL_CERT_SHA256,,}" ]]; then
             echo "::error::Signing certificate mismatch. Refusing to publish an incompatible APK."
             exit 1
           fi
@@ -101,12 +101,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          unzip -p dist/DeskPet.apk assets/index.html | cmp index.html -
-          unzip -l dist/DeskPet.apk assets/native.js
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/DeskPet.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/DeskPet.apk > dist/badging.txt
+          unzip -p dist/DeskPanel.apk assets/index.html | cmp index.html -
+          unzip -l dist/DeskPanel.apk assets/native.js
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/DeskPanel.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/DeskPanel.apk > dist/badging.txt
           cat dist/badging.txt
-          grep -F "package: name='com.mojjong.deskpet'" dist/badging.txt
+          grep -F "package: name='com.mojjong.deskpanel'" dist/badging.txt
+          grep -F "application-label:'DeskPanel'" dist/badging.txt
           grep -F "sdkVersion:'26'" dist/badging.txt
           grep -F "targetSdkVersion:'35'" dist/badging.txt
           version_code="$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+)$/\1/p' android/app/build.gradle.kts)"
@@ -114,13 +115,13 @@ jobs:
           test -n "$version_code" && test -n "$version_name"
           grep -F "versionCode='$version_code' versionName='$version_name'" dist/badging.txt
           echo "version_name=$version_name" >> "$GITHUB_OUTPUT"
-          (cd dist && sha256sum DeskPet.apk > DeskPet.apk.sha256)
+          (cd dist && sha256sum DeskPanel.apk > DeskPanel.apk.sha256)
       - uses: actions/upload-artifact@v4
         with:
-          name: DeskPet-android-signed
+          name: DeskPanel-android-signed
           path: |
-            dist/DeskPet.apk
-            dist/DeskPet.apk.sha256
+            dist/DeskPanel.apk
+            dist/DeskPanel.apk.sha256
           if-no-files-found: error
 
   windows:
@@ -132,7 +133,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency:
-      group: deskpet-release-${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', needs.android.outputs.version_name) }}
+      group: deskpanel-release-${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', needs.android.outputs.version_name) }}
       cancel-in-progress: false
     permissions:
       contents: write
@@ -147,16 +148,16 @@ jobs:
         run: python -m pip install cryptography==45.0.7
       - uses: actions/download-artifact@v4
         with:
-          pattern: DeskPet*
+          pattern: DeskPanel*
           path: release
           merge-multiple: true
       - name: Sign Windows update manifest
         env:
-          DESKPET_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          DESKPET_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          DESKPET_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+          DESKPANEL_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          DESKPANEL_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          DESKPANEL_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
           APK_VERSION: ${{ needs.android.outputs.version_name }}
-        run: python scripts/sign-windows-update.py --exe release/DeskPetAgent.exe --version "v$APK_VERSION" --output release/DeskPetAgent.update.json
+        run: python scripts/sign-windows-update.py --exe release/DeskPanelStudio.exe --version "v$APK_VERSION" --output release/DeskPanelStudio.update.json
       - name: Publish both verified assets
         shell: bash
         env:
@@ -189,6 +190,6 @@ jobs:
           else
             target=(--verify-tag)
           fi
-          (cd release && sha256sum -c DeskPet.apk.sha256 && sha256sum -c DeskPetAgent.exe.sha256)
-          gh release create "$RELEASE_TAG" release/DeskPet.apk release/DeskPet.apk.sha256 release/DeskPetAgent.exe release/DeskPetAgent.exe.sha256 release/DeskPetAgent.update.json "${target[@]}" --prerelease --title "DeskPet $RELEASE_TAG" --generate-notes
+          (cd release && sha256sum -c DeskPanel.apk.sha256 && sha256sum -c DeskPanelStudio.exe.sha256)
+          gh release create "$RELEASE_TAG" release/DeskPanel.apk release/DeskPanel.apk.sha256 release/DeskPanelStudio.exe release/DeskPanelStudio.exe.sha256 release/DeskPanelStudio.update.json "${target[@]}" --prerelease --title "DeskPanel $RELEASE_TAG" --generate-notes
 

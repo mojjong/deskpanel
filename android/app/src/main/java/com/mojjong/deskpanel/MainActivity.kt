@@ -1,4 +1,4 @@
-package com.mojjong.deskpet
+package com.mojjong.deskpanel
 
 import android.app.Activity
 import android.app.AlertDialog
@@ -46,7 +46,7 @@ class MainActivity : Activity() {
     @Volatile private var connection: Connection? = null
     private val modelName get() = listOf(Build.MANUFACTURER, Build.MODEL).filter { it.isNotBlank() }.distinct().joinToString(" ").take(64)
     private val modelHeader by lazy { android.util.Base64.encodeToString(modelName.toByteArray(Charsets.UTF_8), android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP) }
-    private val prefs by lazy { getSharedPreferences("deskpet_connection", Context.MODE_PRIVATE) }
+    private val prefs by lazy { getSharedPreferences("deskpanel_connection", Context.MODE_PRIVATE) }
     private lateinit var web: WebView
     private lateinit var connectivity: ConnectivityManager
     private var callbackRegistered = false
@@ -62,7 +62,7 @@ class MainActivity : Activity() {
         WeatherController(this) { city, temp, condition, stale ->
             if (pageReady && !isFinishing && !isDestroyed) {
                 web.evaluateJavascript(
-                    "window.deskpetNativeWeather && window.deskpetNativeWeather(${JSONObject.quote(city)}, ${temp ?: "null"}, ${JSONObject.quote(condition)}, $stale)", null
+                    "window.deskpanelNativeWeather && window.deskpanelNativeWeather(${JSONObject.quote(city)}, ${temp ?: "null"}, ${JSONObject.quote(condition)}, $stale)", null
                 )
             }
         }
@@ -118,7 +118,7 @@ class MainActivity : Activity() {
             mediaPlaybackRequiresUserGesture = true
         }
         WebView.setWebContentsDebuggingEnabled(false)
-        web.addJavascriptInterface(NativeBridge(), "DeskPetNative")
+        web.addJavascriptInterface(NativeBridge(), "DeskPanelNative")
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
             @Suppress("DEPRECATION")
@@ -197,7 +197,7 @@ class MainActivity : Activity() {
             val activeOrigin = current?.routes?.active?.url
             fun complete(code: Int, response: String) = runOnUiThread {
                 if (pageReady && !isFinishing && !isDestroyed) {
-                    web.evaluateJavascript("window.deskpetControlResponse && window.deskpetControlResponse(${JSONObject.quote(requestId)},$code,${JSONObject.quote(response)})", null)
+                    web.evaluateJavascript("window.deskpanelControlResponse && window.deskpanelControlResponse(${JSONObject.quote(requestId)},$code,${JSONObject.quote(response)})", null)
                 }
             }
             if (current == null) { complete(401, """{"error":"not_paired"}"""); return }
@@ -231,7 +231,7 @@ class MainActivity : Activity() {
             val activeOrigin = current?.routes?.active?.url
             fun complete(code: Int, response: String) = runOnUiThread {
                 if (pageReady && !isFinishing && !isDestroyed) {
-                    web.evaluateJavascript("window.deskpetControlResponse && window.deskpetControlResponse(${JSONObject.quote(requestId)},$code,${JSONObject.quote(response)})", null)
+                    web.evaluateJavascript("window.deskpanelControlResponse && window.deskpanelControlResponse(${JSONObject.quote(requestId)},$code,${JSONObject.quote(response)})", null)
                 }
             }
             if (current == null) { complete(401, """{"error":"not_paired"}"""); return }
@@ -264,7 +264,7 @@ class MainActivity : Activity() {
             val activeOrigin = current?.routes?.active?.url
             fun complete(code: Int, response: String) = runOnUiThread {
                 if (pageReady && !isFinishing && !isDestroyed) {
-                    web.evaluateJavascript("window.deskpetControlResponse && window.deskpetControlResponse(${JSONObject.quote(requestId)},$code,${JSONObject.quote(response)})",null)
+                    web.evaluateJavascript("window.deskpanelControlResponse && window.deskpanelControlResponse(${JSONObject.quote(requestId)},$code,${JSONObject.quote(response)})",null)
                 }
             }
             if (current==null) { complete(401,"""{"error":"not_paired"}""");return }
@@ -312,17 +312,17 @@ class MainActivity : Activity() {
 
     private fun requestKick() = runOnUiThread {
         if (pageReady && !isFinishing && !isDestroyed)
-            web.evaluateJavascript("window.deskpet && window.deskpet.kick()", null)
+            web.evaluateJavascript("window.deskpanel && window.deskpanel.kick()", null)
     }
 
     private fun updatePage(mode: String = "") {
         if (!pageReady || isFinishing || isDestroyed) return
         val origin = JSONObject.quote(connection?.origin?.toString().orEmpty())
-        web.evaluateJavascript("window.deskpetNativeConnection && window.deskpetNativeConnection($origin, ${JSONObject.quote(mode)})", null)
+        web.evaluateJavascript("window.deskpanelNativeConnection && window.deskpanelNativeConnection($origin, ${JSONObject.quote(mode)})", null)
     }
 
     private fun pairingLink(intent: Intent?): String? {
-        if (intent?.action != Intent.ACTION_VIEW || intent.data?.scheme != "deskpet") return null
+        if (intent?.action != Intent.ACTION_VIEW || intent.data?.scheme != "deskpanel") return null
         val raw = intent.dataString ?: return null
         val pair = runCatching { PairingAddress.parse(raw) }.getOrNull() ?: return null
         val code = pair.code ?: return null
@@ -371,7 +371,7 @@ class MainActivity : Activity() {
                 try {
                     IntentIntegrator(this@MainActivity)
                         .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
-                        .setPrompt("PC 트레이의 DeskPet QR을 스캔하세요")
+                        .setPrompt("PC 트레이의 DeskPanel QR을 스캔하세요")
                         .setBeepEnabled(false)
                         .setOrientationLocked(true)
                         .initiateScan()
@@ -497,10 +497,10 @@ class MainActivity : Activity() {
                         if (data.optInt("v") != 1 || !data.has("session_id") || !data.has("seq")) return null
                         val prior = routes.active
                         if (prior?.url != route.url || prior?.kind != route.kind)
-                            android.util.Log.i("DeskPetNet", "LIVE ${route.kind.uppercase()} PC ${route.url.host}:${route.url.port}")
+                            android.util.Log.i("DeskPanelNet", "LIVE ${route.kind.uppercase()} PC ${route.url.host}:${route.url.port}")
                         routes.accept(route)
-                        val headers = mutableMapOf("Cache-Control" to "no-store", "X-DeskPet-Transport" to route.kind)
-                        if (recovered.isNotEmpty()) headers["X-DeskPet-Recovered"] = recovered
+                        val headers = mutableMapOf("Cache-Control" to "no-store", "X-DeskPanel-Transport" to route.kind)
+                        if (recovered.isNotEmpty()) headers["X-DeskPanel-Recovered"] = recovered
                         return WebResourceResponse("application/json", "UTF-8", 200, "PC response", headers, ByteArrayInputStream(bytes))
                     }
                     // Don't resend credentials to another host after revocation; only a fresh
@@ -553,7 +553,7 @@ class MainActivity : Activity() {
     }
 
     private fun reply(code: Int, json: String) = WebResourceResponse(
-        "application/json", "UTF-8", code, "DeskPet response",
+        "application/json", "UTF-8", code, "DeskPanel response",
         mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(json.toByteArray(Charsets.UTF_8))
     )
 
@@ -565,10 +565,10 @@ class MainActivity : Activity() {
             val value = scanned.contents
             if (value != null) {
                 val valid = runCatching { PairingAddress.parse(value) }.getOrNull()
-                if (valid?.code != null && (value.startsWith("http://") || value.startsWith("https://") || value.startsWith("deskpet://"))) {
+                if (valid?.code != null && (value.startsWith("http://") || value.startsWith("https://") || value.startsWith("deskpanel://"))) {
                     showSetup("${valid.origin}#pair=${valid.code}", scan = true)
                 } else {
-                    setupStatus?.text = "DeskPet 일회용 페어링 QR을 스캔하세요."
+                    setupStatus?.text = "DeskPanel 일회용 페어링 QR을 스캔하세요."
                 }
             }
             immersive()
@@ -634,7 +634,7 @@ class MainActivity : Activity() {
     @Deprecated("Legacy platform callback used for API 26 compatibility")
     override fun onBackPressed() {
         if (!pageReady) { super.onBackPressed(); return }
-        web.evaluateJavascript("(function(){if(window.deskpet.cancelPowerConfirmation && window.deskpet.cancelPowerConfirmation())return true;if(window.deskpet.state().drawerOpen){window.deskpet.closeDrawer();return true;}return false;})()") {
+        web.evaluateJavascript("(function(){if(window.deskpanel.cancelPowerConfirmation && window.deskpanel.cancelPowerConfirmation())return true;if(window.deskpanel.state().drawerOpen){window.deskpanel.closeDrawer();return true;}return false;})()") {
             if (it != "true") finish()
         }
     }
@@ -652,7 +652,7 @@ class MainActivity : Activity() {
         iconWorker.shutdownNow()
         setupDialog?.dismiss()
         if (::web.isInitialized) {
-            web.removeJavascriptInterface("DeskPetNative")
+            web.removeJavascriptInterface("DeskPanelNative")
             web.stopLoading()
             web.destroy()
         }

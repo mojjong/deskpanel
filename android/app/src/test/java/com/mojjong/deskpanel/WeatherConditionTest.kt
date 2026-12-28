@@ -1,4 +1,4 @@
-package com.mojjong.deskpet
+package com.mojjong.deskpanel
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

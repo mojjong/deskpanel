@@ -4,14 +4,14 @@ plugins {
 }
 
 android {
-    namespace = "com.mojjong.deskpet"
+    namespace = "com.mojjong.deskpanel"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.mojjong.deskpet"
+        applicationId = "com.mojjong.deskpanel"
         minSdk = 26
         targetSdk = 35
-        versionCode = 529
-        versionName = "0.5.0-beta.29"
+        versionCode = 530
+        versionName = "0.5.0-beta.30"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -30,10 +30,10 @@ dependencies {
 }
 
 // The repository's root HTML is the single source of truth.
-val syncDeskPetHtml by tasks.registering(Copy::class) {
+val syncDeskPanelHtml by tasks.registering(Copy::class) {
     from(rootProject.file("../index.html"))
     into("src/main/assets")
 }
-tasks.named("preBuild") { dependsOn(syncDeskPetHtml) }
+tasks.named("preBuild") { dependsOn(syncDeskPanelHtml) }
 
 

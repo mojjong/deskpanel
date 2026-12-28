@@ -1,4 +1,4 @@
-package com.mojjong.deskpet
+package com.mojjong.deskpanel
 
 import android.Manifest
 import android.app.Activity
@@ -40,7 +40,7 @@ internal class WeatherController(
         City("청주", "36.64", "127.49"), City("전주", "35.82", "127.15"),
         City("춘천", "37.88", "127.73"), City("세종", "36.48", "127.29")
     )
-    private val prefs = activity.getSharedPreferences("deskpet_weather", Context.MODE_PRIVATE)
+    private val prefs = activity.getSharedPreferences("deskpanel_weather", Context.MODE_PRIVATE)
     private val handler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private val client = OkHttpClient.Builder().callTimeout(8, TimeUnit.SECONDS)

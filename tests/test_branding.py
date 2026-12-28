@@ -1,0 +1,52 @@
+"""Guard the public identity across Android, Windows, QR and release packaging."""
+from pathlib import Path
+import sys
+import unittest
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from deskpanel_tray import app_pair_link
+from deskpanel_startup import VALUE
+from deskpanel_update import REPO, select_release
+
+class BrandingTest(unittest.TestCase):
+    def test_android_identity(self):
+        app = ROOT / "android/app"
+        manifest = ET.parse(app / "src/main/AndroidManifest.xml")
+        ns = "{http://schemas.android.com/apk/res/android}"
+        self.assertEqual(manifest.find("application").attrib[ns+"label"], "DeskPanel")
+        self.assertTrue(any(d.attrib.get(ns+"scheme") == "deskpanel"
+                            and d.attrib.get(ns+"host") == "pair"
+                            for d in manifest.findall(".//data")))
+        gradle = (app / "build.gradle.kts").read_text()
+        self.assertIn('applicationId = "com.mojjong.deskpanel"', gradle)
+        self.assertIn('namespace = "com.mojjong.deskpanel"', gradle)
+        for src in ("main", "test"):
+            folder = app / ("src/"+src+"/java/com/mojjong")
+            self.assertFalse((folder/"deskpet").exists())
+            for file in (folder/"deskpanel").glob("*.kt"):
+                self.assertTrue(file.read_text().startswith("package com.mojjong.deskpanel"))
+        self.assertIn('private const val REPO = "mojjong/deskpanel"',
+                      (app/"src/main/java/com/mojjong/deskpanel/AppUpdater.kt").read_text())
+        self.assertTrue(app_pair_link("http://10.1.2.3:8765/#pair=AB12CD34").startswith("deskpanel://pair?"))
+
+    def test_release_identity(self):
+        self.assertEqual(REPO, "mojjong/deskpanel")
+        self.assertEqual(VALUE, "DeskPanelStudio")
+        win = (ROOT/".github/workflows/build-windows.yml").read_text()
+        both = (ROOT/".github/workflows/build-android.yml").read_text()
+        for value in ("--name DeskPanelStudio", "dist/DeskPanelStudio.exe", "deskpanel_agent.py"):
+            self.assertIn(value, win)
+        for value in ("release/DeskPanelStudio.exe", "release/DeskPanelStudio.update.json", "release/DeskPanel.apk"):
+            self.assertIn(value, both)
+        self.assertNotIn("DeskPetAgent.exe", win+both)
+        self.assertNotIn("DeskPet.apk", both)
+        base = "https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.31/"
+        rel = {"tag_name":"v0.5.0-beta.31", "assets":[{"name":n,"state":"uploaded","browser_download_url":base+n} for n in ("DeskPanelStudio.exe","DeskPanelStudio.update.json")]}
+        self.assertIsNotNone(select_release([rel], "0.5.0-beta.30"))
+        rel["assets"][0]["name"] = "DeskPetAgent.exe"
+        self.assertIsNone(select_release([rel], "0.5.0-beta.30"))
+
+if __name__ == "__main__":
+    unittest.main()

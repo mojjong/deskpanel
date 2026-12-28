@@ -5,9 +5,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from deskpet_studio import shortcut_from_key,choose_program,build_editor
-from deskpet_layout import LayoutStore,normalize_button
-from deskpet_control import ControlService
+from deskpanel_studio import shortcut_from_key,choose_program,build_editor
+from deskpanel_layout import LayoutStore,normalize_button
+from deskpanel_control import ControlService
 
 assert shortcut_from_key("s",{"SHIFT","CTRL"})=="CTRL+SHIFT+S"
 assert shortcut_from_key("F8",{"ALT"})=="ALT+F8"
@@ -18,11 +18,11 @@ for k,mods in [("F4",{"ALT"}),("r",{"WIN"}),("s",set()),("Tab",{"CTRL"})]:
     except ValueError:pass
     else:raise AssertionError((k,mods))
 if os.name=="nt":
-    with patch("deskpet_studio.windows_choose_file",return_value="selected.lnk") as picker:
+    with patch("deskpanel_studio.windows_choose_file",return_value="selected.lnk") as picker:
         assert choose_program(None,"C:/Program Files")=="selected.lnk"
         assert picker.call_args.args[1]=="C:/Program Files"
 else:
-    with patch("deskpet_studio.filedialog.askopenfilename",return_value="selected.lnk") as picker:
+    with patch("deskpanel_studio.filedialog.askopenfilename",return_value="selected.lnk") as picker:
         assert choose_program(None,"C:/Program Files")=="selected.lnk"
         assert picker.call_args.kwargs["initialdir"]=="C:/Program Files"
         assert "*.lnk" in str(picker.call_args.kwargs["filetypes"])
@@ -46,7 +46,7 @@ if os.name=="nt":
             outer,refresh=build_editor(root,layouts,control,lambda:[{"id":did,"name":"test","live":True}],lambda:None)
             outer.pack(fill="both",expand=True);refresh();root.update()
             def b(text):return next(w for w in children(outer) if isinstance(w,tk.Button) and w.cget("text")==text)
-            with patch("deskpet_studio.colorchooser.askcolor",return_value=((51,102,153),"#336699")):b("배경색").invoke()
+            with patch("deskpanel_studio.colorchooser.askcolor",return_value=((51,102,153),"#336699")):b("배경색").invoke()
             root.update()
             assert any(isinstance(w,tk.Label) and "볼륨 업" in w.cget("text") and w.cget("bg")=="#336699" for w in children(outer))
             glyph=next(w for w in children(outer) if isinstance(w,ttk.Combobox) and any(str(v).startswith("기본 / 프로그램 자동") for v in w["values"]))

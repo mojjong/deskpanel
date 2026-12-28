@@ -5,14 +5,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import deskpet_agent as a
-from deskpet_layout import LayoutStore
-from deskpet_control import ControlService
-from deskpet_app_icon import png_data,digest
+import deskpanel_agent as a
+from deskpanel_layout import LayoutStore
+from deskpanel_control import ControlService
+from deskpanel_app_icon import png_data,digest
 from PIL import Image
 
 with TemporaryDirectory() as tmp:
-    d,t=a.add_device(tmp,"DeskPet Android")
+    d,t=a.add_device(tmp,"DeskPanel Android")
     other,ot=a.add_device(tmp,"Old phone")
     model=a.device_model(base64.urlsafe_b64encode("Samsung SM-G991N".encode()).decode())
     assert model=="Samsung SM-G991N" and a.device_model("%%")==""

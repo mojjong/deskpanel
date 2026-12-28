@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import deskpet_sensor_bridge as bridge
+import deskpanel_sensor_bridge as bridge
 
 if os.name != "nt":
     print("SKIP Windows-only integration")
@@ -34,7 +34,7 @@ def run(remove=False):
 try:
     run()
     directory=bridge.bridge_dir()
-    assert (directory/"DeskPetSensors.exe").is_file()
+    assert (directory/"DeskPanelSensors.exe").is_file()
     run()  # repeated setup must handle the protected existing directory
     print("PASS protected helper copy, ACL, elevated scheduled task registration and repeated setup")
 finally:

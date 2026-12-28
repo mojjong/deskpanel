@@ -9,8 +9,8 @@ BRIDGE=r"""
  window.__server={device:'dev-12345678',revision:1,layout:{pages:[{name:'Main',profile:'',buttons:[button('Control A','mute')],hybrid:[button('Hybrid A','next')]}]}};
  window.__layoutOffline=false;
  window.__posts=0;
- const response=(id,code,data)=>setTimeout(()=>window.deskpetControlResponse(id,code,JSON.stringify(data)),5);
- window.DeskPetNative={
+ const response=(id,code,data)=>setTimeout(()=>window.deskpanelControlResponse(id,code,JSON.stringify(data)),5);
+ window.DeskPanelNative={
   control(id,payload){response(id,200,{allowed:true,actions:[{id:'mute',label:'음소거',icon:'♫',pro:false},{id:'next',label:'다음 곡',icon:'⏭',pro:false}],foreground:''});},
   layout(id,revision,device,payload){
    if(window.__layoutOffline){response(id,503,{});return;}
@@ -33,10 +33,10 @@ def main():
         page.add_init_script(BRIDGE)
         page.clock.install()
         page.goto((ROOT/"index.html").as_uri())
-        page.evaluate("window.deskpet.setSource('live');window.deskpet.setView('hybrid')")
+        page.evaluate("window.deskpanel.setSource('live');window.deskpanel.setView('hybrid')")
         page.clock.run_for(4500)
         assert page.locator(".deck-name").first.inner_text()=="Hybrid A"
-        page.evaluate("window.deskpet.setView('control')")
+        page.evaluate("window.deskpanel.setView('control')")
         assert page.locator(".deck-name").first.inner_text()=="Control A"
         page.evaluate("window.__server.layout.pages[0].buttons[0].label='PC changed';window.__server.revision++")
         page.clock.run_for(4500)
@@ -59,8 +59,8 @@ def main():
         page.evaluate("window.__server.layout.pages[0].buttons[0].label='PC concurrent';window.__server.revision++;window.__layoutOffline=false")
         page.clock.run_for(4500)
         assert page.locator(".deck-name").first.inner_text()=="PC concurrent"
-        assert page.evaluate("JSON.parse(localStorage.getItem('deskpet.control.conflict.v1')).pages[0].buttons[0].label")=="Offline edit"
-        page.evaluate("window.deskpet.setSource('sim')")
+        assert page.evaluate("JSON.parse(localStorage.getItem('deskpanel.control.conflict.v1')).pages[0].buttons[0].label")=="Offline edit"
+        page.evaluate("window.deskpanel.setSource('sim')")
         page.reload()
         assert page.locator(".deck-name").first.inner_text()=="PC concurrent"
         print("PASS PC-to-app sync, app-to-PC edits, independent modes, offline cache, conflict draft")

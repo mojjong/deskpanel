@@ -1,4 +1,4 @@
-package com.mojjong.deskpet
+package com.mojjong.deskpanel
 
 import org.junit.Assert.*
 import org.junit.Test
@@ -27,16 +27,16 @@ class PairingAddressTest {
         }
     }
     @Test fun parsesAppLink() {
-        val pair = PairingAddress.parse("deskpet://pair?url=http%3A%2F%2F100.80.10.2%3A8765%2F%23pair%3DAB12CD34")
+        val pair = PairingAddress.parse("deskpanel://pair?url=http%3A%2F%2F100.80.10.2%3A8765%2F%23pair%3DAB12CD34")
         assertEquals("http://100.80.10.2:8765/", pair.origin.toString())
         assertEquals("AB12CD34", pair.code)
     }
     @Test fun rejectsUnexpectedAppLinks() {
-        for (value in listOf("deskpet://other?url=http%3A%2F%2Fpc%2F%23pair%3DAB12CD34",
-            "deskpet://pair?url=http%3A%2F%2Fpc%2F",
-            "deskpet://pair?url=http%3A%2F%2Fpc%2F%23pair%3DAB12CD34&url=other",
-            "deskpet://pair?url=file%3A%2F%2Fetc%2Fpasswd",
-            "deskpet://pair?url=http%3A%2F%2Fpc%2F%23token%3Dsecret")) {
+        for (value in listOf("deskpanel://other?url=http%3A%2F%2Fpc%2F%23pair%3DAB12CD34",
+            "deskpanel://pair?url=http%3A%2F%2Fpc%2F",
+            "deskpanel://pair?url=http%3A%2F%2Fpc%2F%23pair%3DAB12CD34&url=other",
+            "deskpanel://pair?url=file%3A%2F%2Fetc%2Fpasswd",
+            "deskpanel://pair?url=http%3A%2F%2Fpc%2F%23token%3Dsecret")) {
             assertThrows(IllegalArgumentException::class.java) { PairingAddress.parse(value) }
         }
     }

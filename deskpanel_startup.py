@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-VALUE = "DeskPetAgent"
+VALUE = "DeskPanelStudio"
 
 
 def startup_command(executable):

@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from deskpet_control import ControlService, parse_shortcut, POWER
+from deskpanel_control import ControlService, parse_shortcut, POWER
 from unittest.mock import patch
 with TemporaryDirectory() as tmp:
     calls=[]
@@ -40,7 +40,7 @@ with TemporaryDirectory() as tmp:
     assert s.run(d,request)[0]==403
     s.set_approved(["approved","other"],False)
     assert all(a in {x["id"] for x in s.status(d)["actions"]} for a in POWER)
-    with patch("deskpet_control.time.monotonic",return_value=100):
+    with patch("deskpanel_control.time.monotonic",return_value=100):
         code,challenge=s.run(d,request)
         assert code==428 and not calls
         assert s.run(d,{"id":"macro","actions":["mute","power_shutdown"]})[0]==400
@@ -52,13 +52,13 @@ with TemporaryDirectory() as tmp:
         assert s.run(d,confirmed)[0]==409 and len(calls)==1
         req={"id":"restart","actions":["power_restart"]}
         code,c=s.run(d,req);assert code==428
-    with patch("deskpet_control.time.monotonic",return_value=131):
+    with patch("deskpanel_control.time.monotonic",return_value=131):
         assert s.run(d,{**req,"confirmation":c["confirmation"]})[0]==403
         assert len(calls)==1
         code,c=s.run(d,req);assert code==428
         assert s.run(d,{**req,"confirmation":c["confirmation"]})[0]==200 and calls[-1]["operation"]=="restart"
     for n,action in enumerate(("power_sleep","power_lock")):
-        with patch("deskpet_control.time.monotonic",return_value=140+n):
+        with patch("deskpanel_control.time.monotonic",return_value=140+n):
             assert s.run(d,{"id":action,"actions":[action]})[0]==200
             assert calls[-1]["operation"]==POWER[action][2]
     code,c=s.run(d,{"id":"revoke","actions":["power_shutdown"]});assert code==428
@@ -68,12 +68,12 @@ with TemporaryDirectory() as tmp:
 print("PASS builtin power whitelist, no macros, confirmation binding/expiry/replay/revocation, sleep/lock dispatch")
 
 # Mock actual Windows APIs: tests never shut down, restart, sleep or lock the runner.
-from deskpet_power import execute_power
-with patch("deskpet_power.shutdown_command",side_effect=lambda restart:["system32/shutdown.exe","/r" if restart else "/s","/t","0"]),patch("deskpet_power.subprocess.run") as run:
+from deskpanel_power import execute_power
+with patch("deskpanel_power.shutdown_command",side_effect=lambda restart:["system32/shutdown.exe","/r" if restart else "/s","/t","0"]),patch("deskpanel_power.subprocess.run") as run:
     execute_power("shutdown");execute_power("restart")
     assert run.call_args_list[0].args[0]==["system32/shutdown.exe","/s","/t","0"]
     assert run.call_args_list[1].args[0]==["system32/shutdown.exe","/r","/t","0"]
     assert all(x.kwargs["shell"] is False for x in run.call_args_list)
-with patch("deskpet_power.suspend") as sleep:
+with patch("deskpanel_power.suspend") as sleep:
     execute_power("sleep");sleep.assert_called_once()
 print("PASS fixed command dispatch (mocked, no actual power operation)")

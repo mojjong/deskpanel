@@ -117,7 +117,7 @@ def check_desktop(command, data_dir, base, token):
     def wait_visibility(expected):
         deadline=time.monotonic()+15
         while time.monotonic()<deadline:
-            hwnd=user32.FindWindowW(None,"DeskPet Agent")
+            hwnd=user32.FindWindowW(None,"DeskPanel Studio")
             if hwnd and bool(user32.IsWindowVisible(hwnd)) == expected:
                 return hwnd
             time.sleep(.2)
@@ -166,8 +166,8 @@ def main():
             exe_file.seek(pe+24+68)
             subsystem=struct.unpack("<H",exe_file.read(2))[0]
             assert subsystem==2, "Expected Windows GUI subsystem, not console EXE"
-    cmd = [str(args.exe.resolve())] if args.exe else [sys.executable, str(ROOT / "deskpet_agent.py")]
-    with SmokeDirectory(prefix="deskpet-smoke-") as tmp:
+    cmd = [str(args.exe.resolve())] if args.exe else [sys.executable, str(ROOT / "deskpanel_agent.py")]
+    with SmokeDirectory(prefix="deskpanel-smoke-") as tmp:
         data_dir = Path(tmp)
         proc, base, pair = launch(cmd, data_dir, args.tray)
         try:

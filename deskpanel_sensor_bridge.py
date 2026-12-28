@@ -15,7 +15,7 @@ import sys
 import time
 
 try:
-    from deskpet_sensor_manifest import FILES
+    from deskpanel_sensor_manifest import FILES
 except ImportError:
     FILES = {}
 
@@ -42,7 +42,7 @@ def bridge_dir():
     return Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / ("DeskPetSensorBridge-v1-" + sid)
 
 def bridge_read(directory=None):
-    from deskpet_sensors import parse_reading
+    from deskpanel_sensors import parse_reading
     directory = directory if directory is not None else bridge_dir()
     if directory is None:
         return None
@@ -119,7 +119,7 @@ try {
     [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest)) | Out-Null
     [IO.File]::WriteAllBytes($dest,$bytes)
   }
-  $exe=Join-Path $dir 'DeskPetSensors.exe'
+  $exe=Join-Path $dir 'DeskPanelSensors.exe'
   $action=New-ScheduledTaskAction -Execute $exe -Argument '--bridge' -WorkingDirectory $dir
   $trigger=New-ScheduledTaskTrigger -AtLogOn -User $id.Name
   $principal=New-ScheduledTaskPrincipal -UserId $id.Name -LogonType Interactive -RunLevel Highest

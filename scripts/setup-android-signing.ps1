@@ -1,7 +1,8 @@
-# DeskPet owner-only one-time Android signing setup (Windows PowerShell 5.1+).
+# DeskPanel owner-only one-time Android signing setup (Windows PowerShell 5.1+).
+# Existing signing folder, filename and alias are retained for key continuity.
 # Private key stays outside the repo; never share the password or the .p12 file.
 $ErrorActionPreference = 'Stop'
-$repo = 'mojjong/deskpet-pc-monitor'
+$repo = 'mojjong/deskpanel'
 $gh = Get-Command gh -ErrorAction SilentlyContinue
 if (-not $gh) { throw 'Install GitHub CLI: winget install --id GitHub.cli -e ; reopen PowerShell then retry.' }
 $kt = Get-Command keytool -ErrorAction SilentlyContinue
@@ -36,18 +37,18 @@ if (-not $exists -and ($pin -or ($secretNames -contains 'ANDROID_KEYSTORE_BASE64
 New-Item -ItemType Directory -Path $dir -Force | Out-Null
 $password = Read-Password 'Signing password (12+ ASCII characters, save in password manager)'
 if ($password.Length -lt 12 -or $password -notmatch '^[\x21-\x7E]+$') { throw 'Use at least 12 printable ASCII characters without spaces.' }
-$cert = Join-Path ([IO.Path]::GetTempPath()) ("deskpet-" + [Guid]::NewGuid().ToString() + ".cer")
+$cert = Join-Path ([IO.Path]::GetTempPath()) ("deskpanel-" + [Guid]::NewGuid().ToString() + ".cer")
 try {
     if (-not $exists) {
         $confirmation = Read-Password 'Repeat signing password'
         if ($confirmation -cne $password) { throw 'Passwords do not match.' }
     }
-    $env:DESKPET_KEYSTORE_PASSWORD = $password
+    $env:DESKPANEL_KEYSTORE_PASSWORD = $password
     if (-not $exists) {
-        & $keytool -genkeypair -keystore $key -storetype PKCS12 -alias deskpet -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=DeskPet Android Release' -storepass:env DESKPET_KEYSTORE_PASSWORD -keypass:env DESKPET_KEYSTORE_PASSWORD
+        & $keytool -genkeypair -keystore $key -storetype PKCS12 -alias deskpet -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=DeskPanel Android Release' -storepass:env DESKPANEL_KEYSTORE_PASSWORD -keypass:env DESKPANEL_KEYSTORE_PASSWORD
         Check-Exit 'Key generation failed.'
     }
-    & $keytool -exportcert -keystore $key -storetype PKCS12 -alias deskpet -storepass:env DESKPET_KEYSTORE_PASSWORD -file $cert
+    & $keytool -exportcert -keystore $key -storetype PKCS12 -alias deskpet -storepass:env DESKPANEL_KEYSTORE_PASSWORD -file $cert
     Check-Exit 'Cannot read certificate. Check your signing password and key.'
     $fingerprint = (Get-FileHash -LiteralPath $cert -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($pin -and ($pin.value.ToLowerInvariant() -ne $fingerprint)) { throw 'Certificate mismatch. Refusing to replace the existing signing identity.' }
@@ -67,7 +68,7 @@ try {
     Write-Host 'Build dispatched. Check GitHub Actions for results.'
 } finally {
     Remove-Item -LiteralPath $cert -ErrorAction SilentlyContinue
-    Remove-Item Env:DESKPET_KEYSTORE_PASSWORD -ErrorAction SilentlyContinue
+    Remove-Item Env:DESKPANEL_KEYSTORE_PASSWORD -ErrorAction SilentlyContinue
     $password = $null
     $confirmation = $null
 }

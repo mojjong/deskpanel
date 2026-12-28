@@ -1,4 +1,4 @@
-package com.mojjong.deskpet
+package com.mojjong.deskpanel
 
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient

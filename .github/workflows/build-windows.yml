@@ -30,16 +30,16 @@ jobs:
       - name: Build embedded CPU sensor helper
         shell: pwsh
         run: |
-          dotnet publish sensor/DeskPetSensors.csproj -c Release -f net8.0-windows -r win-x64 --self-contained true -o build/sensors
+          dotnet publish sensor/DeskPanelSensors.csproj -c Release -f net8.0-windows -r win-x64 --self-contained true -o build/sensors
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item sensor/licenses -Destination build/sensors/licenses -Recurse -Force
           python scripts/collect-sensor-licenses.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet publish sensor/DeskPetSensors.csproj -c Release -f net472 --self-contained false -o build/sensors/framework
+          dotnet publish sensor/DeskPanelSensors.csproj -c Release -f net472 --self-contained false -o build/sensors/framework
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/collect-sensor-licenses.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($helper in @("build/sensors/DeskPetSensors.exe", "build/sensors/framework/DeskPetSensors.exe")) {
+          foreach ($helper in @("build/sensors/DeskPanelSensors.exe", "build/sensors/framework/DeskPanelSensors.exe")) {
             & $helper --self-test
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $reading = & $helper --once | ConvertFrom-Json
@@ -54,8 +54,10 @@ jobs:
         run: python tests/test_sensors.py
       - name: Embed version and pinned public certificate fingerprint
         env:
-          DESKPET_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+          DESKPANEL_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
         run: python scripts/generate-windows-build-info.py
+      - name: Check public brand and release identity
+        run: python tests/test_branding.py
       - name: Test signed update metadata
         run: python tests/test_windows_update.py
       - name: Test control authorization and action validation
@@ -77,38 +79,38 @@ jobs:
       - name: Test Python source
         run: python tests/smoke_test.py
       - name: Generate original Windows icon
-        run: python deskpet_icon.py --output build/DeskPetAgent.ico
+        run: python deskpanel_icon.py --output build/DeskPanelStudio.ico
       - name: Test login startup registration
         run: python tests/test_startup.py
       - name: Build standalone EXE
-        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --hidden-import pystray._win32 --name DeskPetAgent --icon build/DeskPetAgent.ico --add-data "index.html:." --add-data "build/sensors:sensors" deskpet_agent.py
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --hidden-import pystray._win32 --name DeskPanelStudio --icon build/DeskPanelStudio.ico --add-data "index.html:." --add-data "build/sensors:sensors" deskpanel_agent.py
       - name: Enforce signed updater size limit
         shell: pwsh
-        run: if ((Get-Item dist/DeskPetAgent.exe).Length -gt 100MB) { throw "EXE exceeds existing updater limit" }
+        run: if ((Get-Item dist/DeskPanelStudio.exe).Length -gt 100MB) { throw "EXE exceeds existing updater limit" }
       - name: Verify embedded helper inside EXE
         shell: pwsh
         run: |
-          $log=Join-Path $env:RUNNER_TEMP "deskpet-sensor-test.txt"
-          $proc=Start-Process -FilePath (Resolve-Path dist/DeskPetAgent.exe) -ArgumentList @('--sensor-self-test','--strict','--diagnostic-output', ('"'+$log+'"')) -Wait -PassThru
+          $log=Join-Path $env:RUNNER_TEMP "deskpanel-sensor-test.txt"
+          $proc=Start-Process -FilePath (Resolve-Path dist/DeskPanelStudio.exe) -ArgumentList @('--sensor-self-test','--strict','--diagnostic-output', ('"'+$log+'"')) -Wait -PassThru
           Get-Content $log
           if ($proc.ExitCode -ne 0) { exit $proc.ExitCode }
           if ((Get-Content $log | Select-String 'Embedded sensor helper verified:').Count -ne 2) { throw "Missing helper diagnostics" }
       - name: Verify packaged EXE
-        run: python tests/smoke_test.py --exe dist/DeskPetAgent.exe
+        run: python tests/smoke_test.py --exe dist/DeskPanelStudio.exe
       - name: Verify tray startup and server lifecycle
-        run: python tests/smoke_test.py --exe dist/DeskPetAgent.exe --tray
+        run: python tests/smoke_test.py --exe dist/DeskPanelStudio.exe --tray
       - name: Generate SHA-256 checksum
         shell: pwsh
         run: |
-          $hash = (Get-FileHash dist/DeskPetAgent.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  DeskPetAgent.exe" | Set-Content -Path dist/DeskPetAgent.exe.sha256 -Encoding ascii
+          $hash = (Get-FileHash dist/DeskPanelStudio.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  DeskPanelStudio.exe" | Set-Content -Path dist/DeskPanelStudio.exe.sha256 -Encoding ascii
       - name: Upload verified build
         uses: actions/upload-artifact@v4
         with:
-          name: DeskPetAgent-windows-x64
+          name: DeskPanelStudio-windows-x64
           path: |
-            dist/DeskPetAgent.exe
-            dist/DeskPetAgent.exe.sha256
+            dist/DeskPanelStudio.exe
+            dist/DeskPanelStudio.exe.sha256
           if-no-files-found: error
 
 

@@ -14,6 +14,6 @@ for p in sorted(root.rglob("*")):
     if not all(re.fullmatch(r"[A-Za-z0-9_.-]+", part) and part not in (".", "..") for part in name.split("/")):
         raise SystemExit(f"Unexpected helper filename: {p}")
     files[name] = hashlib.sha256(p.read_bytes()).hexdigest()
-if "DeskPetSensors.exe" not in files or not any("LibreHardwareMonitor" in name for name in files):
+if "DeskPanelSensors.exe" not in files or not any("LibreHardwareMonitor" in name for name in files):
     raise SystemExit("Framework helper incomplete")
-Path("deskpet_sensor_manifest.py").write_text("FILES = " + repr(files) + "\n", encoding="utf-8")
+Path("deskpanel_sensor_manifest.py").write_text("FILES = " + repr(files) + "\n", encoding="utf-8")

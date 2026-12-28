@@ -26,12 +26,12 @@ EXTRA=r"""
  window.__server.layout={pages:[{name:'Icons',profile:'',buttons:slots,hybrid:[null,null,null,null,null,null,custom]}]};
  window.__iconCalls=0;window.__approved=false;
  window.__acked=-1;
- const oldLayout=window.DeskPetNative.layout;
- window.DeskPetNative.layoutV2=(id,revision,device,payload,applied)=>{if(applied&&device===window.__server.device&&Number(revision)===window.__server.revision)window.__acked=Number(revision);oldLayout(id,revision,device,payload);};
- window.DeskPetNative.control=(id,payload)=>setTimeout(()=>window.deskpetControlResponse(id,200,JSON.stringify({device:'dev-12345678',allowed:window.__approved===true,actions:[{id:ID,label:'Program',icon:'◇',pro:false,icon_digest:DIGEST}],foreground:''})),5);
- window.DeskPetNative.appIcon=(id,action,digest)=>{
+ const oldLayout=window.DeskPanelNative.layout;
+ window.DeskPanelNative.layoutV2=(id,revision,device,payload,applied)=>{if(applied&&device===window.__server.device&&Number(revision)===window.__server.revision)window.__acked=Number(revision);oldLayout(id,revision,device,payload);};
+ window.DeskPanelNative.control=(id,payload)=>setTimeout(()=>window.deskpanelControlResponse(id,200,JSON.stringify({device:'dev-12345678',allowed:window.__approved===true,actions:[{id:ID,label:'Program',icon:'◇',pro:false,icon_digest:DIGEST}],foreground:''})),5);
+ window.DeskPanelNative.appIcon=(id,action,digest)=>{
   window.__iconCalls++;
-  setTimeout(()=>window.deskpetControlResponse(id,200,JSON.stringify({id:action,digest,image:AUTO})),5);
+  setTimeout(()=>window.deskpanelControlResponse(id,200,JSON.stringify({id:action,digest,image:AUTO})),5);
  };
 })();
 """.replace("__ID__",json.dumps(ID)).replace("__DIGEST__",json.dumps(DIGEST)).replace("__AUTO__",json.dumps(AUTO)).replace("__CUSTOM__",json.dumps(CUSTOM))
@@ -44,7 +44,7 @@ def main():
         page.add_init_script(BRIDGE+EXTRA)
         page.clock.install()
         page.goto((ROOT/"index.html").as_uri())
-        page.evaluate("window.deskpet.setSource('live');window.deskpet.setView('control')")
+        page.evaluate("window.deskpanel.setSource('live');window.deskpanel.setView('control')")
         page.clock.run_for(5000)
         slot=page.locator(".deck-key").nth(6)
         assert slot.locator("img[data-auto=true]").get_attribute("src")==AUTO
@@ -53,15 +53,15 @@ def main():
         page.evaluate("window.__approved=true")
         page.clock.run_for(4500)
         assert slot.is_enabled()
-        page.evaluate("window.deskpet.setPro(false)")
+        page.evaluate("window.deskpanel.setPro(false)")
         assert slot.locator("img[data-auto=true]").get_attribute("src")==AUTO
-        page.evaluate("window.deskpet.setPro(true);window.deskpet.setView('hybrid')")
+        page.evaluate("window.deskpanel.setPro(true);window.deskpanel.setView('hybrid')")
         assert slot.locator("img").get_attribute("src")==CUSTOM
         assert slot.locator("img[data-auto=true]").count()==0
-        page.evaluate("window.deskpet.setView('control')")
+        page.evaluate("window.deskpanel.setView('control')")
         page.clock.run_for(9000)
         assert page.evaluate("window.__iconCalls")==1
-        page.evaluate("window.deskpet.setSource('sim')")
+        page.evaluate("window.deskpanel.setSource('sim')")
         page.reload()
         assert slot.locator("img[data-auto=true]").get_attribute("src")==AUTO
         print("PASS app icon in FREE/PRO, custom image priority, one fetch and offline cache")

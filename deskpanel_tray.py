@@ -11,7 +11,7 @@ from urllib.parse import quote, urlsplit
 def app_pair_link(url):
     """Native deep link for one-time pairing; old/no-auth URLs stay web-only."""
     if urlsplit(url).fragment.startswith("pair="):
-        return "deskpet://pair?url=" + quote(url, safe="")
+        return "deskpanel://pair?url=" + quote(url, safe="")
     return url
 
 
@@ -33,12 +33,12 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
     from tkinter import ttk, messagebox
     import pystray
     from PIL import ImageTk
-    from deskpet_icon import make_icon
-    from deskpet_startup import get_startup, set_startup, initialize_startup
+    from deskpanel_icon import make_icon
+    from deskpanel_startup import get_startup, set_startup, initialize_startup
     import qrcode
-    from deskpet_window import build_dashboard, BG, PANEL, TEXT, MUTED, FONT
-    from deskpet_desktop import LOG
-    from deskpet_update import VERSION, SIGNER_SHA256, fetch_update, launch_update
+    from deskpanel_window import build_dashboard, BG, PANEL, TEXT, MUTED, FONT
+    from deskpanel_desktop import LOG
+    from deskpanel_update import VERSION, SIGNER_SHA256, fetch_update, launch_update
 
     root=tk.Tk()
     root.withdraw()
@@ -74,7 +74,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         events.put(fn)
 
     def notify(text):
-        try: icon.notify(text,"DeskPet Agent")
+        try: icon.notify(text,"DeskPanel Studio")
         except Exception: pass
 
     def toggle():
@@ -128,7 +128,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
             log_window.lift()
             return
         log_window=tk.Toplevel(root)
-        log_window.title("DeskPet · 진단 로그")
+        log_window.title("DeskPanel · 진단 로그")
         log_window.geometry("720x400")
         output=tk.Text(log_window,bg=BG,fg=TEXT,font=("Consolas",10),wrap="word")
         output.pack(fill="both",expand=True,padx=8,pady=8)
@@ -215,7 +215,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         def add(kind):
             label=simpledialog.askstring("동작 이름","버튼 이름",parent=win)
             if not label:return
-            from deskpet_studio import choose_program, capture_shortcut
+            from deskpanel_studio import choose_program, capture_shortcut
             val=choose_program(win) if kind=="app" else capture_shortcut(win)
             if not val:return
             try: control.add(label,kind,val);refresh()
@@ -240,7 +240,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         firewall_busy=True
         def task():
             try:
-                from deskpet_usb_firewall import setup_usb_firewall
+                from deskpanel_usb_firewall import setup_usb_firewall
                 setup_usb_firewall(port)
                 post(lambda:firewall_done(None))
             except Exception as exc:
@@ -252,7 +252,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         nonlocal firewall_busy
         firewall_busy=False
         if exiting:return
-        from deskpet_routes import log_line
+        from deskpanel_routes import log_line
         if error:
             log_line("USB 방화벽 설정 실패/취소: "+error)
             messagebox.showerror("USB 방화벽",error,parent=root)
@@ -268,12 +268,12 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         if not urls: return
         win=tk.Toplevel(root)
         qr_window=win
-        win.title("DeskPet · PC 연결")
+        win.title("DeskPanel · PC 연결")
         win.transient(root)
         win.configure(bg=BG)
         win.iconphoto(True,root_photo)
         win.resizable(False,False)
-        tk.Label(win,text="DeskPet 앱 → PC 연결 설정 → QR 스캔",bg=BG,fg=TEXT,font=(FONT,11,"bold")).pack(padx=16,pady=(12,4))
+        tk.Label(win,text="DeskPanel 앱 → PC 연결 설정 → QR 스캔",bg=BG,fg=TEXT,font=(FONT,11,"bold")).pack(padx=16,pady=(12,4))
         tk.Label(win,text="일회용 페어링 코드는 발급 후 5분간 유효합니다.",bg=BG,fg=MUTED,font=(FONT,10)).pack(padx=16,pady=4)
         selected=tk.StringVar(value=urls[0])
         picker=ttk.Combobox(win,textvariable=selected,values=urls,state="readonly",width=48)
@@ -311,7 +311,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
     def check(manual=False):
         nonlocal busy
         if not can_update:
-            if manual: messagebox.showinfo("DeskPet","배포용 서명된 EXE에서 자동 업데이트를 사용할 수 있습니다.")
+            if manual: messagebox.showinfo("DeskPanel","배포용 서명된 EXE에서 자동 업데이트를 사용할 수 있습니다.")
             return
         if busy:
             if manual: notify("업데이트 확인 중입니다.")
@@ -335,29 +335,29 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         busy=False
         if exiting: return
         if error:
-            if manual: messagebox.showerror("DeskPet 업데이트",error)
+            if manual: messagebox.showerror("DeskPanel 업데이트",error)
             else: print("Update check failed:",error,flush=True)
             return
         if not result:
-            if manual: messagebox.showinfo("DeskPet",f"현재 버전 {VERSION} · 업데이트 없음")
+            if manual: messagebox.showinfo("DeskPanel",f"현재 버전 {VERSION} · 업데이트 없음")
             return
         if not auto and not manual: return
         staged,envelope=result
-        if manual and not messagebox.askyesno("DeskPet 업데이트",f"{envelope['manifest']['version']} 설치 후 자동 재실행할까요?"):
+        if manual and not messagebox.askyesno("DeskPanel 업데이트",f"{envelope['manifest']['version']} 설치 후 자동 재실행할까요?"):
             return
         try:
             launch_update(staged,envelope,data_dir,original_args)
             notify("업데이트 후 자동으로 다시 실행됩니다.")
             quit_agent()
         except Exception as exc:
-            if manual: messagebox.showerror("DeskPet 업데이트",str(exc))
+            if manual: messagebox.showerror("DeskPanel 업데이트",str(exc))
             else: print("Update start failed:",exc,flush=True)
 
     def setup_driver(manual=False):
         nonlocal driver_busy
         if not can_startup or sampler is None or not sampler.cpu_driver_needed():
             if manual:
-                from deskpet_sensors import driver_installed
+                from deskpanel_sensors import driver_installed
                 state = driver_installed()
                 messagebox.showinfo("CPU 온도", ("PawnIO 드라이버가 이미 등록되어 있습니다. 중복 설치하지 않습니다." if state is True else "추가 드라이버 설치가 필요하지 않거나 아직 센서를 확인 중입니다.") + "\n센서 상태: " + (str(sampler.sensor_status) if sampler else "unknown"))
             return
@@ -374,7 +374,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         driver_busy=True
         def task():
             try:
-                from deskpet_sensors import install_driver
+                from deskpanel_sensors import install_driver
                 install_driver()
                 sampler.sensor_reader.restart()
                 post(lambda: driver_done(None))
@@ -394,7 +394,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         nonlocal bridge_busy
         if not can_startup or sampler is None or bridge_busy:
             return
-        from deskpet_sensors import driver_installed
+        from deskpanel_sensors import driver_installed
         if not remove and driver_installed() is not True:
             if manual: setup_driver(True)
             return
@@ -405,13 +405,13 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
             if not manual: return
         msg = ("자동 CPU 온도 수집 작업을 제거할까요? 관리자 승인이 필요합니다." if remove else
                "CPU 온도 수집 전용 모듈을 Program Files에 설치하고 로그인 시 자동 실행합니다.\n"
-               "최초 1회 관리자 승인이 필요하며 DeskPet 네트워크 서버는 일반 권한으로 유지됩니다.\n"
+               "최초 1회 관리자 승인이 필요하며 DeskPanel 네트워크 서버는 일반 권한으로 유지됩니다.\n"
                "현재 로그인한 관리자 계정으로 승인해 주세요. 진행할까요?")
         if not messagebox.askyesno("CPU 온도 권한",msg): return
         bridge_busy=True
         def task():
             try:
-                from deskpet_sensor_bridge import setup_bridge
+                from deskpanel_sensor_bridge import setup_bridge
                 setup_bridge(remove)
                 sampler.sensor_reader.restart()
                 post(lambda: bridge_done(None, remove))
@@ -440,7 +440,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         if p.is_dir():
             os.startfile(str(p))
         else:
-            messagebox.showinfo("DeskPet", "라이선스는 GitHub 저장소 sensor/licenses에서 확인하세요.")
+            messagebox.showinfo("DeskPanel", "라이선스는 GitHub 저장소 sensor/licenses에서 확인하세요.")
 
     connection = "\n".join(f"{label}  {url}" for label,url in connection_urls if label in ("Tailscale","LAN")) or "\n".join(url for _,url in connection_urls[:1])
     # Limit the dashboard to two addresses; the QR selector lists all adapters.
@@ -469,7 +469,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
     img=make_icon(64)
     def item(label,fn,**kw):
         return pystray.MenuItem(label,lambda *_:post(fn),**kw)
-    icon=pystray.Icon("DeskPetAgent",img,f"DeskPet Agent {VERSION}",
+    icon=pystray.Icon("DeskPanelStudio",img,f"DeskPanel Studio {VERSION}",
         pystray.Menu(item("관리 화면 열기",show_dashboard,default=True),
                      item("PC 연결 / QR",lambda:(show_dashboard(),show_pair())),
                      item("PC 제어 권한 설정",lambda:(show_dashboard(),show_control())),

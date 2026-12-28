@@ -11,15 +11,15 @@ def main():
         browser = p.chromium.launch(headless=True, args=['--no-sandbox'])
         for w,h in [(844,390), (740,310), (640,360), (1280,720), (1120,700), (1280,800)]:
             page = browser.new_page(viewport={'width':w,'height':h}, timezone_id='UTC')
-            page.add_init_script("window.DeskPetNative={configure(){},configureWeather(){},checkUpdate(){},unpair(){}}")
+            page.add_init_script("window.DeskPanelNative={configure(){},configureWeather(){},checkUpdate(){},unpair(){}}")
             page.goto((ROOT/'index.html').as_uri())
-            page.wait_for_function("window.deskpet !== undefined")
+            page.wait_for_function("window.deskpanel !== undefined")
             page.add_script_tag(path=str(NATIVE))
             for weather in (False, True):
                 if weather:
-                    page.evaluate("window.deskpetNativeWeather('현재 위치', -12, '구름 조금', false)")
+                    page.evaluate("window.deskpanelNativeWeather('현재 위치', -12, '구름 조금', false)")
                 else:
-                    page.evaluate("window.deskpetNativeWeather('', null, '', false)")
+                    page.evaluate("window.deskpanelNativeWeather('', null, '', false)")
                 page.wait_for_timeout(100)
                 data = page.evaluate("""() => {
                     for (const id of ['pcCpuVal','pcGpuVal']) document.getElementById(id).innerHTML='100<small>%</small>';
@@ -49,9 +49,9 @@ def main():
                     assert data['weather']['bottom']<=data['pc']['top']+1, data
                 print(f"PASS {w}x{h} weather={weather} clock-PC gap={data['pc']['top']-data['clockWrap']['bottom']:.1f}px CPU card={data['cpu']['height']:.1f}px")
             # Hybrid fills the panel, preserves readable clock, and fits all cards in landscape.
-            page.evaluate("window.deskpet.setView('hybrid')")
+            page.evaluate("window.deskpanel.setView('hybrid')")
             for weather in (False,True):
-                page.evaluate("window.deskpetNativeWeather('현재 위치', -12, '구름 조금', false)" if weather else "window.deskpetNativeWeather('', null, '', false)")
+                page.evaluate("window.deskpanelNativeWeather('현재 위치', -12, '구름 조금', false)" if weather else "window.deskpanelNativeWeather('', null, '', false)")
                 page.wait_for_timeout(100)
                 hybrid=page.evaluate("""() => {
                     for (const id of ['pcCpuVal','pcGpuVal']) document.getElementById(id).innerHTML='100<small>%</small>';
@@ -71,7 +71,7 @@ def main():
                     assert hybrid['weather']['top']>=hybrid['date']['bottom'] and hybrid['weather']['bottom']<=hybrid['status']['top'],hybrid
                     assert hybrid['weather']['width']>=hybrid['panel']['width']*.8,hybrid
                 print(f"PASS hybrid {w}x{h}, weather={weather}, gap={hybrid['status']['top']-hybrid['clock']['bottom']:.1f}px, cards={hybrid['cpu']['height']:.1f}px")
-            page.evaluate("window.deskpet.setView('pet')")
+            page.evaluate("window.deskpanel.setView('pet')")
             # All eight pixel weather states render a distinct, nonempty icon; no false
             # weather symbol appears when a reading is unavailable.
             icons = page.evaluate("""() => {
@@ -79,13 +79,13 @@ def main():
                              '이슬비':'drizzle','비':'rain','눈':'snow','뇌우':'thunder'};
                 const seen = [];
                 for (const [condition,kind] of Object.entries(kinds)) {
-                    window.deskpetNativeWeather('현재 위치', -12, condition, false);
+                    window.deskpanelNativeWeather('현재 위치', -12, condition, false);
                     const icon=document.querySelector('#nativeWeather .weather-icon');
                     if (!icon || icon.dataset.kind!==kind ||
                         !Array.from(icon.getContext('2d').getImageData(0,0,16,16).data).some((v,i)=>i%4===3 && v>0)) return [];
                     seen.push(icon.toDataURL());
                 }
-                window.deskpetNativeWeather('현재 위치', null, '위치 권한 설정', false);
+                window.deskpanelNativeWeather('현재 위치', null, '위치 권한 설정', false);
                 if(document.querySelector('#nativeWeather .weather-icon')) return [];
                 return seen;
             }""")
@@ -115,10 +115,10 @@ def main():
             # Noon/midnight, saved choice, and AM/PM fit inside the clock at all tested sizes.
             for hour, expected in ((0,'AM'),(12,'PM'),(23,'PM')):
                 page.clock.set_fixed_time(datetime(2026,12,26,hour,34,56,tzinfo=timezone.utc))
-                page.evaluate("window.deskpet.openDrawer()")
+                page.evaluate("window.deskpanel.openDrawer()")
                 page.locator('#clockFormat').select_option('24')
                 page.locator('#clockFormat').select_option('12')
-                page.evaluate("window.deskpet.closeDrawer()")
+                page.evaluate("window.deskpanel.closeDrawer()")
                 assert page.locator('#clkHM').inner_text() == f'{hour%12 or 12:02d}:34'
                 assert page.locator('#clkPeriod').inner_text() == expected
                 assert page.locator('#clkPeriod').is_visible()
@@ -127,17 +127,17 @@ def main():
                   return p.left >= c.left && p.right <= c.right+1 && p.top >= c.top-1 && p.bottom <= c.bottom+1;
                 }""")
             page.reload()
-            page.wait_for_function("window.deskpet !== undefined")
+            page.wait_for_function("window.deskpanel !== undefined")
             assert page.locator('#clockFormat').input_value() == '12'
             assert page.locator('#clkPeriod').is_visible()
-            page.evaluate("window.deskpet.openDrawer()")
+            page.evaluate("window.deskpanel.openDrawer()")
             page.locator('#clockFormat').select_option('24')
             assert page.locator('#clkHM').inner_text() == '23:34'
             assert not page.locator('#clkPeriod').is_visible()
             print(f'PASS {w}x{h} 12/24-hour clock, persistence and boundaries')
-            page.evaluate("window.deskpet.closeDrawer()")
+            page.evaluate("window.deskpanel.closeDrawer()")
             for mode,count in (("hybrid",9),("control",15)):
-                page.evaluate("mode => window.deskpet.setView(mode)",mode)
+                page.evaluate("mode => window.deskpanel.setView(mode)",mode)
                 assert page.locator(".deck-key").count()==count
                 assert not page.locator(".stage").is_visible()
                 assert page.locator(".panel").is_visible()==(mode=="hybrid")
@@ -147,12 +147,12 @@ def main():
                     const keys=[...document.querySelectorAll('.deck-key')];
                     return keys.every(k=>{const r=k.getBoundingClientRect();return r.top>=head.bottom-1&&r.bottom<=screen.bottom+1&&r.right<=screen.right+1&&r.width>20&&r.height>20});
                 }"""), mode
-                page.evaluate("window.deskpet.setPro(false)")
+                page.evaluate("window.deskpanel.setPro(false)")
                 page.locator("#deckEdit").click()
                 assert page.locator(".deck-key:not([disabled])").count()==2
                 page.locator("#deckEdit").click()
-                page.evaluate("window.deskpet.setPro(true)")
-            page.evaluate("window.deskpet.setView('pet')")
+                page.evaluate("window.deskpanel.setPro(true)")
+            page.evaluate("window.deskpanel.setView('pet')")
             assert page.locator(".stage").is_visible()
             assert not page.locator(".deck").is_visible()
             print(f'PASS {w}x{h} three non-overlapping modes, free edit slots')

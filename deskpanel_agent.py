@@ -1,4 +1,4 @@
-"""DeskPet v4 LAN/Tailscale monitor agent. Python 3.10+, pip install psutil (optional: qrcode).
+"""DeskPanel v4 LAN/Tailscale monitor agent. Python 3.10+, pip install psutil (optional: qrcode).
 
 v4 adds one-time QR pairing with persistent per-device tokens:
   - startup prints/QR-encodes a short single-use pairing code (#pair=CODE, 5 min TTL)
@@ -37,11 +37,11 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 import psutil
-from deskpet_sensors import SensorReader, needs_driver, driver_installed, helper_paths, parse_reading
-from deskpet_control import ControlService
-from deskpet_layout import LayoutStore, MAX_LAYOUT_BYTES
-from deskpet_desktop import LOG, init_output, WindowsInstance
-from deskpet_routes import RouteAnnouncer, route_proof, USB, route_kind
+from deskpanel_sensors import SensorReader, needs_driver, driver_installed, helper_paths, parse_reading
+from deskpanel_control import ControlService
+from deskpanel_layout import LayoutStore, MAX_LAYOUT_BYTES
+from deskpanel_desktop import LOG, init_output, WindowsInstance
+from deskpanel_routes import RouteAnnouncer, route_proof, USB, route_kind
 
 # LibreHardwareMonitor Remote Web Server: bind it to 127.0.0.1:8085 (loopback only, no auth on that port).
 DEFAULT_LHM_URL = "http://127.0.0.1:8085/data.json"
@@ -55,14 +55,14 @@ VIRTUAL_HINTS = ("vethernet", "wsl", "docker", "hyper-v", "vmnet", "virtualbox",
 
 PAGE = """<!doctype html><html lang="ko"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DeskPet Agent Test</title>
+<title>DeskPanel Studio Test</title>
 <style>body{background:#101a20;color:#a9f6c1;font:18px monospace;padding:20px}main{max-width:600px;margin:auto}pre{white-space:pre-wrap}h1{font-size:24px}</style>
-<main><h1>DeskPet / 연결 테스트</h1><h2 id="pet">연결 중</h2>
+<main><h1>DeskPanel / 연결 테스트</h1><h2 id="pet">연결 중</h2>
 <pre id="metrics">대기 중</pre></main>
 <script>
 const token = new URLSearchParams(location.hash.slice(1)).get('token')
-  || sessionStorage.getItem('deskpetToken');
-if (token) { sessionStorage.setItem('deskpetToken',token);
+  || sessionStorage.getItem('deskpanelToken');
+if (token) { sessionStorage.setItem('deskpanelToken',token);
   history.replaceState(null,'',location.pathname); }
 let state='offline', candidate='', count=0, last=0, delay=1000;
 let seq=-1, session=null, since=0;
@@ -187,13 +187,13 @@ def layout_icon_ids(layouts, did):
 
 
 def default_data_dir():
-    """Per-user data folder: %APPDATA%\\DeskPetAgent on Windows, ~/.config/deskpet-agent elsewhere."""
+    """Per-user data folder: %APPDATA%\\DeskPanelStudio on Windows, ~/.config/deskpanel-agent elsewhere."""
     if os.name == "nt":
         base = os.environ.get("APPDATA")
         if base:
-            return Path(base) / "DeskPetAgent"
-        return Path.home() / "AppData" / "Roaming" / "DeskPetAgent"
-    return Path.home() / ".config" / "deskpet-agent"
+            return Path(base) / "DeskPanelStudio"
+        return Path.home() / "AppData" / "Roaming" / "DeskPanelStudio"
+    return Path.home() / ".config" / "deskpanel-agent"
 
 
 def devices_file(data_dir):
@@ -792,7 +792,7 @@ def main(diagnostic_output=False):
             raise SystemExit("Embedded sensor helper check failed")
         return
     if len(sys.argv) == 3 and sys.argv[1] == "--apply-update":
-        from deskpet_update import apply_update
+        from deskpanel_update import apply_update
         apply_update(sys.argv[2])
         return
     parser = argparse.ArgumentParser(description=__doc__)
@@ -807,7 +807,7 @@ def main(diagnostic_output=False):
                         help="LibreHardwareMonitor data.json URL (pass '' to disable LHM probing)")
     parser.add_argument("--qr-ip", default=None, help="IPv4 address to encode in the terminal QR code (default: highest-priority Tailscale/LAN IP)")
     parser.add_argument("--data-dir", type=Path, default=None,
-                        help="Folder for devices.json (default: %%APPDATA%%\\DeskPetAgent on Windows, ~/.config/deskpet-agent elsewhere)")
+                        help="Folder for devices.json (default: %%APPDATA%%\\DeskPanelStudio on Windows, ~/.config/deskpanel-agent elsewhere)")
     parser.add_argument("--legacy-token", action="store_true",
                         help="v3 compatibility: print #token=<session token> URLs (token changes each restart) instead of #pair= code")
     parser.add_argument("--new-pair", action="store_true",
@@ -1066,7 +1066,7 @@ def main(diagnostic_output=False):
             qr.add_data(qr_url)
             qr.make(fit=True)
             print(f"\nQR encodes: {qr_url}", flush=True)
-            print("[DeskPet 앱 PC 연결 설정에서 QR 스캔 / 브라우저에서도 열기 가능]", flush=True)
+            print("[DeskPanel 앱 PC 연결 설정에서 QR 스캔 / 브라우저에서도 열기 가능]", flush=True)
             qr.print_ascii(invert=True)
         except ImportError:
             print(f"\nQR encodes: {qr_url}  (pip install qrcode to draw the QR)", flush=True)
@@ -1100,7 +1100,7 @@ def main(diagnostic_output=False):
 
     try:
         if gui_mode:
-            from deskpet_tray import run_tray
+            from deskpanel_tray import run_tray
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
@@ -1138,7 +1138,7 @@ if __name__ == "__main__":
                 from tkinter import messagebox
                 error_root=tk.Tk()
                 error_root.withdraw()
-                messagebox.showerror("DeskPet Agent", "프로그램을 시작하지 못했습니다.\n"+str(exc),parent=error_root)
+                messagebox.showerror("DeskPanel Studio", "프로그램을 시작하지 못했습니다.\n"+str(exc),parent=error_root)
                 error_root.destroy()
             except Exception:
                 pass

@@ -8,9 +8,9 @@ import time
 from unittest.mock import patch, MagicMock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import deskpet_sensors as s
-import deskpet_sensor_bridge as bridge
-import deskpet_agent as agent
+import deskpanel_sensors as s
+import deskpanel_sensor_bridge as bridge
+import deskpanel_agent as agent
 
 class SensorTests(unittest.TestCase):
     def test_parsing(self):
@@ -40,7 +40,7 @@ class SensorTests(unittest.TestCase):
             self.assertEqual(sampler.read_cpu_temp(),(45,"wmi","WMI ThermalZone"))
     def test_switch_runtime_after_unavailable(self):
         from unittest.mock import MagicMock
-        with patch.object(s,"helper_paths",return_value=[Path("framework/DeskPetSensors.exe"),Path("DeskPetSensors.exe")]):
+        with patch.object(s,"helper_paths",return_value=[Path("framework/DeskPanelSensors.exe"),Path("DeskPanelSensors.exe")]):
             runner=s.SensorReader()
             proc=MagicMock()
             proc.poll.return_value=None
@@ -52,7 +52,7 @@ class SensorTests(unittest.TestCase):
             with patch.object(s.subprocess,"Popen",side_effect=OSError):
                 runner.read()
             self.assertEqual(runner.index,1)
-            self.assertEqual(runner.path,Path("DeskPetSensors.exe"))
+            self.assertEqual(runner.path,Path("DeskPanelSensors.exe"))
             proc.terminate.assert_called_once()
     def test_protected_reading(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -66,7 +66,7 @@ class SensorTests(unittest.TestCase):
             p.write_text("x"*2049)
             self.assertIsNone(bridge.bridge_read(root))
     def test_permission_policy(self):
-        runner=s.SensorReader(Path("DeskPetSensors.exe"))
+        runner=s.SensorReader(Path("DeskPanelSensors.exe"))
         with patch.object(s.os,"name","nt"), patch.object(s,"bridge_read",return_value=None), \
              patch.object(s,"driver_installed",return_value=True), patch.object(s,"is_admin",return_value=False), \
              patch.object(s.subprocess,"Popen") as start:

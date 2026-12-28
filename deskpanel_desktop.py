@@ -88,12 +88,12 @@ class WindowsInstance:
         self.k.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
         self.k.CloseHandle.argtypes = [ctypes.c_void_p]
         suffix = hashlib.sha256(str(Path(data_dir).resolve()).casefold().encode()).hexdigest()[:24]
-        self.event = self.k.CreateEventW(None, 0, 0, "Local\\DeskPetShow-" + suffix)
-        self.mutex = self.k.CreateMutexW(None, 0, "Local\\DeskPetInstance-" + suffix)
+        self.event = self.k.CreateEventW(None, 0, 0, "Local\\DeskPanelShow-" + suffix)
+        self.mutex = self.k.CreateMutexW(None, 0, "Local\\DeskPanelInstance-" + suffix)
         error = self.k.GetLastError()
         if not self.event or not self.mutex:
             self.close()
-            raise OSError("DeskPet instance initialization failed")
+            raise OSError("DeskPanel instance initialization failed")
         self.existing = error == 183
 
     def activate(self):

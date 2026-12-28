@@ -8,9 +8,9 @@ import queue
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, colorchooser, messagebox, simpledialog
-from deskpet_layout import default_layout, default_button, normalize_layout, normalize_button
-from deskpet_control import parse_shortcut, POWER, CONFIRM_POWER
-from deskpet_programs import desktop_folder, discover_shortcuts, windows_choose_file
+from deskpanel_layout import default_layout, default_button, normalize_layout, normalize_button
+from deskpanel_control import parse_shortcut, POWER, CONFIRM_POWER
+from deskpanel_programs import desktop_folder, discover_shortcuts, windows_choose_file
 
 # Text symbols are supported by Windows and Android without an icon font download.
 ICONS=(("기본 / 프로그램 자동",""),("재생","▶"),("일시정지","Ⅱ"),("정지","■"),("이전","⏮"),("다음","⏭"),("음악","♫"),

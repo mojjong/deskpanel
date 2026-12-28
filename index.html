@@ -920,7 +920,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
 <svg id="svgDefs" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"></svg>
 <main class="unit" id="unit">
   <div class="bezel-top" aria-hidden="true">
-    <span class="brand">DESKPET</span>
+    <span class="brand">DESKPANEL</span>
     <span class="meta">DESK MONITOR · DPM-01</span>
     <span class="grille"></span>
     <span class="led" id="led"></span>
@@ -1100,7 +1100,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
               <label class="field wide">토큰<input id="inLiveToken" type="text" placeholder="#token= 값" autocomplete="off" spellcheck="false"></label>
             </div>
             <div class="shift-line" style="margin-top:8px">
-              <span class="txt">PC에서 <b>py deskpet_agent.py --html index.html</b> 실행 → 뜬 주소를 폰에서 열면 자동 연결</span>
+              <span class="txt">PC에서 <b>py deskpanel_agent.py --html index.html</b> 실행 → 뜬 주소를 폰에서 열면 자동 연결</span>
               <button class="mini-btn" id="liveRetry" type="button">지금 연결</button>
             </div>
             <div class="live-msg" id="liveMsg">대기 중</div>
@@ -1334,7 +1334,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
   var MOOD_SPEED = { sick:0.45, hungry:0.55, sad:0.55, sleepy:0.65, happy:1.05 };
 
   /* ======================= settings / persistence ======================= */
-  var LS_KEY = 'deskpet.settings';
+  var LS_KEY = 'deskpanel.settings';
   var DEFAULTS = {
     v: 1,
     nightMode: 'auto',          // auto (23-07) | day | night
@@ -1470,7 +1470,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
   function fmtInt(n){ return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
   /* ======================= PC monitor (SIM / LIVE) ======================= */
-  var TOKEN_KEY = 'deskpet.token';
+  var TOKEN_KEY = 'deskpanel.token';
   var hashToken = '';
   var pairCode = '';
   var pairGeneration = 0;
@@ -1740,7 +1740,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
     }
   }
 
-  /* ---------- LIVE polling (protocol: deskpet_agent.py) ---------- */
+  /* ---------- LIVE polling (protocol: deskpanel_agent.py) ---------- */
   // Distinguish stale data/retrying from a sustained outage. Native proxy has a
   // 5s total request deadline; JS leaves 1.5s for the WebView bridge.
   var PC_REQUEST_TIMEOUT_MS = 6500, PC_STALE_MS = 5000, PC_OFFLINE_MS = 15000;
@@ -1873,7 +1873,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
     };
     function failed(err){
       if (!PC.polling || gen !== PC.gen) return;
-      var reason = err && err.deskpetReason ? err.deskpetReason :
+      var reason = err && err.deskpanelReason ? err.deskpanelReason :
         (err && err.name === 'AbortError' ? '응답 시간 초과 (6.5초)' : '네트워크 요청 실패');
       recordPcFault(reason);
       PC.failures++;
@@ -1881,7 +1881,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
       nextDelay = PC.delay;
       renderPc();
     }
-    function reasonError(reason){ var err = new Error(reason); err.deskpetReason = reason; return err; }
+    function reasonError(reason){ var err = new Error(reason); err.deskpanelReason = reason; return err; }
     try {
       var deadline = new Promise(function(_, reject){
         to = setTimeout(function(){
@@ -1894,7 +1894,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
           throw reasonError(pcHttpError(res.status, body && body.error));
         });
         return res.json().then(function(m){
-          return { sample: m, retryCode: res.headers.get('X-DeskPet-Recovered') || '', transport: res.headers.get('X-DeskPet-Transport') || '' };
+          return { sample: m, retryCode: res.headers.get('X-DeskPanel-Recovered') || '', transport: res.headers.get('X-DeskPanel-Transport') || '' };
         });
       });
       Promise.race([request, deadline]).then(function(result){
@@ -2030,7 +2030,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
 
   /* ======================= custom GIF 3-slot (v5) ======================= */
   /* Slots: normal (FREE) / busy (PRO) / hot (PRO). Blobs live in IndexedDB
-     "deskpet-gifs" object store "slots" (keys normal/busy/hot) — never base64 in localStorage.
+     "deskpanel-gifs" object store "slots" (keys normal/busy/hot) — never base64 in localStorage.
      Only ONE stage <img> (#petGif) exists; night mode paints the first frame onto #gifStill. */
   var GIF_SLOTS = ['normal', 'busy', 'hot'];
   var GIF_LABEL = {
@@ -2038,9 +2038,9 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
     busy:   { ko: '고부하', en: 'BUSY' },
     hot:    { ko: '발열',   en: 'HOT' }
   };
-  var GIF_DB_NAME = 'deskpet-gifs';
+  var GIF_DB_NAME = 'deskpanel-gifs';
   var GIF_STORE_NAME = 'slots';
-  var PRO_ENABLED = qs.pro !== '0';       // window.deskpet.setPro(bool) or ?pro=0|1 — gates the busy/hot PRO slots
+  var PRO_ENABLED = qs.pro !== '0';       // window.deskpanel.setPro(bool) or ?pro=0|1 — gates the busy/hot PRO slots
   var slotPending = {normal:false,busy:false,hot:false};
   var idbStatus = 'unknown';    // unknown | ok | unavailable | error
 
@@ -2235,7 +2235,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
     });
   }
 
-  /* ---------- IndexedDB storage: deskpet-gifs / slots (Blob only) ---------- */
+  /* ---------- IndexedDB storage: deskpanel-gifs / slots (Blob only) ---------- */
   function idbSupported(){
     try { return (typeof indexedDB !== 'undefined') && indexedDB !== null; } catch (e){ return false; }
   }
@@ -2298,14 +2298,14 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
   }
 
   /* ---------- optional native bridge (Android WebViewAssetLoader wrapper, future) ----------
-     window.deskpetGifBridge = {
+     window.deskpanelGifBridge = {
        getSlot(slot) -> string url | { url, width?, height?, frames?, name? } | null
        saveSlot?(slot, meta) / clearSlot?(slot)
      }
-     A bridge URL takes priority over the IndexedDB blob; window.deskpet.setGifSlot(slot, url) overrides both. */
+     A bridge URL takes priority over the IndexedDB blob; window.deskpanel.setGifSlot(slot, url) overrides both. */
   function bridgeGet(slot){
     try {
-      var b = window.deskpetGifBridge;
+      var b = window.deskpanelGifBridge;
       if (!b) return null;
       var v = null;
       if (typeof b.getSlot === 'function') v = b.getSlot(slot);
@@ -2322,7 +2322,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
   }
   function bridgeNotify(slot, meta){
     try {
-      var b = window.deskpetGifBridge;
+      var b = window.deskpanelGifBridge;
       if (!b) return;
       if (meta && typeof b.saveSlot === 'function') b.saveSlot(slot, meta);
       else if (!meta && typeof b.clearSlot === 'function') b.clearSlot(slot);
@@ -3991,7 +3991,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
 
 
   /* DeskPanel beta.21 — revisioned per-device layouts, local offline cache. */
-  var DECK_KEY='deskpet.control.layout.v1';
+  var DECK_KEY='deskpanel.control.layout.v1';
   var BASE_BUTTONS=[
     {id:'volume_up',label:'볼륨 업',icon:'+'},{id:'volume_down',label:'볼륨 다운',icon:'−'},
     {id:'mute',label:'음소거',icon:'♫'},{id:'previous',label:'이전 곡',icon:'⏮'},
@@ -4003,11 +4003,11 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
   var powerCancel=null;
   var deckData={view:'pet',pages:[{name:'기본',profile:'',buttons:[],hybrid:[]}],page:0};
   var layoutRenderedDevice='',layoutRenderedRevision=-1;
-  var layoutMeta={device:'',revision:0,dirty:false},layoutSaved='',layoutBusy=false,layoutNote='',LAYOUT_MAX=523264,LAYOUT_DRAFT='deskpet.control.conflict.v1';
+  var layoutMeta={device:'',revision:0,dirty:false},layoutSaved='',layoutBusy=false,layoutNote='',LAYOUT_MAX=523264,LAYOUT_DRAFT='deskpanel.control.conflict.v1';
   var deckRemote={allowed:false,actions:[],foreground:''};
   var deckPending={}, deckBusy=false, deckEdit=false, deckRendered='', deckTimer=0, deckHash='';
   var deckMsg='', deckSeq=0,lastForeground=null,deckGesture=null,deckSuppressUntil=0;
-  var APP_ICON_KEY='deskpet.control.app-icons.v1',iconCache={device:'',icons:{}},iconEpoch=0,iconBusy=false,iconBackoff={};
+  var APP_ICON_KEY='deskpanel.control.app-icons.v1',iconCache={device:'',icons:{}},iconEpoch=0,iconBusy=false,iconBackoff={};
   function safeDeckImage(data){
     if(typeof data!=='string'||data.length>100000||!/^data:image\/(png|gif);base64,[A-Za-z0-9+/=]+$/.test(data))return '';
     try{
@@ -4049,13 +4049,13 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
   }
   function requestAppIcon(action,digest){
     var id=newDeckId();
-    if(window.DeskPetNative&&typeof DeskPetNative.appIcon==='function'){
+    if(window.DeskPanelNative&&typeof DeskPanelNative.appIcon==='function'){
       return new Promise(function(resolve,reject){
         deckPending[id]={resolve:resolve,reject:reject,timer:setTimeout(function(){delete deckPending[id];reject(Error('시간 초과'));},7000)};
-        try{DeskPetNative.appIcon(id,action,digest);}catch(e){clearTimeout(deckPending[id].timer);delete deckPending[id];reject(e);}
+        try{DeskPanelNative.appIcon(id,action,digest);}catch(e){clearTimeout(deckPending[id].timer);delete deckPending[id];reject(e);}
       });
     }
-    if(window.DeskPetNative)return Promise.reject(Error('앱 업데이트 필요'));
+    if(window.DeskPanelNative)return Promise.reject(Error('앱 업데이트 필요'));
     var token=liveToken();if(!token)return Promise.reject(Error('인증 필요'));
     var endpoint=liveEndpoint().replace(/\/api\/v1\/metrics$/,'/api/v1/icon')+'?id='+encodeURIComponent(action)+'&digest='+encodeURIComponent(digest);
     var opts={headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error'};
@@ -4147,13 +4147,13 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
   function layoutRequest(payload){
     var id=newDeckId(),rev=String(layoutMeta.revision),device=layoutMeta.device,applied=!payload&&!layoutMeta.dirty&&layoutRenderedDevice===device&&layoutRenderedRevision===layoutMeta.revision;
     if(applied){try{var cached=JSON.parse(localStorage.getItem(DECK_KEY)||'null');applied=!!cached&&cached.sync&&cached.sync.device===device&&cached.sync.revision===layoutMeta.revision&&!cached.sync.dirty;}catch(e){applied=false;}}
-    if(window.DeskPetNative&&typeof DeskPetNative.layout==='function'){
+    if(window.DeskPanelNative&&typeof DeskPanelNative.layout==='function'){
       return new Promise(function(resolve,reject){
         deckPending[id]={resolve:resolve,reject:reject,timer:setTimeout(function(){delete deckPending[id];reject(Error('시간 초과'));},8500)};
-        try{if(typeof DeskPetNative.layoutV2==='function')DeskPetNative.layoutV2(id,rev,device,payload?JSON.stringify(payload):'',applied);else DeskPetNative.layout(id,rev,device,payload?JSON.stringify(payload):'');}catch(e){clearTimeout(deckPending[id].timer);delete deckPending[id];reject(e);}
+        try{if(typeof DeskPanelNative.layoutV2==='function')DeskPanelNative.layoutV2(id,rev,device,payload?JSON.stringify(payload):'',applied);else DeskPanelNative.layout(id,rev,device,payload?JSON.stringify(payload):'');}catch(e){clearTimeout(deckPending[id].timer);delete deckPending[id];reject(e);}
       });
     }
-    if(window.DeskPetNative)return Promise.reject(Error('앱 업데이트 필요'));
+    if(window.DeskPanelNative)return Promise.reject(Error('앱 업데이트 필요'));
     var token=liveToken();if(!token)return Promise.reject(Error('인증 필요'));
     var endpoint=liveEndpoint().replace(/\/api\/v1\/metrics$/,'/api/v1/layout')+'?rev='+encodeURIComponent(rev)+'&device='+encodeURIComponent(device)+'&ack='+(applied?'1':'0');
     var opts={method:payload?'POST':'GET',headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error'};
@@ -4233,17 +4233,17 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
     return out;
   }
   function newDeckId(){return 'r'+Date.now().toString(36)+'_'+(++deckSeq).toString(36)+'_'+Math.random().toString(36).slice(2,8);}
-  window.deskpetControlResponse=function(id,code,raw){
+  window.deskpanelControlResponse=function(id,code,raw){
     var p=deckPending[id];if(!p)return;delete deckPending[id];clearTimeout(p.timer);
     try{p.resolve({code:code,data:JSON.parse(raw)});}catch(e){p.reject(e);}
   };
   function deckRequest(payload){
     if(S.pc.source!=='live')return Promise.reject(Error('LIVE 연결 필요'));
     var id=newDeckId();
-    if(window.DeskPetNative&&typeof DeskPetNative.control==='function'){
+    if(window.DeskPanelNative&&typeof DeskPanelNative.control==='function'){
       return new Promise(function(resolve,reject){
         deckPending[id]={resolve:resolve,reject:reject,timer:setTimeout(function(){delete deckPending[id];reject(Error('응답 시간 초과'));},7000)};
-        try{DeskPetNative.control(id,payload?JSON.stringify(payload):'');}catch(e){clearTimeout(deckPending[id].timer);delete deckPending[id];reject(e);}
+        try{DeskPanelNative.control(id,payload?JSON.stringify(payload):'');}catch(e){clearTimeout(deckPending[id].timer);delete deckPending[id];reject(e);}
       });
     }
     var token=liveToken();if(!token)return Promise.reject(Error('인증 필요'));
@@ -4494,7 +4494,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
   }
 
   // small debug / automation handle
-  window.deskpet = {
+  window.deskpanel = {
     setView: setView,
     cancelPowerConfirmation:function(){if(!powerCancel)return false;powerCancel();return true;},
     action: doAction,

@@ -21,7 +21,7 @@ def fmt(value, unit=""):
 def build_dashboard(root, version, image, *, show_pair, check_update, toggle_auto,
                     toggle_startup, setup_permission, setup_driver, remove_permission,
                     show_logs, show_control, quit_agent, hide, can_update, can_startup, layouts=None, control=None, devices=lambda:[], setup_firewall=None):
-    root.title("DeskPet Agent")
+    root.title("DeskPanel Studio")
     root.configure(bg=BG)
     root.geometry("1120x700")
     root.minsize(900, 620)
@@ -122,7 +122,7 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
     button(right,"진단 로그",show_logs).pack(fill="x",padx=13,pady=(9,9))
 
     if layouts is not None and control is not None:
-        from deskpet_studio import build_editor
+        from deskpanel_studio import build_editor
         editor,refresh_editor=build_editor(host,layouts,control,devices,show_control)
         editor.grid(row=0,column=0,sticky="nsew")
     else:

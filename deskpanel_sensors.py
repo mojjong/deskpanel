@@ -10,7 +10,7 @@ import tempfile
 import threading
 import time
 import urllib.request
-from deskpet_sensor_bridge import bridge_read
+from deskpanel_sensor_bridge import bridge_read
 
 def is_admin():
     if os.name != "nt": return False
@@ -25,7 +25,7 @@ DRIVER_SIZE = 3410960
 
 def helper_paths():
     base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / "sensors"
-    candidates = [base / "framework" / "DeskPetSensors.exe", base / "DeskPetSensors.exe"]
+    candidates = [base / "framework" / "DeskPanelSensors.exe", base / "DeskPanelSensors.exe"]
     return [p for p in candidates if p.is_file()] if os.name == "nt" else []
 
 def helper_path():
@@ -196,11 +196,11 @@ def needs_driver(status, source, installed):
 def install_driver():
     if driver_installed() is not False:
         raise RuntimeError("드라이버가 이미 설치되었거나 설치 상태를 확인할 수 없습니다.")
-    with tempfile.TemporaryDirectory(prefix="deskpet-pawnio-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="deskpanel-pawnio-") as tmp:
         path = Path(tmp) / "PawnIO_setup.exe"
         digest = hashlib.sha256()
         total = 0
-        req = urllib.request.Request(DRIVER_URL, headers={"User-Agent": "DeskPetAgent"})
+        req = urllib.request.Request(DRIVER_URL, headers={"User-Agent": "DeskPanelStudio"})
         with urllib.request.urlopen(req, timeout=20) as response, path.open("wb") as out:
             while True:
                 chunk = response.read(65536)
@@ -212,8 +212,8 @@ def install_driver():
         if total != DRIVER_SIZE or digest.hexdigest() != DRIVER_SHA256:
             raise RuntimeError("공식 설치 파일 SHA-256 검증 실패")
         ps = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-        env = dict(os.environ, DESKPET_PAWNIO_INSTALLER=str(path))
-        command = "$ErrorActionPreference='Stop'; $p=$env:DESKPET_PAWNIO_INSTALLER; " \
+        env = dict(os.environ, DESKPANEL_PAWNIO_INSTALLER=str(path))
+        command = "$ErrorActionPreference='Stop'; $p=$env:DESKPANEL_PAWNIO_INSTALLER; " \
                   "if ((Get-AuthenticodeSignature -LiteralPath $p).Status -ne 'Valid') { exit 3 }; " \
                   "$r=Start-Process -FilePath $p -Verb RunAs -Wait -PassThru; exit $r.ExitCode"
         result = subprocess.run([str(ps), "-NoProfile", "-NonInteractive", "-Command", command],

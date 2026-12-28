@@ -1,4 +1,4 @@
-package com.mojjong.deskpet
+package com.mojjong.deskpanel
 
 import android.app.Activity
 import android.app.AlertDialog
@@ -71,7 +71,7 @@ internal class AppUpdater(private val activity: Activity) {
 
     private fun latest(current: UpdateVersion): Release? {
         val request = Request.Builder().url("https://api.github.com/repos/$REPO/releases?per_page=30")
-            .header("Accept", "application/vnd.github+json").header("User-Agent", "DeskPet-Android").build()
+            .header("Accept", "application/vnd.github+json").header("User-Agent", "DeskPanel-Android").build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("GitHub 업데이트 조회 실패 (HTTP ${response.code})")
             val input = response.body?.byteStream() ?: throw IOException("업데이트 정보 없음")
@@ -94,9 +94,9 @@ internal class AppUpdater(private val activity: Activity) {
                 val assets = entry.optJSONArray("assets") ?: continue
                 for (j in 0 until assets.length()) {
                     val asset = assets.optJSONObject(j) ?: continue
-                    if (asset.optString("name") != "DeskPet.apk" || asset.optString("state") != "uploaded") continue
+                    if (asset.optString("name") != "DeskPanel.apk" || asset.optString("state") != "uploaded") continue
                     val url = asset.optString("browser_download_url")
-                    if (url != "https://github.com/$REPO/releases/download/$tag/DeskPet.apk") continue
+                    if (url != "https://github.com/$REPO/releases/download/$tag/DeskPanel.apk") continue
                     val digest = asset.optString("digest").lowercase(java.util.Locale.ROOT)
                     val size = asset.optLong("size", -1)
                     if (!digest.matches(Regex("sha256:[0-9a-f]{64}")) || size !in 1..MAX_APK_BYTES) continue
@@ -119,7 +119,7 @@ internal class AppUpdater(private val activity: Activity) {
                     pending = file
                     if (activity.packageManager.canRequestPackageInstalls()) installPending()
                     else AlertDialog.Builder(activity).setTitle("출처 허용 필요")
-                        .setMessage("DeskPet에서 앱 설치를 허용한 후 돌아오면 Android 설치 확인 화면이 열립니다.")
+                        .setMessage("DeskPanel에서 앱 설치를 허용한 후 돌아오면 Android 설치 확인 화면이 열립니다.")
                         .setNegativeButton("나중에", null)
                         .setPositiveButton("설정 열기") { _, _ ->
                             try {
@@ -135,7 +135,7 @@ internal class AppUpdater(private val activity: Activity) {
 
     private fun fetchAndVerify(release: Release): File {
         val dir = File(activity.cacheDir, "updates").apply { if (!exists() && !mkdirs()) throw IOException("저장 공간 없음") }
-        val file = File(dir, "DeskPet-${release.tag}.apk")
+        val file = File(dir, "DeskPanel-${release.tag}.apk")
         val tmp = File.createTempFile("download-", ".apk", dir)
         try {
             openDownload(release.url).use { response ->
@@ -174,7 +174,7 @@ internal class AppUpdater(private val activity: Activity) {
         repeat(6) {
             if (current.scheme != "https" || current.host !in DOWNLOAD_HOSTS ||
                 current.username.isNotEmpty() || current.password.isNotEmpty()) throw IOException("허용되지 않은 다운로드 주소")
-            val request = Request.Builder().url(current).header("User-Agent", "DeskPet-Android").build()
+            val request = Request.Builder().url(current).header("User-Agent", "DeskPanel-Android").build()
             val response = client.newCall(request).execute()
             if (response.isSuccessful) return response
             val next = if (response.code in 300..399) response.header("Location")?.let { current.resolve(it) } else null
@@ -197,7 +197,7 @@ internal class AppUpdater(private val activity: Activity) {
             val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.updates", file)
             val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            intent.clipData = ClipData.newRawUri("DeskPet update", uri)
+            intent.clipData = ClipData.newRawUri("DeskPanel update", uri)
             activity.startActivity(intent)
             pending = null
         } catch (_: Exception) { message("Android 설치 화면을 열 수 없습니다.") }
@@ -205,7 +205,7 @@ internal class AppUpdater(private val activity: Activity) {
 
     private fun begin(text: String): Int {
         val id = ++generation
-        progress = AlertDialog.Builder(activity).setTitle("DeskPet 업데이트").setMessage(text)
+        progress = AlertDialog.Builder(activity).setTitle("DeskPanel 업데이트").setMessage(text)
             .setCancelable(false).setNegativeButton("취소") { _, _ ->
                 generation++
                 progress = null
@@ -221,7 +221,7 @@ internal class AppUpdater(private val activity: Activity) {
     }
     private fun message(text: String) {
         if (!closed && !activity.isFinishing && !activity.isDestroyed)
-            AlertDialog.Builder(activity).setTitle("DeskPet 업데이트").setMessage(text).setPositiveButton("확인", null).show()
+            AlertDialog.Builder(activity).setTitle("DeskPanel 업데이트").setMessage(text).setPositiveButton("확인", null).show()
     }
     fun close() {
         closed = true
@@ -246,7 +246,7 @@ internal class AppUpdater(private val activity: Activity) {
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it.toInt() and 255) }
     companion object {
         const val REQUEST_INSTALL_PERMISSION = 702
-        private const val REPO = "mojjong/deskpet-pc-monitor"
+        private const val REPO = "mojjong/deskpanel"
         private const val MAX_APK_BYTES = 50L * 1024 * 1024
         private val DOWNLOAD_HOSTS = setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com", "github-releases.githubusercontent.com")
     }

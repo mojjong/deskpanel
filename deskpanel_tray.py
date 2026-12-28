@@ -221,7 +221,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         def refresh():
             acts.delete(0,"end")
             names=display_names(control.config["actions"],"동작","label")
-            for a in control.config["actions"]: acts.insert("end",names[a["id"]]+" · "+({"app":"프로그램","keys":"단축키","website":"웹사이트"}.get(a["kind"],"동작")))
+            for a in control.config["actions"]: acts.insert("end",names[a["id"]]+" · "+({"app":"프로그램","keys":"단축키","website":"웹사이트","file":"파일","folder":"폴더","app_close":"프로그램 닫기"}.get(a["kind"],"동작")))
         def add(kind):
             if kind=="website":
                 from deskpanel_studio import choose_website

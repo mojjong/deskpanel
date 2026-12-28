@@ -83,3 +83,6 @@ import unittest
 from test_websites import Websites
 result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Websites))
 if not result.wasSuccessful():raise SystemExit(1)
+from test_convenience import ConvenienceTests
+result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(ConvenienceTests))
+if not result.wasSuccessful():raise SystemExit(1)

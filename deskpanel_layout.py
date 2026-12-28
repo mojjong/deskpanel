@@ -71,7 +71,13 @@ def normalize_button(b):
         raise ValueError("버튼 이름 형식 오류")
     mode=b.get("icon_mode","auto")
     if mode not in ("auto","glyph"): raise ValueError("아이콘 표시 방식 오류")
-    return {"label":label[:35],"icon":icon[:4],"ids":ids[:],"image":image_data(b.get("image","")),"color":color.lower(),"icon_mode":mode}
+    result={"label":label[:35],"icon":icon[:4],"ids":ids[:],"image":image_data(b.get("image","")),"color":color.lower(),"icon_mode":mode}
+    hold=b.get("hold_id","")
+    if hold:
+        if not isinstance(hold,str) or not ID.fullmatch(hold) or hold in POWER or any(i in POWER for i in ids):
+            raise ValueError("길게 누르기에는 전원 동작을 지정할 수 없습니다.")
+        result["hold_id"]=hold
+    return result
 
 def normalize_layout(data):
     if not isinstance(data,dict) or not isinstance(data.get("pages"),list) or not 1<=len(data["pages"])<=12:

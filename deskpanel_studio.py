@@ -9,8 +9,10 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, colorchooser, messagebox, simpledialog, scrolledtext
 from deskpanel_layout import default_layout, default_button, normalize_layout, normalize_button
-from deskpanel_control import parse_shortcut, POWER, CONFIRM_POWER
+from deskpanel_control import parse_shortcut, POWER, CONFIRM_POWER, foreground
 from deskpanel_programs import desktop_folder, discover_shortcuts, windows_choose_file
+from deskpanel_presets import PRESETS, create_preset
+from deskpanel_local_targets import DOCUMENT_EXTENSIONS
 from deskpanel_websites import BROWSERS, installed_browsers, default_browser, website_fields
 from deskpanel_profiles import make_backup, plan_restore, read_json, write_json, commit_actions, referenced
 
@@ -192,7 +194,10 @@ def review_import(parent, additions):
             view.insert("end","  실행 파일: "+a["path"]+"\n  옵션: "+(a.get("arguments") or "(없음)")+"\n  시작 위치: "+(a.get("cwd") or "(기본)")+"\n")
         elif a["kind"]=="website":
             view.insert("end","  웹사이트: "+a["url"]+"\n  브라우저: "+(BROWSERS[a["browser"]][0] if a["browser"] in BROWSERS else "기본 브라우저")+" / "+("새 창" if a["open_mode"]=="window" else "새 탭")+"\n")
+        elif a["kind"] in ("file","folder","app_close"):
+            view.insert("end","  "+{"file":"파일 열기","folder":"폴더 열기","app_close":"프로그램 닫기"}[a["kind"]]+": "+a["path"]+"\n")
         else:
+            if a.get("target_process"):view.insert("end","  대상 프로그램: "+a["target_process"]+"\n")
             view.insert("end","  단축키: "+"+".join(rev[k] for k in a["keys"])+"\n")
         view.insert("end","\n")
     view.configure(state="disabled")
@@ -253,6 +258,10 @@ def build_editor(parent,layouts,control,devices,show_control):
     combos=[]
     for _ in range(5):
         c=ttk.Combobox(inspector,state="readonly",width=20);c.pack(fill="x",padx=10,pady=1);combos.append(c)
+    hold_row=tk.Frame(inspector,bg=PANEL);hold_row.pack(fill="x",padx=10,pady=(4,0))
+    label(hold_row,"길게 누르기",color=MUTED,bg=PANEL).pack(side="left")
+    hold_pick=ttk.Combobox(hold_row,state="readonly",width=20);hold_pick.pack(side="left",fill="x",expand=True,padx=5)
+    btn(hold_row,"닫기 등록",lambda:register_close()).pack(side="right")
     file_row=tk.Frame(inspector,bg=PANEL);file_row.pack(fill="x",padx=10,pady=(6,2))
     image="";color="";img_label=tk.StringVar(value="기본");color_label=tk.StringVar(value="기본")
     btn(file_row,"PNG/GIF",lambda:choose_image()).pack(side="left")
@@ -273,6 +282,9 @@ def build_editor(parent,layouts,control,devices,show_control):
     btn(reg,"앱 이름 검색",lambda:register_app()).pack(side="left",padx=2)
     webreg=tk.Frame(inspector,bg=PANEL);webreg.pack(fill="x",padx=10,pady=(0,5))
     btn(webreg,"웹사이트 등록",lambda:register_website()).pack(side="left")
+    btn(webreg,"파일 등록",lambda:register_local("file")).pack(side="left",padx=3)
+    btn(webreg,"폴더 등록",lambda:register_local("folder")).pack(side="left")
+    btn(bar,"프리셋 추가",lambda:choose_preset()).pack(side="left",padx=4)
     footer=tk.Frame(outer,bg=BG);footer.grid(row=3,column=0,sticky="ew",pady=(8,0))
     for t,fn in (("페이지 추가",lambda:add_page()),("프로필 설정",lambda:profile()),("페이지 삭제",lambda:remove_page()),
                  ("백업",lambda:backup()),("복원",lambda:restore()),("제어 권한",show_control)):
@@ -290,6 +302,7 @@ def build_editor(parent,layouts,control,devices,show_control):
         names=display_names(list(rows.values()),"동작","label")
         actions={names[a["id"]]:a["id"] for a in rows.values()}
         for c in combos:c.configure(values=[""]+list(actions))
+        hold_pick.configure(values=[""]+[n for n,aid in actions.items() if aid not in POWER])
     def refresh_pages():
         page_pick.configure(values=[f'{i+1}. {p["name"]}' for i,p in enumerate(data["pages"])])
         page_pick.current(page_index)
@@ -353,8 +366,9 @@ def build_editor(parent,layouts,control,devices,show_control):
         rev={val:key for key,val in actions.items()}
         ids=v.get("ids",[])
         for i,c in enumerate(combos):c.set(rev.get(ids[i],"") if i<len(ids) else "")
+        hold_pick.set(rev.get(v.get("hold_id"),""))
         form_loading=False;saved_form=form_signature()
-    def form_signature():return (name.get(),glyph.get(),tuple(c.get() for c in combos),image,color,icon_mode)
+    def form_signature():return (name.get(),glyph.get(),tuple(c.get() for c in combos),image,color,icon_mode,hold_pick.get())
     def draw():
         nonlocal grid_buttons,photos
         for c in preview.winfo_children():c.destroy()
@@ -447,7 +461,7 @@ def build_editor(parent,layouts,control,devices,show_control):
     def primary_changed(_=None):
         a=action_rows.get(actions.get(combos[0].get(),""),{})
         if not name.get().strip() and a:name.set(a["label"])
-        if (a.get("id") in POWER or a.get("kind")=="website") and icon_mode=="auto":
+        if (a.get("id") in POWER or a.get("kind") in ("website","file","folder","app_close")) and icon_mode=="auto":
             glyph.set(a["icon"])
         if not image:img_label.set("웹사이트 자동" if a.get("kind")=="website" and icon_mode=="auto" else "프로그램 자동" if a.get("icon_data") and icon_mode=="auto" else "기본")
     combos[0].bind("<<ComboboxSelected>>",primary_changed)
@@ -470,7 +484,7 @@ def build_editor(parent,layouts,control,devices,show_control):
         ids=[actions[c.get()] for c in combos if c.get() in actions]
         if not ids:messagebox.showwarning("동작","동작을 선택하세요.",parent=outer);return False
         try:
-            v=normalize_button({"label":name.get().strip() or combos[0].get().split("  [")[0],"icon":POWER[ids[0]][1] if ids[0] in POWER and icon_mode=="auto" else glyph.get(),"ids":ids,"image":image,"color":color,"icon_mode":icon_mode})
+            v=normalize_button({"label":name.get().strip() or combos[0].get().split("  [")[0],"icon":POWER[ids[0]][1] if ids[0] in POWER and icon_mode=="auto" else glyph.get(),"ids":ids,"image":image,"color":color,"icon_mode":icon_mode,"hold_id":actions.get(hold_pick.get(),"")})
             set_slot(getpage(),mode.get(),selected,v);mark();draw();return True
         except ValueError as e:messagebox.showerror("버튼",str(e),parent=outer);return False
     def empty_slot():
@@ -559,6 +573,53 @@ def build_editor(parent,layouts,control,devices,show_control):
             if saved_form==form_signature():draw()
             note.set("아이콘 확인 실패" if error else f"아이콘 {count}개 추가 · 앱 자동 반영")
         outer.after(150,poll)
+    def choose_preset():
+        nonlocal page_index,selected
+        if len(data["pages"])>=12:return messagebox.showwarning("프리셋","페이지는 최대 12개입니다.",parent=outer)
+        win=tk.Toplevel(outer);win.title("버튼 프리셋 추가");win.transient(outer.winfo_toplevel());win.grab_set()
+        items={v[0]:k for k,v in PRESETS.items()};fg=foreground();active=next((v[0] for v in PRESETS.values() if fg in v[1]),next(iter(items)));choice=tk.StringVar(value=active);process=tk.StringVar()
+        ttk.Label(win,text="새 페이지로 추가합니다. 기존 페이지는 유지됩니다.").pack(padx=12,pady=8)
+        picker=ttk.Combobox(win,values=list(items),textvariable=choice,state="readonly");picker.pack(fill="x",padx=12)
+        exe=ttk.Combobox(win,textvariable=process,state="readonly");exe.pack(fill="x",padx=12,pady=5)
+        preview=tk.StringVar()
+        ttk.Label(win,textvariable=preview,wraplength=400).pack(padx=12,pady=8)
+        def update_preview(_=None):
+            _,targets,rows=PRESETS[items[choice.get()]]
+            exe.configure(values=list(targets),state="readonly" if targets else "disabled")
+            process.set(fg if fg in targets else targets[0] if targets else "")
+            preview.set(" · ".join(r[0] for r in rows))
+        picker.bind("<<ComboboxSelected>>",update_preview);update_preview()
+        def add():
+            nonlocal page_index,selected
+            try:
+                if saved_form!=form_signature() and not messagebox.askyesno("편집","현재 미적용 버튼 편집을 버릴까요?",parent=win):return
+                page=create_preset(control,items[choice.get()],process.get())
+                data["pages"].append(page);page_index=len(data["pages"])-1;selected=0
+                if page["profile"] and not control.config["foreground"] and messagebox.askyesno("자동 프로필","승인 기기에 활성 프로그램 이름을 보내 자동 전환을 활성화할까요?",parent=win):
+                    control.set_approved(control.config["approved"],True)
+                win.destroy();mark();refresh_actions();refresh_pages();draw()
+            except (OSError,ValueError) as e:messagebox.showerror("프리셋",str(e),parent=win)
+        ttk.Button(win,text="새 페이지 추가",command=add).pack(pady=8)
+        ttk.Button(win,text="취소",command=win.destroy).pack(pady=(0,8))
+    def register_local(kind):
+        nonlocal image,icon_mode
+        path=(filedialog.askdirectory(parent=outer,mustexist=True) if kind=="folder" else filedialog.askopenfilename(parent=outer,filetypes=[("문서 및 이미지"," ".join("*"+e for e in sorted(DOCUMENT_EXTENSIONS)))]))
+        if not path:return
+        n=simpledialog.askstring("동작 이름","이름",initialvalue=Path(path).name,parent=outer)
+        if not n:return
+        try:
+            aid=control.add(n,kind,path);image="";icon_mode="auto";glyph.set("▣")
+            icon_choice.set(next(k for k,(_,m) in icon_options.items() if m=="auto"))
+            select_registered(aid)
+        except (OSError,ValueError) as e:messagebox.showerror("등록",str(e),parent=outer)
+    def register_close():
+        row=action_rows.get(actions.get(combos[0].get(),""),{})
+        if row.get("kind")!="app":return messagebox.showwarning("길게 누르기","첫 번째 동작에 등록된 프로그램을 선택하세요.",parent=outer)
+        try:
+            existing=next((a["id"] for a in action_rows.values() if a.get("kind")=="app_close" and a.get("path")==row["path"]),None)
+            aid=existing or control.add((row["label"]+" 닫기")[:35],"app_close",row["path"])
+            refresh_actions();hold_pick.set(next(n for n,v in actions.items() if v==aid));note.set("길게 누르기 등록 · 저장 및 동기화")
+        except (OSError,ValueError) as e:messagebox.showerror("등록",str(e),parent=outer)
     def register_website():
         nonlocal image,icon_mode
         row=choose_website(outer)

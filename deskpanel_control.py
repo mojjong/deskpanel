@@ -14,6 +14,7 @@ from deskpanel_app_icon import extract_icon, digest
 from deskpanel_programs import resolve_program, local_path, validate_arguments
 from deskpanel_power import execute_power
 from deskpanel_websites import website_fields, open_website, extract_favicon
+from deskpanel_local_targets import target_fields, open_local, close_program, target_icon
 
 BASE = {
     "volume_up": ("볼륨 업", "+", (0xAF,)),
@@ -69,7 +70,13 @@ def send_keys(keys):
 def execute(action):
     if not normal_windows(): raise RuntimeError("Windows 일반 권한 실행 필요")
     if action["kind"]=="keys":
+        if action.get("target_process") and foreground()!=action["target_process"]:
+            raise ValueError("대상 프로그램이 활성화되지 않았습니다.")
         send_keys(action["keys"])
+    elif action["kind"] in ("file","folder"):
+        open_local(action)
+    elif action["kind"]=="app_close":
+        close_program(action["path"])
     elif action["kind"]=="power":
         execute_power(action["operation"])
     elif action["kind"]=="website":
@@ -114,7 +121,7 @@ class ControlService:
                 self.config["approved"]=[x for x in cfg.get("approved",[]) if isinstance(x,str)][:100]
                 self.config["foreground"]=cfg.get("foreground") is True
                 for a in cfg.get("actions",[])[:50]:
-                    if isinstance(a,dict) and ID.fullmatch(str(a.get("id",""))) and a.get("kind") in ("keys","app","website"):
+                    if isinstance(a,dict) and ID.fullmatch(str(a.get("id",""))) and a.get("kind") in ("keys","app","website","file","folder","app_close"):
                         self.config["actions"].append(a)
         except (OSError,ValueError,TypeError,AttributeError): pass
 
@@ -137,6 +144,7 @@ class ControlService:
     def add(self,name,kind,value):
         program=resolve_program(value) if kind=="app" else None
         website=website_fields(value) if kind=="website" else None
+        target=target_fields(kind,value) if kind in ("file","folder","app_close") else None
         if program and Path(program["path"]).name.casefold()=="shutdown.exe":
             raise ValueError("PC 종료/재시작 기본 동작을 선택하세요.")
         with self.lock:
@@ -149,6 +157,11 @@ class ControlService:
                 a.update(program)
             elif kind=="website":
                 a.update(website);a["icon"]="◎"
+            elif target is not None:
+                a.update(target);a["icon"]="×" if kind=="app_close" else "▣"
+                if kind in ("file","folder"):
+                    data=target_icon(kind,a["path"])
+                    if data:a.update(icon_data=data,icon_digest=digest(data))
             else: raise ValueError("지원되지 않는 등록 형식")
             self.config["actions"].append(a);self.save()
         if kind=="website":
@@ -168,11 +181,11 @@ class ControlService:
         try:
             with self.lock:
                 pending=[(a["id"],a["kind"],a.get("url","") if a["kind"]=="website" else a.get("path","")) for a in self.config["actions"]
-                         if a["kind"] in ("app","website") and (action_id is None or a["id"]==action_id)
+                         if a["kind"] in ("app","website","file","folder") and (action_id is None or a["id"]==action_id)
                          and not a.get("icon_data")]
             count=0
             for aid,kind,path in pending:
-                try: data=(self.favicon_extractor if kind=="website" else self.icon_extractor)(path)
+                try: data=target_icon(kind,path) if kind in ("file","folder") else (self.favicon_extractor if kind=="website" else self.icon_extractor)(path)
                 except Exception: continue
                 if not isinstance(data,str) or not data.startswith("data:image/png;base64,") or len(data)>33000:continue
                 with self.lock:
@@ -191,7 +204,7 @@ class ControlService:
             if not self.approved(device) and (not device or aid not in visible_ids):
                 return 403,{"error":"control_not_approved"}
             a=self.actions().get(aid)
-            if not a or a.get("kind") not in ("app","website") or not a.get("icon_data") or a.get("icon_digest")!=expected:
+            if not a or a.get("kind") not in ("app","website","file","folder") or not a.get("icon_data") or a.get("icon_digest")!=expected:
                 return 404,{"error":"icon_not_found"}
             return 200,{"id":aid,"digest":expected,"image":a["icon_data"]}
 
@@ -212,7 +225,7 @@ class ControlService:
             allowed=self.approved(device)
             return {"allowed":allowed,"available":self.available(),
                     "device":device["id"] if device else "",
-                    "actions":[{**{k:a[k] for k in ("id","label","icon")}, "pro":a["id"].startswith("custom_") and a["kind"]=="keys", "icon_digest":a.get("icon_digest","") if a["kind"] in ("app","website") else ""} for a in self.actions().values() if allowed or (device and a["id"] in visible_ids and a["kind"] in ("app","website"))],
+                    "actions":[{**{k:a[k] for k in ("id","label","icon")}, "pro":a["id"].startswith("custom_") and a["kind"]=="keys", "icon_digest":a.get("icon_digest","") if a["kind"] in ("app","website","file","folder") else ""} for a in self.actions().values() if allowed or (device and a["id"] in visible_ids and a["kind"] in ("app","website","file","folder"))],
                     "foreground":foreground() if allowed and self.config["foreground"] else ""}
 
     def run(self,device,body):
@@ -228,6 +241,8 @@ class ControlService:
             if not self.approved(device): return 403,{"error":"control_not_approved"}
             actions=self.actions()
             if any(a not in actions for a in ids): return 400,{"error":"unknown_action"}
+            if any(actions[a].get("target_process") and actions[a]["target_process"]!=foreground() for a in ids):
+                return 409,{"error":"wrong_program"}
             if any(actions[a]["kind"]=="app" and Path(actions[a].get("path","")).name.casefold()=="shutdown.exe" for a in ids):
                 return 400,{"error":"use_builtin_power"}
             # Never allow a power action to execute as part of a macro.

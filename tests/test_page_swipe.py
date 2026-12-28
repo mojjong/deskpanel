@@ -66,5 +66,42 @@ def main():
         assert page.locator("#deckPage").inner_text()=="기본"
         assert page.evaluate("window.__runs")==1
         print("PASS touch page switching in both modes, bounds, tap safety, colors, glyph override and FREE/edit gating")
+        # New touch session: profile follows foreground, pin prevents switching,
+        # and long release executes only its secondary action.
+        page=b.new_page(viewport={"width":844,"height":390},has_touch=True,is_mobile=True)
+        page.add_init_script(MOCK);page.add_init_script(BRIDGE+EXTRA+MORE+"""
+        window.__fg='excel.exe';window.__sent=[];
+        window.__server.layout.pages[0].profile='excel.exe';
+        window.__server.layout.pages[1].profile='code.exe';
+        window.__server.layout.pages[0].hybrid[0].hold_id='next';
+        window.DeskPanelNative.control=(id,payload)=>{
+          if(payload)window.__sent.push(JSON.parse(payload).actions);
+          setTimeout(()=>window.deskpanelControlResponse(id,200,JSON.stringify(payload?{ok:true}:{allowed:true,device:'dev-12345678',foreground:window.__fg,actions:[{id:'custom_0123456789abcdef',label:'Blue'},{id:'next',label:'다음 곡'}]})),5);
+        };
+        """)
+        page.clock.install();page.goto((ROOT/"index.html").as_uri())
+        page.evaluate("window.deskpanel.setSource('live');window.deskpanel.setView('hybrid')")
+        page.clock.run_for(5500)
+        assert page.locator("#deckPage").inner_text()=="Icons 1/2"
+        page.evaluate("window.__fg='code.exe'");page.clock.run_for(4500)
+        assert page.locator("#deckPage").inner_text()=="Two 2/2"
+        page.locator("#deckAutoProfile").tap()
+        page.evaluate("window.__fg='excel.exe'");page.clock.run_for(4500)
+        assert page.locator("#deckPage").inner_text()=="Two 2/2"
+        page.locator("#deckAutoProfile").tap();page.clock.run_for(100)
+        assert page.locator("#deckPage").inner_text()=="Icons 1/2"
+        key=page.locator(".deck-key").first
+        assert key.locator(".deck-hold-indicator").inner_text()=="길게"
+        cdp=page.context.new_cdp_session(page)
+        box=key.bounding_box();x=box["x"]+box["width"]/2;y=box["y"]+box["height"]/2
+        cdp.send("Input.dispatchTouchEvent",{"type":"touchStart","touchPoints":[{"x":x,"y":y,"id":1}]})
+        page.clock.run_for(800)
+        assert page.evaluate("window.__sent")==[]
+        cdp.send("Input.dispatchTouchEvent",{"type":"touchEnd","touchPoints":[]})
+        page.clock.run_for(250)
+        assert page.evaluate("window.__sent")==[["next"]]
+        key.tap();page.clock.run_for(250)
+        assert page.evaluate("window.__sent")==[["next"],["custom_0123456789abcdef"]]
+        print("PASS auto profile, pin and long press dispatch without duplicate short tap")
         b.close()
 if __name__=="__main__":main()

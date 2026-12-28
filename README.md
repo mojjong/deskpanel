@@ -4,23 +4,30 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰으로 확인하고, 프로그램 실행·단축키·전원 제어를 수행하세요. 펫, 하이브리드, 컨트롤 화면과 USB/Wi-Fi/Tailscale 연결을 지원합니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.34-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.34)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.35-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.35)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpanel/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpanel/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.34**
+현재 공개 베타: **v0.5.0-beta.35**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.34/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.34/DeskPanel.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.35/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.35/DeskPanel.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpanel/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpanel/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
+
+## beta.35 · 버튼 프리셋, 자동 프로필, 파일·폴더, 길게 누르기
+
+- 프리셋 추가: Excel, Word, 브라우저, IntelliJ IDEA, VS Code, 미디어, 시스템 페이지를 기존 페이지에 추가합니다. 프로그램 단축키는 지정된 프로그램이 활성화된 때에만 실행됩니다. PC 제어 권한의 활성 프로그램 이름 공유를 켜야 자동 전환됩니다. 앱의 자동/고정 버튼으로 전환을 일시 중지할 수 있습니다.
+- 파일·폴더 등록: 로컬 문서·이미지 또는 폴더를 기본 프로그램/탐색기로 엽니다. 실행 파일·스크립트·네트워크 경로는 파일 등록에서 허용하지 않습니다. 파일 형식별 기본 아이콘은 자동 동기화됩니다.
+- 길게 누르기: 버튼 속성에서 별도 동작을 선택하세요. 650ms 이상 누른 뒤 떼면 해당 동작만 실행합니다. 프로그램을 먼저 등록하고 닫기 등록을 누르면 정확히 그 실행 파일의 창에 정상 닫기를 요청합니다(강제 종료 없음). 전원 동작은 길게 누르기로 지정할 수 없습니다.
+- 기존 프로필 DB/페어링을 유지합니다. 새 길게 누르기 설정을 보존하려면 PC와 Android 모두 beta.35 이상으로 업데이트하세요.
 
 ## beta.34 · 웹사이트 바로 열기
 

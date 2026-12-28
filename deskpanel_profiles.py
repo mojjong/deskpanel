@@ -12,6 +12,8 @@ from deskpanel_control import KEYS, parse_shortcut
 from deskpanel_layout import DEVICE_ID, image_data, normalize_layout
 from deskpanel_programs import local_path, validate_arguments
 from deskpanel_websites import website_fields
+from deskpanel_local_targets import target_fields
+from deskpanel_presets import process_name
 
 FORMAT = "deskpanel-profile"
 VERSION = 2
@@ -44,7 +46,7 @@ def write_json(path, obj):
 
 def referenced(layout):
     return {aid for page in layout["pages"] for button in page["buttons"] + page["hybrid"]
-            if button and not button.get("empty") for aid in button["ids"]}
+            if button and not button.get("empty") for aid in button["ids"]+([button["hold_id"]] if button.get("hold_id") else [])}
 
 
 def path_syntax(value, suffix=None):
@@ -74,6 +76,7 @@ def clean_action(row, verify_target=True):
         if not isinstance(keys,list) or not 2<=len(keys)<=4 or any(type(k) is not int or k not in reverse for k in keys):
             raise ValueError("지원되지 않는 단축키")
         result["keys"] = parse_shortcut("+".join(reverse[k] for k in keys))
+        if row.get("target_process"):result["target_process"]=process_name(row["target_process"])
     elif kind=="app":
         path = path_syntax(row.get("path"), ".exe")
         if verify_target:
@@ -88,9 +91,11 @@ def clean_action(row, verify_target=True):
             result["cwd"] = str(local_path(cwd,directory=True) if verify_target else cwd)
     elif kind=="website":
         result.update(website_fields(row))
+    elif kind in ("file","folder","app_close"):
+        result.update(target_fields(kind,row.get("path"),verify_target))
     else:
         raise ValueError("지원되지 않는 사용자 동작")
-    if kind in ("app","website"):
+    if kind in ("app","website","file","folder"):
         image = row.get("icon_data","")
         if isinstance(image,str) and image.startswith("data:image/png;base64,") and len(image)<=33000:
             try:
@@ -104,7 +109,9 @@ def clean_action(row, verify_target=True):
 def signature(action):
     """Compare execution semantics, not cached icons or display labels."""
     if action["kind"]=="keys":
-        return ("keys",tuple(action["keys"]))
+        return ("keys",tuple(action["keys"]),action.get("target_process",""))
+    if action["kind"] in ("file","folder","app_close"):
+        return (action["kind"],os.path.normcase(action["path"]))
     if action["kind"]=="website":
         return ("website",action["url"],action["browser"],action["open_mode"])
     return ("app",os.path.normcase(action["path"]),action.get("arguments",""),
@@ -199,6 +206,7 @@ def plan_restore(obj, control):
         for button in page["buttons"]+page["hybrid"]:
             if button and not button.get("empty"):
                 button["ids"]=[mapping.get(aid,aid) for aid in button["ids"]]
+                if button.get("hold_id"):button["hold_id"]=mapping.get(button["hold_id"],button["hold_id"])
     missing=referenced(layout)-set(existing)
     if missing:
         warnings.append(f"연결되지 않은 동작 {len(missing)}개: PC에서 동작을 다시 지정하세요.")

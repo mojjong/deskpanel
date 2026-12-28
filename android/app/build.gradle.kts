@@ -10,8 +10,8 @@ android {
         applicationId = "com.mojjong.deskpanel"
         minSdk = 26
         targetSdk = 35
-        versionCode = 534
-        versionName = "0.5.0-beta.34"
+        versionCode = 535
+        versionName = "0.5.0-beta.35"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

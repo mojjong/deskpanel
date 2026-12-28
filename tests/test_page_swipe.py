@@ -92,6 +92,8 @@ def main():
         assert page.locator("#deckPage").inner_text()=="Icons 1/2"
         key=page.locator(".deck-key").first
         assert key.locator(".deck-hold-indicator").inner_text()=="길게"
+        assert key.is_enabled()
+        page.evaluate("""window.__touchTrace=[];for(const name of ['touchstart','touchend','touchcancel','click'])document.getElementById('deckGrid').addEventListener(name,e=>window.__touchTrace.push([name,Date.now(),e.defaultPrevented,e.target.closest('.deck-key')?.dataset.hold]),false)""")
         cdp=page.context.new_cdp_session(page)
         box=key.bounding_box();x=box["x"]+box["width"]/2;y=box["y"]+box["height"]/2
         cdp.send("Input.dispatchTouchEvent",{"type":"touchStart","touchPoints":[{"x":x,"y":y,"id":1}]})
@@ -99,7 +101,7 @@ def main():
         assert page.evaluate("window.__sent")==[]
         cdp.send("Input.dispatchTouchEvent",{"type":"touchEnd","touchPoints":[]})
         page.clock.run_for(250)
-        assert page.evaluate("window.__sent")==[["next"]]
+        assert page.evaluate("window.__sent")==[["next"]], page.evaluate("({sent:window.__sent,trace:window.__touchTrace,msg:document.getElementById('deckMsg').textContent})")
         key.tap();page.clock.run_for(250)
         assert page.evaluate("window.__sent")==[["next"],["custom_0123456789abcdef"]]
         print("PASS auto profile, pin and long press dispatch without duplicate short tap")

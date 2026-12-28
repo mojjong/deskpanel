@@ -495,6 +495,9 @@ class MainActivity : Activity() {
                     if (res.code == 200) {
                         val data = JSONObject(bytes.toString(Charsets.UTF_8))
                         if (data.optInt("v") != 1 || !data.has("session_id") || !data.has("seq")) return null
+                        val prior = routes.active
+                        if (prior?.url != route.url || prior?.kind != route.kind)
+                            android.util.Log.i("DeskPetNet", "LIVE ${route.kind.uppercase()} PC ${route.url.host}:${route.url.port}")
                         routes.accept(route)
                         val headers = mutableMapOf("Cache-Control" to "no-store", "X-DeskPet-Transport" to route.kind)
                         if (recovered.isNotEmpty()) headers["X-DeskPet-Recovered"] = recovered

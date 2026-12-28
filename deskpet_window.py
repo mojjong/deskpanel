@@ -20,7 +20,7 @@ def fmt(value, unit=""):
 
 def build_dashboard(root, version, image, *, show_pair, check_update, toggle_auto,
                     toggle_startup, setup_permission, setup_driver, remove_permission,
-                    show_logs, show_control, quit_agent, hide, can_update, can_startup, layouts=None, control=None, devices=lambda:[]):
+                    show_logs, show_control, quit_agent, hide, can_update, can_startup, layouts=None, control=None, devices=lambda:[], setup_firewall=None):
     root.title("DeskPet Agent")
     root.configure(bg=BG)
     root.geometry("1120x700")
@@ -94,7 +94,9 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
     address.pack(fill="x",padx=15,pady=(3,0))
     peers=label(left,"등록된 기기 —",10,MUTED)
     peers.pack(anchor="w",padx=15,pady=(5,8))
-    button(left,"QR 연결 / 주소 복사",show_pair,True).pack(anchor="w",padx=15)
+    connect_actions=tk.Frame(left,bg=PANEL);connect_actions.pack(anchor="w",padx=15)
+    button(connect_actions,"QR 연결 / 주소 복사",show_pair,True).pack(side="left")
+    if setup_firewall is not None:button(connect_actions,"USB 방화벽 설정",setup_firewall).pack(side="left",padx=(6,0))
     label(left,"기존 연결은 유지됩니다.",10,MUTED).pack(anchor="w",padx=15,pady=(8,6))
     ttk.Separator(left).pack(fill="x",padx=15,pady=4)
     label(left,"CPU 온도 센서",12,bold=True).pack(anchor="w",padx=15,pady=(4,2))

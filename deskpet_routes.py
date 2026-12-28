@@ -9,6 +9,7 @@ import socket
 import subprocess
 import threading
 import time
+from datetime import datetime
 
 import psutil
 
@@ -48,19 +49,75 @@ def route_proof(records, nonce, request_mac, address, port, routes):
     return None
 
 
+POWERSHELL_ADAPTERS = r"""
+$ErrorActionPreference='Stop'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$OutputEncoding = [Console]::OutputEncoding
+Get-NetIPConfiguration -All | ForEach-Object {
+    [pscustomobject]@{
+        name=$_.InterfaceAlias
+        desc=$_.InterfaceDescription
+        index=$_.InterfaceIndex
+        ips=@($_.IPv4Address | ForEach-Object {$_.IPAddress})
+        gateway=@($_.IPv4DefaultGateway | ForEach-Object {$_.NextHop})
+    }
+} | ConvertTo-Json -Depth 4 -Compress
+"""
+
+
+def list_values(value):
+    if isinstance(value,list): return value
+    return [value] if isinstance(value,str) else []
+
+
+def adapter_index(data):
+    """Join Windows metadata to psutil by IPv4, not localized interface aliases."""
+    result={}
+    for row in data if isinstance(data,list) else [data]:
+        if not isinstance(row,dict): continue
+        meta={"name":str(row.get("name") or ""),"desc":str(row.get("desc") or ""),
+              "index":row.get("index"),"gateway":[g for g in list_values(row.get("gateway")) if allowed_ip(g)]}
+        for ip in list_values(row.get("ips")):
+            if allowed_ip(ip): result[ip]=meta
+    return result
+
+
 def windows_adapters():
-    # DHCP/default gateway is read only; never add/modify any network configuration.
-    if os.name == "nt":
-        cmd = "$ErrorActionPreference='Stop'; Get-NetIPConfiguration | ForEach-Object { [pscustomobject]@{name=$_.InterfaceAlias; desc=$_.InterfaceDescription; gateway=@($_.IPv4DefaultGateway | ForEach-Object {$_.NextHop})} } | ConvertTo-Json -Compress"
-        try:
-            p = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", cmd],
-                               capture_output=True, timeout=5, encoding="utf-8", errors="replace",
-                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            data = json.loads(p.stdout)
-            return {x["name"]: x for x in (data if isinstance(data, list) else [data]) if isinstance(x, dict)}
-        except (ValueError, OSError, subprocess.SubprocessError, KeyError, TypeError):
-            pass
-    return {}
+    # Read-only discovery, no network changes; None means a transient query failure.
+    if os.name != "nt": return {}
+    try:
+        p = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", POWERSHELL_ADAPTERS],
+                           capture_output=True, timeout=8, encoding="utf-8-sig", errors="strict", check=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return adapter_index(json.loads(p.stdout))
+    except (ValueError, OSError, subprocess.SubprocessError, TypeError):
+        return None
+
+
+def log_line(message):
+    print(f"[NET {datetime.now().strftime('%H:%M:%S')}] {message}",flush=True)
+
+
+def route_kind(routes,address):
+    return next((r["kind"] for r in routes if r["ip"]==address),"other")
+
+
+class RouteDiagnostics:
+    """Log only actual authenticated metric-route changes, not polling or probes."""
+    def __init__(self,logger=log_line):
+        self.logger=logger
+        self.lock=threading.Lock()
+        self.last={}
+    def metric(self,device,local,remote,kind):
+        if not isinstance(device,str) or not re.fullmatch(r"dev-[0-9a-f]{8}",device): return
+        try: local=str(ipaddress.ip_address(local));remote=str(ipaddress.ip_address(remote))
+        except ValueError: return
+        value=(kind,local,remote)
+        with self.lock:
+            if self.last.get(device)==value:return
+            if len(self.last)>=128 and device not in self.last:self.last.pop(next(iter(self.last)))
+            self.last[device]=value
+            self.logger(f"LIVE {device} · {kind.upper()} · PC {local} ← 기기 {remote}")
 
 
 def collect_routes(adapters, bind="0.0.0.0"):
@@ -69,12 +126,12 @@ def collect_routes(adapters, bind="0.0.0.0"):
     for name, addrs in psutil.net_if_addrs().items():
         if not stats.get(name) or not stats[name].isup:
             continue
-        meta = adapters.get(name, {})
-        desc = name + " " + str(meta.get("desc", ""))
         for entry in addrs:
             ip = entry.address
             if entry.family != socket.AF_INET or not allowed_ip(ip) or bind not in ("0.0.0.0", ip):
                 continue
+            meta = adapters.get(ip, {})
+            desc = name + " " + str(meta.get("desc", ""))
             kind = "usb" if USB.search(desc) else "tailscale" if "tailscale" in desc.lower() or ipaddress.IPv4Address(ip) in TS else "lan"
             routes.append({"ip": ip, "kind": kind})
             if kind == "tailscale":
@@ -97,6 +154,7 @@ class RouteAnnouncer:
     def __init__(self, stop, bind, port):
         self.stop, self.bind, self.port = stop, bind, port
         self.routes = []
+        self.diagnostics = RouteDiagnostics()
         self.thread = threading.Thread(target=self.run, daemon=True, name="deskpanel-route-discovery")
 
     def start(self):
@@ -104,13 +162,28 @@ class RouteAnnouncer:
 
     def run(self):
         adapters, refreshed = {}, -100.0
+        previous = None
+        query_failed = False
         packet = json.dumps({"deskpanel": 1, "port": self.port}, separators=(",", ":")).encode()
         while not self.stop.is_set():
             now = time.monotonic()
             if now - refreshed >= 12:
-                adapters, refreshed = windows_adapters(), now
+                fresh, refreshed = windows_adapters(), now
+                if fresh is None:
+                    if not query_failed: log_line("Windows 어댑터 조회 실패 · 재시도 예정")
+                    query_failed=True
+                else:
+                    adapters=fresh
+                    if query_failed:log_line("Windows 어댑터 조회 복구")
+                    query_failed=False
             try:
                 self.routes, destinations = collect_routes(adapters, self.bind)
+                inventory=tuple((r["ip"],r["kind"],adapters.get(r["ip"],{}).get("name",""),
+                                 tuple(adapters.get(r["ip"],{}).get("gateway",[]))) for r in self.routes)
+                if inventory!=previous:
+                    previous=inventory
+                    details=" | ".join(f"{kind.upper()} {ip} ({name or 'interface'})"+(f" GW {','.join(gw)}" if gw else "") for ip,kind,name,gw in inventory)
+                    log_line("연결 경로 목록: "+(details or "없음"))
                 # Low-rate untrusted presence hint. Only a signed HTTP challenge can activate it.
                 for source, target in destinations:
                     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:

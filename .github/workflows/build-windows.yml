@@ -70,6 +70,10 @@ jobs:
         run: python tests/test_editor_input.py
       - name: Verify native Windows shortcut registration and discovery
         run: python tests/test_programs.py
+      - name: Test USB adapter classification
+        run: python tests/test_route_discovery.py
+      - name: Test scoped USB firewall with mocked PowerShell cmdlets
+        run: python tests/test_usb_firewall.py
       - name: Test Python source
         run: python tests/smoke_test.py
       - name: Generate original Windows icon

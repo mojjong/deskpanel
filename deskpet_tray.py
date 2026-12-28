@@ -28,7 +28,7 @@ def set_console(show):
         if show or count<=2:
             ctypes.windll.user32.ShowWindow(hwnd,5 if show else 0)
 
-def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None, sampler=None, *, hidden=False, instance=None, connection_urls=(), paired_count=lambda:0, control=None, devices=lambda:[], layouts=None, rename_device=lambda did,name:False, revoke_device=lambda did:False):
+def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None, sampler=None, *, hidden=False, instance=None, connection_urls=(), paired_count=lambda:0, control=None, devices=lambda:[], layouts=None, rename_device=lambda did,name:False, revoke_device=lambda did:False, routes=lambda:[]):
     import tkinter as tk
     from tkinter import ttk, messagebox
     import pystray
@@ -62,6 +62,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
     busy=False
     driver_busy=False
     bridge_busy=False
+    firewall_busy=False
     permission_marker=Path(data_dir)/'sensor-permission-prompted-v1'
     driver_marker=Path(data_dir)/'sensor-driver-prompted'
     qr_window=None
@@ -228,6 +229,37 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         ttk.Button(buttons,text="삭제",command=remove).pack(side="left")
         refresh()
 
+    def setup_firewall():
+        nonlocal firewall_busy
+        if firewall_busy:return
+        port=server.server_address[1]
+        if not messagebox.askyesno("USB 방화벽 설정",
+            f"활성 USB 테더링 어댑터의 TCP {port}만 허용합니다.\n"
+            "USB 로컬 서브넷과 Public/Private 프로필로 제한하며 다른 방화벽 규칙이나 인터넷 경로는 변경하지 않습니다.\n"
+            "Windows 관리자 승인 화면을 표시할까요?",parent=root):return
+        firewall_busy=True
+        def task():
+            try:
+                from deskpet_usb_firewall import setup_usb_firewall
+                setup_usb_firewall(port)
+                post(lambda:firewall_done(None))
+            except Exception as exc:
+                error=str(exc)
+                post(lambda:firewall_done(error))
+        threading.Thread(target=task,daemon=True,name="usb-firewall-setup").start()
+
+    def firewall_done(error):
+        nonlocal firewall_busy
+        firewall_busy=False
+        if exiting:return
+        from deskpet_routes import log_line
+        if error:
+            log_line("USB 방화벽 설정 실패/취소: "+error)
+            messagebox.showerror("USB 방화벽",error,parent=root)
+        else:
+            log_line(f"USB 방화벽 설정 완료 · TCP {server.server_address[1]} · USB 로컬 서브넷")
+            messagebox.showinfo("USB 방화벽","설정 완료. 앱에서 USB LIVE로 전환되는지 확인하세요.",parent=root)
+
     def show_pair():
         nonlocal qr_window
         if qr_window is not None and qr_window.winfo_exists():
@@ -272,6 +304,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
             selected.set(new[0])
             redraw()
         ttk.Button(win,text="새 페어링 코드",command=refresh).pack(pady=(0,6))
+        ttk.Button(win,text="USB 방화벽 설정",command=setup_firewall).pack(pady=(0,6))
         ttk.Button(win,text="연결 기기 관리 / 제어 승인",command=show_control).pack(pady=(0,12))
         win.lift()
 
@@ -415,7 +448,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
     dashboard=build_dashboard(root,VERSION,root_photo,show_pair=show_pair,check_update=lambda:check(True),
         toggle_auto=toggle,toggle_startup=toggle_startup,setup_permission=lambda:setup_permission(True),
         setup_driver=lambda:setup_driver(True),remove_permission=lambda:setup_permission(True,True),
-        show_logs=show_logs,show_control=show_control,quit_agent=quit_agent,hide=hide_dashboard,can_update=can_update,can_startup=can_startup,layouts=layouts,control=control,devices=devices)
+        show_logs=show_logs,show_control=show_control,quit_agent=quit_agent,hide=hide_dashboard,can_update=can_update,can_startup=can_startup,layouts=layouts,control=control,devices=devices,setup_firewall=setup_firewall)
     def refresh_dashboard():
         if exiting: return
         if root.state()!="withdrawn":
@@ -426,7 +459,10 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
             elif state=="permission_required": detail="최초 1회 CPU 온도 권한 설정 필요"
             elif state=="driver_missing": detail="PawnIO 드라이버 설치 필요"
             else: detail="측정 대기 / 사용 불가"
-            dashboard(sampler.snapshot() if sampler else None,connection=connection,paired=paired_count(),
+            active_routes=routes()
+            labels={"usb":"USB","lan":"LAN","tailscale":"Tailscale"}
+            live_addresses="\n".join(f'{labels.get(r["kind"],r["kind"])}  http://{r["ip"]}:{server.server_address[1]}/' for r in active_routes[:3])
+            dashboard(sampler.snapshot() if sampler else None,connection=live_addresses or connection,paired=paired_count(),
                       auto=auto,startup=startup,sensor=detail,busy=busy)
         root.after(1000,refresh_dashboard)
 
@@ -437,6 +473,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         pystray.Menu(item("관리 화면 열기",show_dashboard,default=True),
                      item("PC 연결 / QR",lambda:(show_dashboard(),show_pair())),
                      item("PC 제어 권한 설정",lambda:(show_dashboard(),show_control())),
+                     item("USB 방화벽 설정",lambda:(show_dashboard(),setup_firewall())),
                      item("지금 업데이트 확인",lambda:check(True),enabled=can_update),
                      item("자동 업데이트",toggle,checked=lambda _: auto,enabled=can_update),
                      item("Windows 로그인 시 자동 실행",toggle_startup,checked=lambda _: startup,enabled=can_startup),

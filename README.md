@@ -4,23 +4,30 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰에서 실시간으로 확인하세요. PC가 바쁘거나 뜨거워지면 픽셀 펫의 모습과 테두리 효과가 달라집니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.28-278c7b)](https://github.com/mojjong/deskpet-pc-monitor/releases/tag/v0.5.0-beta.28)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.29-278c7b)](https://github.com/mojjong/deskpet-pc-monitor/releases/tag/v0.5.0-beta.29)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpet-pc-monitor/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpet-pc-monitor/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.28**
+현재 공개 베타: **v0.5.0-beta.29**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPetAgent.exe](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.28/DeskPetAgent.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPet.apk](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.28/DeskPet.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPetAgent.exe](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.29/DeskPetAgent.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPet.apk](https://github.com/mojjong/deskpet-pc-monitor/releases/download/v0.5.0-beta.29/DeskPet.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpet-pc-monitor/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpet-pc-monitor/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
+
+## beta.29 · USB 연결 분류 및 방화벽 설정
+
+- Windows의 네트워크 어댑터 조회 출력은 UTF-8로 고정하고, 한글 별칭 대신 IPv4 주소로 장치 설명 및 게이트웨이를 매칭합니다. RNDIS USB 테더링을 Wi-Fi로 잘못 표시하던 문제를 개선합니다.
+- PC Studio 대시보드의 **USB 방화벽 설정** (QR 창/트레이에도 제공)을 눌러 UAC를 승인하면 현재 켜진 RNDIS/Android/CDC-NCM 테더링 인터페이스에 한해 TCP 서버 포트의 인바운드 연결을 Public/Private 로컬 서브넷으로 제한해 허용합니다. 기존 일반 방화벽 규칙 및 인터넷 기본 경로는 수정하지 않으며, 버튼을 다시 눌러도 앱 관리 규칙을 갱신합니다. USB 테더링이 켜진 상태에서 실행하세요.
+- **진단 로그**에 변화한 인터페이스 목록과 실제 인증된 실시간 데이터 요청의 PC IP, 기기 IP, USB/LAN/Tailscale 분류를 기록합니다. 페어링 코드·토큰은 기록하지 않습니다. 대시보드의 연결 주소도 자동 갱신됩니다.
+- PC와 앱을 모두 업데이트한 후 재페어링 없이 30초가량 기다려 USB LIVE 표시를 확인하세요. USB 케이블 또는 테더링 해제 시 기존 Wi-Fi/Tailscale 경로로 복귀합니다. 기기 정책/별도 차단 규칙에 따라 연결이 제한될 수 있습니다.
 
 ## beta.28 · 전원 제어 기본 동작
 

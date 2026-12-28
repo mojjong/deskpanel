@@ -41,7 +41,7 @@ from deskpet_sensors import SensorReader, needs_driver, driver_installed, helper
 from deskpet_control import ControlService
 from deskpet_layout import LayoutStore, MAX_LAYOUT_BYTES
 from deskpet_desktop import LOG, init_output, WindowsInstance
-from deskpet_routes import RouteAnnouncer, route_proof, USB
+from deskpet_routes import RouteAnnouncer, route_proof, USB, route_kind
 
 # LibreHardwareMonitor Remote Web Server: bind it to 127.0.0.1:8085 (loopback only, no auth on that port).
 DEFAULT_LHM_URL = "http://127.0.0.1:8085/data.json"
@@ -941,6 +941,7 @@ def main(diagnostic_output=False):
                 return self.control_reply(200,control.status(device,layout_icon_ids(layouts,device["id"])))
             if path != "/api/v1/metrics":
                 return self.reply(404, b"Not found", "text/plain")
+            device=None
             if not args.no_auth:
                 auth = self.headers.get("Authorization", "").encode("utf-8")
                 authorized = False
@@ -958,6 +959,9 @@ def main(diagnostic_output=False):
             data = sampler.snapshot()
             if data is None:
                 return self.reply(503, b'{"error":"warming_up"}', "application/json")
+            if device:
+                local=self.connection.getsockname()[0]
+                announcer.diagnostics.metric(device["id"],local,self.client_address[0],route_kind(announcer.routes,local))
             return self.reply(200, json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8"),
                               "application/json; charset=utf-8")
 
@@ -1010,7 +1014,7 @@ def main(diagnostic_output=False):
         threading.Thread(target=sampler.gpu_loop, daemon=True).start()
     if sampler.cpu_temp_enabled:
         threading.Thread(target=sampler.cpu_temp_loop, daemon=True).start()
-    print("LAN/Tailscale only; allow Windows Firewall on Private networks only.", flush=True)
+    print("LAN/USB/Tailscale · USB 방화벽은 PC 관리 화면에서 별도 승인.", flush=True)
     addresses = ["127.0.0.1"]
     iface_by_addr = {}
     if args.bind == "0.0.0.0":
@@ -1105,7 +1109,7 @@ def main(diagnostic_output=False):
                          paired_count=lambda:len(load_devices(data_dir)),control=control,
                          devices=lambda:device_records(data_dir),layouts=layouts,
                          rename_device=lambda did,name:rename_device(data_dir,did,name),
-                         revoke_device=lambda did:revoke_device(data_dir,did))
+                         revoke_device=lambda did:revoke_device(data_dir,did), routes=lambda:list(announcer.routes))
             finally:
                 server.shutdown()
         else:

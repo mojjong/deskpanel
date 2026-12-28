@@ -155,14 +155,13 @@ def main():
                     return keys.every(k=>{const r=k.getBoundingClientRect();return r.top>=head.bottom-1&&r.bottom<=screen.bottom+1&&r.right<=screen.right+1&&r.width>20&&r.height>20});
                 }"""), mode
                 page.evaluate("window.deskpanel.setPro(false)")
-                page.locator("#deckEdit").click()
-                assert page.locator(".deck-key:not([disabled])").count()==2
-                page.locator("#deckEdit").click()
+                assert page.locator("#deckEdit,#deckAutoProfile,#deckEditor").count()==0
+                assert page.locator(".deck-key:not([disabled])").count()==0
                 page.evaluate("window.deskpanel.setPro(true)")
             page.evaluate("window.deskpanel.setView('pet')")
             assert page.locator(".stage").is_visible()
             assert not page.locator(".deck").is_visible()
-            print(f'PASS {w}x{h} three non-overlapping modes, free edit slots')
+            print(f'PASS {w}x{h} three non-overlapping modes, read-only free control surface')
             page.close()
         browser.close()
 if __name__ == '__main__': main()

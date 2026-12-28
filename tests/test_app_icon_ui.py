@@ -61,51 +61,40 @@ def main():
         page.evaluate("window.deskpanel.setView('control')")
         page.clock.run_for(9000)
         assert page.evaluate("window.__iconCalls")==1
-        # Actual gallery, search, favorites, license, appearance and sync.
-        page.locator("#deckEdit").click()
-        slot.click()
-        page.locator("#deckEditor").get_by_role("button",name="아이콘 모음").click()
-        picker=page.locator("#deckIconPicker")
-        card=picker.locator(".deck-icon-picker").first
-        geometry=card.bounding_box()
-        assert abs(geometry["x"]+geometry["width"]/2-422)<4 and abs(geometry["y"]+geometry["height"]/2-195)<4,geometry
-        assert "192개" not in picker.inner_text()
-        assert picker.locator(".deck-icon-preview-card").is_visible()
-        initial=picker.locator(".deck-icon-choice").count()
-        page.set_viewport_size({"width":1280,"height":720})
-        page.clock.run_for(250)
-        assert picker.locator(".deck-icon-choice").count()>=initial
-        page.set_viewport_size({"width":844,"height":390})
-        page.clock.run_for(250)
-        picker.locator("#deckIconSearch").fill("다운로드")
-        picker.locator('[data-icon-id="download"]').click()
-        picker.get_by_role("button",name="☆ 즐겨찾기").click()
-        picker.locator('[data-category="즐겨찾기"]').click()
-        assert picker.locator(".deck-icon-choice").count()==1
-        picker.get_by_role("button",name="라이선스").click()
-        assert "ISC License" in picker.get_by_role("dialog",name="아이콘 라이선스").inner_text()
-        picker.get_by_role("dialog",name="아이콘 라이선스").get_by_role("button",name="닫기").click()
-        picker.get_by_role("button",name="#f87171").click()
-        picker.locator('#deckIconScale [data-size="large"]').click()
-        picker.locator("#deckIconApply").click()
-        page.locator("#deckEditor").get_by_role("button",name="저장",exact=True).click()
+        # The PC supplies all custom appearance settings; night dim preserves image/color.
+        assert page.locator("#deckEdit,#deckIconPicker,#deckEditor").count()==0
+        page.evaluate("""Object.assign(window.__server.layout.pages[0].buttons[6],{icon_mode:'library',icon_key:'download',icon_tint:'#f87171',icon_scale:'large',color:'#336699'});window.__server.revision++;""")
         page.clock.run_for(4500)
         assert slot.locator('svg[data-library-icon="download"]').count()==1
-        saved=page.evaluate("window.__server.layout.pages[0].buttons[6]")
-        assert saved["icon_key"]=="download" and saved["icon_tint"]=="#f87171" and saved["icon_scale"]=="large",saved
         assert slot.locator(".deck-icon").evaluate("(e)=>getComputedStyle(e).color")=="rgb(248, 113, 113)"
-        slot.click()
-        page.locator("#deckEditor").get_by_role("button",name="아이콘 모음").click()
-        picker.get_by_role("button",name="자동 아이콘",exact=True).click()
-        page.locator("#deckEditor").get_by_role("button",name="저장",exact=True).click()
+        page.evaluate("window.deskpanel.setNight('day')")
+        def colors():
+            return slot.evaluate("(e)=>[getComputedStyle(e).backgroundColor,getComputedStyle(e.querySelector('.deck-icon')).color,getComputedStyle(e).filter]")
+        day=colors()
+        page.evaluate("window.deskpanel.setNight('night')")
+        assert colors()==day
+        assert page.locator(".screen").evaluate("(e)=>getComputedStyle(e,'::after').backgroundColor")=="rgba(0, 0, 0, 0.42)"
+        page.evaluate("""Object.assign(window.__server.layout.pages[0].buttons[6],{icon_mode:'auto',icon_key:'',icon_tint:'',icon_scale:'normal'});window.__server.revision++;""")
         page.clock.run_for(4500)
-        assert slot.locator("img[data-auto=true]").get_attribute("src")==AUTO
-        page.locator("#deckEdit").click()
-        # A button without an extracted image falls back to its Korean/English name.
+        assert slot.locator("img[data-auto=true]").is_visible()
+        page.evaluate("window.deskpanel.setView('hybrid')")
+        assert slot.locator("img").is_visible() and slot.locator("img").get_attribute("src")==CUSTOM
+        page.evaluate("window.deskpanel.setView('control')")
         page.evaluate("""window.__server.layout.pages[0].buttons[8]={label:'Downloads',ids:['custom_1111111111111111'],icon:'◇',icon_mode:'auto'};window.__server.revision++;""")
         page.clock.run_for(4500)
         assert page.locator(".deck-key").nth(8).locator('svg[data-library-icon="download"]').count()==1
-        print("PASS icon gallery search, favorites, license, tint/size round-trip, automatic/name fallback")
+        # Settings depend on the mode; the icon license remains accessible.
+        page.evaluate("window.deskpanel.openDrawer()")
+        assert not page.locator("#gifCard").is_visible() and not page.locator("#fxCard").is_visible()
+        assert not page.locator("#resetGifs").is_visible()
+        assert page.locator("#clockCard").is_visible() and page.locator("#displayCard").is_visible()
+        page.locator("#iconLicense").click()
+        assert "ISC License" in page.get_by_role("dialog",name="아이콘 라이선스").inner_text()
+        page.get_by_role("dialog",name="아이콘 라이선스").get_by_role("button",name="닫기").click()
+        page.evaluate("window.deskpanel.setView('pet')")
+        assert page.locator("#gifCard").is_visible() and page.locator("#fxCard").is_visible()
+        page.evaluate("window.deskpanel.closeDrawer();window.deskpanel.setView('control')")
+        print("PASS PC custom icons and color sync, night dim without color/image changes, mode-specific settings and license")
         page.evaluate("window.deskpanel.setSource('sim')")
         page.reload()
         assert slot.locator("img[data-auto=true]").get_attribute("src")==AUTO

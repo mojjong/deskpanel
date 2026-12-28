@@ -7,7 +7,6 @@
   style.textContent = [
     'html,body.native-app{background:#000}',
     'body.native-app{--screen:#000;--stage-glow:#092017}',
-    'body.native-app.night{--stage-glow:#160b04}',
     'body.native-app .unit{width:100%;max-width:none;height:var(--app-height,100vh);max-height:none;padding:0;border-radius:0;background:#000;box-shadow:none}',
     'body.native-app .bezel-top{display:none}',
     'body.native-app .screen{border-radius:0;background:#000;box-shadow:none}',
@@ -24,7 +23,6 @@
     'body.native-app #pcStatus .pc-meter{height:clamp(3px,1vh,6px)}',
     'body.native-app #pcStatus .pc-ram-row{padding:clamp(3px,1.05vh,7px) 10px}',
     'body.native-app #pcStatus .pc-ram-row .pc-meter{height:clamp(7px,2.15vh,12px);min-width:0;background:rgba(190,255,205,.18)}',
-    'body.native-app.night #pcStatus .pc-ram-row .pc-meter{background:rgba(255,180,100,.18)}',
     'body.native-app #pcStatus .pc-ram-val{font-size:clamp(12px,3.9vh,20px)}',
     'body.native-app #pcStrip{flex:0 0 auto}',
     'body.native-app .clock-wrap{flex:0 0 auto;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:clamp(6px,1vw,12px);row-gap:clamp(3px,.7vh,6px);align-items:center}',
@@ -39,7 +37,6 @@
     'body.native-app #nativeWeather .weather-meta{grid-column:1;grid-row:1/3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;text-align:center}',
     'body.native-app #nativeWeather .weather-name{font-weight:600}',
     'body.native-app #nativeWeather .weather-icon{width:clamp(18px,min(3.2vw,6.5vh),36px);height:clamp(18px,min(3.2vw,6.5vh),36px);flex:none;image-rendering:pixelated;image-rendering:crisp-edges;display:block}',
-    'body.native-app.night #nativeWeather .weather-icon{filter:sepia(1) saturate(1.4);opacity:.76}',
     'body.native-app #nativeWeather strong{grid-column:2;grid-row:1/3;font-family:var(--mono);font-size:clamp(24px,min(5.4vw,12.4vh),64px);color:var(--accent);font-weight:700;white-space:nowrap}',
     'body.native-app #nativeWeather .weather-condition{font-size:.86em;overflow-wrap:anywhere;color:var(--text-2)}',
     // Header consumes real vertical space. Keep the clock large, but make weather
@@ -178,7 +175,8 @@
   weatherButton.addEventListener('click', function () { DeskPanelNative.configureWeather(); });
   weatherRow.appendChild(weatherLabel);
   weatherRow.appendChild(weatherButton);
-  if (display) display.appendChild(weatherRow);
+  var clockCard = document.getElementById("clockCard");
+  if (clockCard) clockCard.appendChild(weatherRow); else if (display) display.appendChild(weatherRow);
   var card = document.getElementById('pcCard');
   var row = document.createElement('div');
   row.className = 'shift-line';
@@ -233,7 +231,8 @@
   updateBtn.addEventListener('click', function () { DeskPanelNative.checkUpdate(); });
   updateRow.appendChild(updateText);
   updateRow.appendChild(updateBtn);
-  if (wakeHint) wakeHint.parentNode.parentNode.appendChild(updateRow);
+  var updateCard = document.getElementById("updateCard");
+  if (updateCard) updateCard.appendChild(updateRow); else if (wakeHint) wakeHint.parentNode.parentNode.appendChild(updateRow);
   else card.appendChild(updateRow);
   window.deskpanelUpdateVersion = function(current, latest) {
     updateText.textContent = '현재 버전 ' + current;
@@ -265,3 +264,4 @@
     else window.deskpanel.kick();
   };
 })();
+

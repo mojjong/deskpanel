@@ -77,6 +77,11 @@ if os.name=="nt":
             icon_row=layouts.get(did)["layout"]["pages"][0]["hybrid"][0]
             assert icon_row["icon_mode"]=="library" and icon_row["icon_key"]=="star",icon_row
             assert icon_row["icon_tint"]=="#f87171" and icon_row["icon_scale"]=="large",icon_row
+            auto=next(w for w in children(outer) if isinstance(w,ttk.Checkbutton) and w.cget("text")=="자동 프로필 전환")
+            auto.invoke();b("저장 및 동기화").invoke();root.update()
+            assert layouts.get(did)["layout"]["auto_profile"] is False
+            auto.invoke();b("저장 및 동기화").invoke();root.update()
+            assert layouts.get(did)["layout"]["auto_profile"] is True
             # Exercise the actual gallery and confirmation dialog, not just mocked editor callbacks.
             from deskpanel_studio import choose_button_icon
             from deskpanel_dialog import work_area, messagebox

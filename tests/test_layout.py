@@ -93,3 +93,14 @@ assert centered_bounds((0,0,1920,1040),720,400)==(600,320,720,400)
 assert centered_bounds((-1920,0,0,1040),720,400)==(-1320,320,720,400)
 assert centered_bounds((50,60,650,480),900,500)==(50,60,600,420)
 print("PASS popup center, negative-coordinate monitors and work-area clamping")
+
+# PC-managed automatic profile flag is optional in older layouts and survives backup.
+for flag in (True,False):
+    x=default_layout();x["auto_profile"]=flag
+    assert normalize_layout(x)["auto_profile"] is flag
+    assert make_backup(x,[])["layout"]["auto_profile"] is flag
+for flag in (0,1,None,"false",{}):
+    try:normalize_layout({**default_layout(),"auto_profile":flag})
+    except ValueError:pass
+    else:raise AssertionError(flag)
+print("PASS PC-owned auto profile validation and backup")

@@ -4,23 +4,31 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰으로 확인하고, 프로그램 실행·단축키·전원 제어를 수행하세요. 펫, 하이브리드, 컨트롤 화면과 USB/Wi-Fi/Tailscale 연결을 지원합니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.39-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.39)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.40-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.40)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpanel/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpanel/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.39**
+현재 공개 베타: **v0.5.0-beta.40**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.39/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.39/DeskPanel.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.40/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.40/DeskPanel.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpanel/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpanel/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
+
+## beta.40 · PC에서 설정하고 앱에서 실행
+
+- 버튼·프로필·아이콘·백업/복원 편집은 Windows Studio에서 관리합니다. Android 및 브라우저 제어 화면은 버튼 실행, 길게 누르기, 페이지 이동만 제공합니다.
+- PC Studio → 버튼 편집의 **자동 프로필 전환** 체크박스를 기기별로 설정하고 저장 및 동기화하세요. 기존 자동 전환 선택은 PC에서 명시적으로 저장할 때까지 유지합니다.
+- 펫 모드에서만 GIF·FX·시뮬레이터 설정을 표시합니다. PC 연결, 화면·절전, 시계·날씨, 업데이트와 아이콘 라이선스는 앱에서 유지합니다.
+- 야간은 화면을 균일하게 감광하고 펫 GIF/FX 절전 동작을 유지합니다. 제어 버튼의 배경색·아이콘·이미지는 변경하거나 숨기지 않습니다. 화면 감광은 시각적 처리이며 시스템의 물리적 밝기 제어와는 별개입니다.
+- 기존 페어링, 버튼 배치, 저장된 프로필 및 이미지 설정은 유지됩니다. 이전 앱에서 동기화되지 않은 편집은 기존 충돌 방지 절차에 따라 한 번 동기화하거나 충돌 백업에 보존합니다.
 
 ## beta.39 · 아이콘 모음과 편집 화면 디자인 통일
 

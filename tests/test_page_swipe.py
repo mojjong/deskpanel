@@ -57,16 +57,12 @@ def main():
         # A subsequent genuine tap must not be blocked by the prior gesture.
         key.tap();page.clock.run_for(200)
         assert page.evaluate("window.__runs")==1
-        page.locator("#deckEdit").tap();swipe(-110)
-        assert page.locator("#deckPage").inner_text()=="Icons 1/2"
-        # A touch drag in edit mode must not open a modal or execute.
-        if page.locator("#deckEditor").count():page.locator("#deckEditor").get_by_role("button",name="취소").click()
-        page.locator("#deckEdit").tap()
+        assert page.locator("#deckEdit,#deckEditor,#deckAutoProfile").count()==0
         page.evaluate("window.deskpanel.setPro(false)");swipe(-110)
         assert page.locator("#deckPage").inner_text()=="기본"
         assert page.evaluate("window.__runs")==1
-        print("PASS touch page switching in both modes, bounds, tap safety, colors, glyph override and FREE/edit gating")
-        # New touch session: profile follows foreground, pin prevents switching,
+        print("PASS touch page switching in both modes, bounds, tap safety, colors, glyph override and FREE/read-only gating")
+        # New touch session: profile follows foreground, PC disables switching,
         # and long release executes only its secondary action.
         page=b.new_page(viewport={"width":844,"height":390},has_touch=True,is_mobile=True)
         page.add_init_script(MOCK);page.add_init_script(BRIDGE+EXTRA+MORE+"""
@@ -86,10 +82,11 @@ def main():
         assert page.locator("#deckPage").inner_text()=="Icons 1/2"
         page.evaluate("window.__fg='code.exe'");page.clock.run_for(4500)
         assert page.locator("#deckPage").inner_text()=="Two 2/2"
-        page.locator("#deckAutoProfile").tap()
+        page.evaluate("window.__server.layout.auto_profile=false;window.__server.revision++")
+        page.clock.run_for(4500)
         page.evaluate("window.__fg='excel.exe'");page.clock.run_for(4500)
         assert page.locator("#deckPage").inner_text()=="Two 2/2"
-        page.locator("#deckAutoProfile").tap();page.clock.run_for(100)
+        page.evaluate("window.__server.layout.auto_profile=true;window.__server.revision++");page.clock.run_for(8500)
         assert page.locator("#deckPage").inner_text()=="Icons 1/2"
         page.evaluate("window.__fg='explorer.exe'");page.clock.run_for(4500)
         assert page.locator("#deckPage").inner_text()=="Two 2/2"
@@ -133,6 +130,6 @@ def main():
         page.clock.run_for(4500)
         assert key.get_attribute("data-hold") is None
         assert key.locator(".deck-hold-indicator").count()==0
-        print("PASS auto profile, pin and long press dispatch, automatic close and explicit disabled override")
+        print("PASS PC-controlled auto profile and long press dispatch, automatic close and explicit disabled override")
         b.close()
 if __name__=="__main__":main()

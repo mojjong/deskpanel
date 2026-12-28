@@ -418,6 +418,10 @@ def build_editor(parent,layouts,control,devices,show_control):
         return action_button(p,t,fn,primary,padx=7,pady=4,font=(FONT,9))
     header=tk.Frame(outer,bg=BG);header.grid(row=0,column=0,sticky="ew",pady=(0,8))
     label(header,"기기별 버튼 편집",17).pack(side="left")
+    auto_profile_var=tk.BooleanVar(value=True)
+    def toggle_auto_profile():
+        data["auto_profile"]=bool(auto_profile_var.get());mark()
+    ttk.Checkbutton(header,text="자동 프로필 전환",variable=auto_profile_var,command=toggle_auto_profile).pack(side="left",padx=(12,4))
     note=tk.StringVar(value="저장 시 페어링된 앱으로 자동 동기화")
     label(header,color=MUTED,textvariable=note).pack(side="right")
     bar=tk.Frame(outer,bg=BG);bar.grid(row=1,column=0,sticky="ew",pady=(0,8))
@@ -537,6 +541,7 @@ def build_editor(parent,layouts,control,devices,show_control):
         for c in combos:c.configure(values=[""]+list(actions))
         hold_pick.configure(values=["자동 닫기","사용 안 함"]+[n for n,aid in actions.items() if aid not in POWER])
     def refresh_pages():
+        auto_profile_var.set(data.get("auto_profile",True))
         page_pick.configure(values=[f'{i+1}. {p["name"]}{" (기본)" if i==data.get("default_page",0) else ""}' for i,p in enumerate(data["pages"])])
         page_pick.current(page_index)
     def confirm_discard():
@@ -801,9 +806,10 @@ def build_editor(parent,layouts,control,devices,show_control):
         if not current_id:return messagebox.showwarning("기기","먼저 앱을 페어링하세요.",parent=outer)
         if not any(d["id"]==current_id for d in devices()):return messagebox.showwarning("기기","페어링이 해제된 기기입니다.",parent=outer)
         try:
+            data["auto_profile"]=bool(auto_profile_var.get())
             ok,row=layouts.save(current_id,revision,data)
             if not ok:
-                if messagebox.askyesno("동기화 충돌","앱에서 설정이 바뀌었습니다. PC 편집 내용으로 앱 설정을 덮어쓸까요? 아니오를 누르면 편집을 유지합니다.",parent=outer):
+                if messagebox.askyesno("동기화 충돌","다른 편집에서 설정이 바뀌었습니다. 현재 PC 편집 내용으로 덮어쓸까요? 아니오를 누르면 편집을 유지합니다.",parent=outer):
                     ok,row=layouts.save(current_id,row["revision"],data)
                 if not ok:note.set("충돌 · 편집 내용 유지");return
             data=row["layout"];revision=row["revision"];dirty=False;note.set(sync_note())

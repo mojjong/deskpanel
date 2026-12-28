@@ -46,28 +46,42 @@ def main():
         page.evaluate("window.__server.layout.pages[0].buttons[0].label='PC changed';window.__server.revision++")
         page.clock.run_for(4500)
         assert page.locator(".deck-name").first.inner_text()=="PC changed"
-        def edit(label):
-            if page.locator("#deckEdit").inner_text()=="편집":page.locator("#deckEdit").click()
-            page.locator(".deck-key").first.click()
-            page.locator("#deckEditor input").first.fill(label)
-            page.locator("#deckEditor select").first.select_option("mute")
-            page.locator("#deckEditor").get_by_role("button",name="저장",exact=True).click()
-        edit("App changed")
+        assert page.locator("#deckEdit,#deckAutoProfile,#deckEditor").count()==0
+        page.evaluate("window.deskpanel.setView('hybrid');window.deskpanel.setView('control')")
         page.clock.run_for(4500)
-        assert page.evaluate("window.__server.layout.pages[0].buttons[0].label")=="App changed"
-        assert page.evaluate("window.__posts")==1
+        assert page.evaluate("window.__posts")==0
         assert page.evaluate("window.__server.layout.pages[0].hybrid[0].label")=="Hybrid A"
         page.evaluate("window.__layoutOffline=true")
-        edit("Offline edit")
         page.clock.run_for(4500)
-        assert page.locator(".deck-name").first.inner_text()=="Offline edit"
-        page.evaluate("window.__server.layout.pages[0].buttons[0].label='PC concurrent';window.__server.revision++;window.__layoutOffline=false")
+        assert page.locator(".deck-name").first.inner_text()=="PC changed"
+        page.evaluate("window.__server.layout.pages[0].buttons[0].label='PC newer';window.__server.revision++;window.__layoutOffline=false")
         page.clock.run_for(4500)
-        assert page.locator(".deck-name").first.inner_text()=="PC concurrent"
-        assert page.evaluate("JSON.parse(localStorage.getItem('deskpanel.control.conflict.v1')).pages[0].buttons[0].label")=="Offline edit"
+        assert page.locator(".deck-name").first.inner_text()=="PC newer"
         page.evaluate("window.deskpanel.setSource('sim')")
         page.reload()
-        assert page.locator(".deck-name").first.inner_text()=="PC concurrent"
-        print("PASS PC-to-app sync, app-to-PC edits, independent modes, offline cache, conflict draft")
+        assert page.locator(".deck-name").first.inner_text()=="PC newer"
+        print("PASS PC-to-app updates, read-only UI, independent modes and offline cache")
+        # Migrate an existing unsent beta.39 layout exactly once (no new edit UI).
+        for conflict in (False,True):
+            legacy=b.new_page(viewport={"width":844,"height":390})
+            legacy.add_init_script(MOCK)
+            legacy.add_init_script(BRIDGE+"""
+                (()=>{const copy=JSON.parse(JSON.stringify(window.__server.layout));
+                copy.pages[0].buttons[0].label='Legacy unsent';
+                localStorage.setItem('deskpanel.control.layout.v1',JSON.stringify({...copy,view:'control',page:0,autoProfile:false,sync:{device:'dev-12345678',revision:1,dirty:true}}));})();
+            """+("window.__server.revision=2;window.__server.layout.pages[0].buttons[0].label='PC newer';" if conflict else ""))
+            legacy.clock.install();legacy.goto((ROOT/"index.html").as_uri())
+            legacy.evaluate("window.deskpanel.setSource('live');window.deskpanel.setView('control')")
+            legacy.clock.run_for(9000)
+            if conflict:
+                assert legacy.locator(".deck-name").first.inner_text()=="PC newer"
+                assert legacy.evaluate("JSON.parse(localStorage.getItem('deskpanel.control.conflict.v1')).pages[0].buttons[0].label")=="Legacy unsent"
+                assert legacy.evaluate("window.__posts")==0
+            else:
+                assert legacy.evaluate("window.__posts")==1
+                assert legacy.evaluate("window.__server.layout.pages[0].buttons[0].label")=="Legacy unsent"
+                assert legacy.evaluate("window.__server.layout.auto_profile") is False
+            legacy.close()
+        print("PASS legacy unsent layout migrates once or preserves conflict without overwriting PC")
         b.close()
 if __name__=="__main__":main()

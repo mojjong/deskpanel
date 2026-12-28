@@ -15,6 +15,13 @@ def main():
             page.goto((ROOT/'index.html').as_uri())
             page.wait_for_function("window.deskpanel !== undefined")
             page.add_script_tag(path=str(NATIVE))
+            page.evaluate("window.deskpanelUpdateVersion('0.5.0-beta.32','')")
+            assert page.locator("#nativeUpdateVersion").text_content()=="현재 버전 0.5.0-beta.32"
+            page.evaluate("window.deskpanelUpdateVersion('0.5.0-beta.32','v0.5.0-beta.33')")
+            assert page.locator("#nativeUpdateVersion").text_content()=="현재 버전 0.5.0-beta.32 → 0.5.0-beta.33 업데이트 가능"
+            assert page.locator("#nativeUpdateButton").text_content()=="업데이트"
+            page.evaluate("window.deskpanelUpdateVersion('0.5.0-beta.32','')")
+            assert page.locator("#nativeUpdateButton").text_content()=="업데이트 확인"
             for weather in (False, True):
                 if weather:
                     page.evaluate("window.deskpanelNativeWeather('현재 위치', -12, '구름 조금', false)")

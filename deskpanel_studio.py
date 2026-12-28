@@ -18,6 +18,29 @@ ICONS=(("기본 / 프로그램 자동",""),("재생","▶"),("일시정지","Ⅱ
        ("볼륨 업","+"),("볼륨 다운","−"),("홈","⌂"),("설정","⚙"),("검색","⌕"),("전원","⏻"),("실행","↗"),
        ("새로고침","↻"),("절전","☾"),("저장","↓"),("폴더","▣"),("창","⊞"),("카메라","◉"),("별","★"),("하트","♥"),("체크","✓"),("도구","◆"),("기본 도형","◇"))
 
+def display_names(rows, fallback="기기", key="name"):
+    """Stable distinct friendly labels; IDs remain only in the backing mapping."""
+    ordered=sorted(rows,key=lambda row:row["id"])
+    names={};used=set()
+    for row in ordered:
+        base=str(row.get(key) or fallback)
+        label=base;n=2
+        while label in used:
+            label=f"{base} ({n})";n+=1
+        names[row["id"]]=label;used.add(label)
+    return names
+
+
+def sync_status(row, revision, approved):
+    if not row:return "기기 연결 해제됨"
+    permission="제어 허용" if approved else "제어 권한 필요"
+    if not row.get("live"):
+        sync="마지막 설정 적용됨" if row.get("ack",-1)==revision else "연결 시 자동 적용"
+        return f"연결 대기 · {sync} · {permission}"
+    sync="동기화 완료" if row.get("ack",-1)==revision else "앱 적용 대기"
+    return f"연결됨 · {sync} · {permission}"
+
+
 def shortcut_from_key(key, modifiers):
     key=str(key).upper()
     if key in ("CONTROL_L","CONTROL_R","SHIFT_L","SHIFT_R","ALT_L","ALT_R","META_L","META_R","SUPER_L","SUPER_R"): return None
@@ -226,7 +249,8 @@ def build_editor(parent,layouts,control,devices,show_control):
         with control.lock:
             rows=control.actions()
             action_rows={k:dict(v) for k,v in rows.items()}
-        actions={f'{a["label"]}  [{a["id"]}]':a["id"] for a in rows.values()}
+        names=display_names(list(rows.values()),"동작","label")
+        actions={names[a["id"]]:a["id"] for a in rows.values()}
         for c in combos:c.configure(values=[""]+list(actions))
     def refresh_pages():
         page_pick.configure(values=[f'{i+1}. {p["name"]}' for i,p in enumerate(data["pages"])])
@@ -241,15 +265,10 @@ def build_editor(parent,layouts,control,devices,show_control):
         note.set(sync_note() if d else "먼저 QR로 앱을 연결하세요")
         refresh_actions();refresh_pages();draw()
     def device_label(d):
-        return f'{"LIVE" if d.get("live") else "OFFLINE"} · {d.get("name","기기")} · {d["id"]}'
+        return f'{"연결됨" if d.get("live") else "연결 대기"} · {display_names(records)[d["id"]]}'
     def sync_note():
         d=next((d for d in devices() if d["id"]==current_id),None)
-        if not d:return "기기 연결 해제됨"
-        status="LIVE" if d.get("live") else "OFFLINE"
-        ack=d.get("ack",-1)
-        sync=f"앱 적용 완료 r{revision}" if ack==revision else f"앱 확인 대기 (r{ack if ack>=0 else '—'})"
-        permission="승인" if control.approved(d) else "제어 승인 필요"
-        return f"{status} · r{revision} · {sync} · {permission}"
+        return sync_status(d,revision,control.approved(d))
     def refresh_devices():
         nonlocal records
         old=current_id

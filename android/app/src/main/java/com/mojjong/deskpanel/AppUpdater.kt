@@ -8,6 +8,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -35,7 +36,7 @@ internal data class UpdateVersion(val major: Int, val minor: Int, val patch: Int
     }
 }
 
-/** GitHub sideload builds only. No background polling, no arbitrary URLs from the WebView. */
+/** GitHub sideload builds only. In-app metadata checks, no arbitrary URLs from the WebView. */
 internal class AppUpdater(private val activity: Activity) {
     private data class Release(val tag: String, val version: UpdateVersion, val url: String, val digest: String, val size: Long)
     private val worker = Executors.newSingleThreadExecutor()
@@ -47,7 +48,31 @@ internal class AppUpdater(private val activity: Activity) {
     private var pending: File? = null
     private var closed = false
 
-    fun check() {
+    private var nextPeek = 0L
+    private var peekBusy = false
+    private var cachedTag: String? = null
+
+    fun peek(onVersion: (String, String?) -> Unit) {
+        if (closed) return
+        val name = try { installedInfo().versionName.orEmpty() } catch (_: Exception) { return }
+        val current = UpdateVersion.parse(name) ?: return
+        onVersion(name, cachedTag)
+        val now = SystemClock.elapsedRealtime()
+        if (peekBusy || progress != null || now < nextPeek) return
+        peekBusy = true
+        nextPeek = now + 6 * 60 * 60 * 1000L
+        worker.execute {
+            val result = runCatching { latest(current) }
+            activity.runOnUiThread {
+                peekBusy = false
+                if (closed || activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                result.onSuccess { cachedTag = it?.tag; onVersion(name, cachedTag) }
+                    .onFailure { nextPeek = SystemClock.elapsedRealtime() + 15 * 60 * 1000L }
+            }
+        }
+    }
+
+    fun check(onVersion: (String, String?) -> Unit) {
         if (closed || progress != null) return
         val installed = try { installedInfo() } catch (_: Exception) { message("현재 앱 버전을 확인할 수 없습니다."); return }
         val currentName = installed.versionName.orEmpty()
@@ -58,6 +83,8 @@ internal class AppUpdater(private val activity: Activity) {
             activity.runOnUiThread {
                 if (!finish(id)) return@runOnUiThread
                 result.onSuccess { release ->
+                    cachedTag = release?.tag
+                    onVersion(currentName, cachedTag)
                     if (release == null) message("현재 버전 $currentName · 최신 배포 버전입니다.")
                     else AlertDialog.Builder(activity)
                         .setTitle("새 버전 ${release.tag}")

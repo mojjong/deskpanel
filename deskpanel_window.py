@@ -45,7 +45,11 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
     label(header,image=image,bg=BG).pack(side="left",padx=(0,10))
     brand=tk.Frame(header,bg=BG); brand.pack(side="left")
     label(brand,"DeskPanel Studio",22,bg=BG,bold=True).pack(anchor="w")
-    label(brand,f"PC 모니터 및 제어 패널  ·  {version}",10,MUTED,BG).pack(anchor="w")
+    version_row=tk.Frame(brand,bg=BG);version_row.pack(anchor="w")
+    label(version_row,f"PC 모니터 및 제어 패널  ·  {version}",10,MUTED,BG).pack(side="left")
+    available=label(version_row,"",10,ACCENT,BG,bold=True)
+    available.bind("<Button-1>",lambda _:check_update())
+    available.configure(cursor="hand2")
     status=label(header,"●  서버 실행 중",11,ACCENT,BG,bold=True)
     status.pack(side="right")
 
@@ -133,12 +137,16 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
     button(bottom,"트레이로 숨기기",hide).pack(side="right")
     button(bottom,"종료",quit_agent).pack(side="right",padx=(0,7))
 
-    def update(snapshot, *, connection, paired, auto, startup, sensor, busy):
+    def update(snapshot, *, connection, paired, auto, startup, sensor, busy, latest=""):
         av.set(auto);sv.set(startup)
         address.configure(text=connection)
         peers.configure(text=f"등록된 기기  {paired}대")
         sensor_status.configure(text=sensor)
-        update_status.configure(text="업데이트 확인 / 다운로드 중…" if busy else f"현재 버전 {version}")
+        if latest:
+            available.configure(text=f"  →  {latest.removeprefix('v')} 업데이트 가능")
+            if not available.winfo_manager():available.pack(side="left")
+        else:available.pack_forget()
+        update_status.configure(text="업데이트 확인 / 다운로드 중…" if busy else (f"새 버전 {latest.removeprefix('v')} 설치 가능" if latest else f"현재 버전 {version}"))
         data=snapshot or {}
         cpu=data.get("cpu") or {};ram=data.get("memory") or {}
         gpus=data.get("gpus") or []

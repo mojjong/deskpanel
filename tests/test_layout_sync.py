@@ -36,6 +36,11 @@ def main():
         page.evaluate("window.deskpanel.setSource('live');window.deskpanel.setView('hybrid')")
         page.clock.run_for(4500)
         assert page.locator(".deck-name").first.inner_text()=="Hybrid A"
+        assert "dev-" not in page.locator("#deckMsg").text_content()
+        assert "동기화 완료" in page.locator("#deckSyncInfo").text_content()
+        assert "dev-" not in page.locator("#deckSyncInfo").text_content()
+        assert "dev-12345678 · r1" in page.locator("#deckDiagnostics").text_content()
+        assert not page.locator("#pcDiagnosticsPanel").evaluate("(e)=>e.open")
         page.evaluate("window.deskpanel.setView('control')")
         assert page.locator(".deck-name").first.inner_text()=="Control A"
         page.evaluate("window.__server.layout.pages[0].buttons[0].label='PC changed';window.__server.revision++")

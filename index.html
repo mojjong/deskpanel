@@ -1735,7 +1735,11 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
         + (PC.metrics && PC.metrics.cpuTempSource && PC.metrics.cpuTempSource !== 'unavailable' ? ' · CPU온도 ' + PC.metrics.cpuTempSource.toUpperCase() : '');
       if (PC.lastFault) msg += ' · 최근 오류: ' + PC.lastFault + ' (' + Math.max(0, Math.round((performance.now()-PC.lastFaultAt)/1000)) + '초 전)';
       if (PC.totalFailures || PC.recovered) msg += ' · 실패 ' + PC.totalFailures + '회 / 자동복구 ' + PC.recovered + '회' + (PC.recoveredCode ? ' (' + PC.recoveredCode + ')' : '');
-      if (el.liveMsg.textContent !== msg) el.liveMsg.textContent = msg;
+      var diagnostics=document.getElementById('pcDiagnostics');
+      if(diagnostics&&diagnostics.textContent!==msg)diagnostics.textContent=msg;
+      var friendly=off?'PC 연결 대기 중':retry?'재연결 중':'PC 연결됨';
+      if((off||retry)&&PC.lastError&&/페어링|토큰|인증|권한/.test(PC.lastError))friendly+=' · '+PC.lastError;
+      if(el.liveMsg.textContent!==friendly)el.liveMsg.textContent=friendly;
       el.liveMsg.classList.toggle('err', off || retry);
     }
   }
@@ -4407,9 +4411,14 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
     var grid=document.getElementById('deckGrid');if(!grid)return;
     var status=document.getElementById('modeLive');status.dataset.conn=el.connChip.getAttribute('data-conn');status.textContent=status.dataset.conn==='live'&&PC.transport?({usb:'USB LIVE',lan:'Wi-Fi LIVE',tailscale:'VPN LIVE'}[PC.transport]||'LIVE'):el.connLabel.textContent;
     var msg=document.getElementById('deckMsg'),page=activePage();
-    msg.textContent=deckData.view==='pet'?'':([deckMsg||(!deckRemote.allowed?'PC에서 제어 권한 승인 필요':''),layoutNote,layoutMeta.device?'r'+layoutMeta.revision+' · '+layoutMeta.device:''].filter(Boolean).join(' · ')||page.name);
+    var sync=layoutMeta.dirty?'변경사항 동기화 대기':layoutNote==='PC 설정 동기화 완료'||layoutNote==='앱 설정 PC에 저장 완료'?'동기화 완료':layoutNote||'동기화 대기';
+    var permission=deckRemote.allowed?'제어 허용':'PC에서 제어 권한 승인 필요';
+    var connection=S.pc.source!=='live'?'미리보기':PC.state==='offline'?'PC 연결 대기 중':'';
+    var issue=/실패|충돌|부족|제한|업데이트 필요/.test(sync)?sync:'';
+    msg.textContent=deckData.view==='pet'?'':(connection||deckMsg||(!deckRemote.allowed?permission:'')||issue||(sync==='동기화 완료'?'':sync));
     msg.title=msg.textContent;
-    var syncInfo=document.getElementById('deckSyncInfo');if(syncInfo)syncInfo.textContent=(layoutMeta.device||'기기 ID 확인 대기')+' · r'+layoutMeta.revision+' · '+(layoutNote||'동기화 대기')+' · '+(deckRemote.allowed?'제어 승인됨':'제어 승인 필요');
+    var syncInfo=document.getElementById('deckSyncInfo');if(syncInfo)syncInfo.textContent=connection||(sync+' · '+permission);
+    var deckDiagnostics=document.getElementById('deckDiagnostics');if(deckDiagnostics)deckDiagnostics.textContent=(layoutMeta.device||'기기 ID 확인 대기')+' · r'+layoutMeta.revision+' · '+(layoutNote||'동기화 대기');
     document.getElementById('deckPage').textContent=PRO_ENABLED?page.name+' '+(deckData.page+1)+'/'+deckData.pages.length:'기본';
     document.getElementById('deckEdit').textContent=deckEdit?'완료':'편집';
     document.getElementById('deckPrev').disabled=!PRO_ENABLED||deckData.page<=0;
@@ -4478,7 +4487,12 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
   }
   function initDeck(){
     loadDeck();loadAutoIcons();
-    var syncInfo=node('div','set-row','기기 ID 확인 대기');syncInfo.id='deckSyncInfo';syncInfo.style.overflowWrap='anywhere';document.getElementById('pcCard').appendChild(syncInfo);
+    var syncInfo=node('div','set-row','연결 대기');syncInfo.id='deckSyncInfo';syncInfo.style.overflowWrap='anywhere';document.getElementById('pcCard').appendChild(syncInfo);
+    var diagnostics=node('details','set-row');diagnostics.id='pcDiagnosticsPanel';diagnostics.style.overflowWrap='anywhere';
+    diagnostics.appendChild(node('summary','','진단 정보'));
+    var pcDiagnostics=node('div','','');pcDiagnostics.id='pcDiagnostics';diagnostics.appendChild(pcDiagnostics);
+    var deckDiagnostics=node('div','','');deckDiagnostics.id='deckDiagnostics';diagnostics.appendChild(deckDiagnostics);
+    document.getElementById('pcCard').appendChild(diagnostics);
     var head=node('nav','mode-head'),brand=node('span','mode-brand','DESKPANEL'),tabs=node('div','mode-tabs'),side=node('span','mode-side');
     [['pet','펫'],['hybrid','하이브리드'],['control','컨트롤']].forEach(function(a){var b=button(a[1],function(){setView(a[0]);});b.dataset.viewChoice=a[0];tabs.appendChild(b);});
     var status=node('span','','SIM');status.id='modeLive';side.appendChild(status);

@@ -289,8 +289,15 @@ class MainActivity : Activity() {
         @JavascriptInterface fun configureWeather() = runOnUiThread {
             if (!isFinishing && !isDestroyed) weather.configure()
         }
+        private fun publishUpdateVersion(current: String, latest: String?) {
+            if (!isFinishing && !isDestroyed) web.evaluateJavascript(
+                "window.deskpanelUpdateVersion && window.deskpanelUpdateVersion(${JSONObject.quote(current)},${JSONObject.quote(latest.orEmpty())})", null)
+        }
+        @JavascriptInterface fun checkUpdateVersion() = runOnUiThread {
+            if (!isFinishing && !isDestroyed) updater.peek(::publishUpdateVersion)
+        }
         @JavascriptInterface fun checkUpdate() = runOnUiThread {
-            if (!isFinishing && !isDestroyed) updater.check()
+            if (!isFinishing && !isDestroyed) updater.check(::publishUpdateVersion)
         }
         @JavascriptInterface fun configure() = runOnUiThread { if (!isFinishing && !isDestroyed) showSetup() }
         @JavascriptInterface fun unpair() = runOnUiThread {

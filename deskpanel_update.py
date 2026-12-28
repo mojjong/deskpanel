@@ -22,7 +22,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 try:
     from deskpanel_build_info import VERSION, SIGNER_SHA256
 except ImportError:
-    VERSION, SIGNER_SHA256 = "0.5.0-beta.31", ""
+    VERSION, SIGNER_SHA256 = "0.5.0-beta.32", ""
 
 REPO = "mojjong/deskpanel"
 API = f"https://api.github.com/repos/{REPO}/releases?per_page=30"
@@ -105,18 +105,28 @@ def select_release(releases, current=VERSION):
             continue
     return max(choices, default=None)
 
-def fetch_update(data_dir, blocked=None):
+def available_update():
+    """Check only metadata, including the pinned signature, without downloading the EXE."""
     if not SIGNER_SHA256:
         raise ValueError("This build has no pinned release signer")
     choice = select_release(read_json(API, 2_000_000))
     if not choice:
         return None
     _,tag,root = choice
-    if tag == blocked:
-        return None
     envelope = read_json(root+"DeskPanelStudio.update.json", 65536)
     m = verify_manifest(envelope, SIGNER_SHA256)
     if m["version"] != tag or version(tag) <= version(VERSION):
+        raise ValueError("Update version mismatch")
+    return tag, root, envelope
+
+
+def fetch_update(data_dir, blocked=None, *, choice=None):
+    choice=choice if choice is not None else available_update()
+    if not choice:return None
+    tag,root,envelope=choice
+    if tag==blocked:return None
+    m=verify_manifest(envelope,SIGNER_SHA256)
+    if m["version"]!=tag or version(tag)<=version(VERSION):
         raise ValueError("Update version mismatch")
     directory = Path(data_dir)/"updates"/tag
     directory.mkdir(parents=True, exist_ok=True)

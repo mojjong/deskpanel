@@ -38,7 +38,8 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
     import qrcode
     from deskpanel_window import build_dashboard, BG, PANEL, TEXT, MUTED, FONT
     from deskpanel_desktop import LOG
-    from deskpanel_update import VERSION, SIGNER_SHA256, fetch_update, launch_update
+    from deskpanel_update import VERSION, SIGNER_SHA256, available_update, fetch_update, launch_update
+    from deskpanel_studio import display_names
 
     root=tk.Tk()
     root.withdraw()
@@ -60,6 +61,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         except OSError as exc:
             print("Startup registration failed:",exc,flush=True)
     busy=False
+    latest_version=""
     driver_busy=False
     bridge_busy=False
     firewall_busy=False
@@ -136,6 +138,12 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
             output.configure(state="normal")
             output.delete("1.0","end")
             output.insert("1.0",LOG.snapshot() or "아직 기록된 로그가 없습니다.")
+            output.insert("end","\n\n[기기 동기화 진단]\n")
+            for d in devices():
+                try: rev=layouts.get(d["id"])["revision"] if layouts else "-"
+                except (OSError,ValueError,KeyError,TypeError): rev="?"
+                output.insert("end",f'{d["name"]} · {d["id"]} · PC r{rev} / 앱 r{d.get("ack",-1)}\n')
+            output.insert("end",f'CPU 센서: {getattr(sampler,"cpu_temp_source","unavailable")}\n')
             output.configure(state="disabled")
             output.see("end")
         ttk.Button(log_window,text="새로 고침",command=refresh_log).pack(pady=(0,8))
@@ -160,12 +168,13 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
             selected={records[i]["id"] for i in peers.curselection()} if preserve else set(control.config["approved"])
             records[:]=devices()
             peers.delete(0,"end")
+            names=display_names(records)
             for n,d in enumerate(records):
-                seen=datetime.fromtimestamp(d["last_seen"]).strftime("%m/%d %H:%M:%S") if d.get("last_seen") else "기록 없음"
-                live="LIVE" if d.get("live") else "OFFLINE"
-                approved="승인" if d["id"] in control.config["approved"] else "승인 필요"
-                peers.insert("end",f"{live} · {d['name']} · {d['id']} · {approved} · {seen}")
-                if d.get("live") and approved=="승인 필요":peers.itemconfig(n,fg="#a05a00")
+                seen=" · 최근 연결 "+datetime.fromtimestamp(d["last_seen"]).strftime("%m/%d %H:%M") if not d.get("live") and d.get("last_seen") else ""
+                live="연결됨" if d.get("live") else "연결 대기"
+                approved="제어 허용" if d["id"] in control.config["approved"] else "제어 권한 필요"
+                peers.insert("end",f"{live} · {names[d['id']]} · {approved}{seen}")
+                if d.get("live") and approved=="제어 권한 필요":peers.itemconfig(n,fg="#a05a00")
                 if d["id"] in selected:peers.selection_set(n)
         refresh_peers()
         def selected_peer():
@@ -183,7 +192,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
                 except OSError as e:messagebox.showerror("기기 이름",str(e),parent=win)
         def remove_peer():
             d=selected_peer()
-            if not d or not messagebox.askyesno("페어링 해제",f"{d['name']} ({d['id']}) 연결을 해제할까요? 다시 QR 연결이 필요합니다. PC의 버튼 설정 파일은 보존됩니다.",parent=win):return
+            if not d or not messagebox.askyesno("페어링 해제",f"{display_names(records)[d['id']]} 연결을 해제할까요? 다시 QR 연결이 필요합니다. PC의 버튼 설정 파일은 보존됩니다.",parent=win):return
             try:
                 revoke_device(d["id"])
                 control.set_approved([i for i in control.config["approved"] if i!=d["id"]],control.config["foreground"])
@@ -211,7 +220,8 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         acts=tk.Listbox(win,height=6,exportselection=False);acts.pack(fill="both",expand=True,padx=14,pady=4)
         def refresh():
             acts.delete(0,"end")
-            for a in control.config["actions"]: acts.insert("end",a["label"]+" · "+a["kind"])
+            names=display_names(control.config["actions"],"동작","label")
+            for a in control.config["actions"]: acts.insert("end",names[a["id"]]+" · "+("프로그램" if a["kind"]=="app" else "단축키"))
         def add(kind):
             label=simpledialog.askstring("동작 이름","버튼 이름",parent=win)
             if not label:return
@@ -323,12 +333,19 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
                 if not manual:
                     try: blocked=(Path(data_dir)/"update-blocked.txt").read_text(encoding="utf-8").strip()
                     except OSError: pass
-                result=fetch_update(data_dir,blocked)
+                choice=available_update()
+                tag=choice[0] if choice else ""
+                post(lambda: set_latest(tag))
+                result=fetch_update(data_dir,blocked,choice=choice) if choice and (auto or manual) else None
                 post(lambda: complete(result,manual,None))
             except Exception as exc:
                 error=str(exc)
                 post(lambda: complete(None,manual,error))
         threading.Thread(target=task,daemon=True).start()
+
+    def set_latest(tag):
+        nonlocal latest_version
+        latest_version=tag
 
     def complete(result,manual,error):
         nonlocal busy
@@ -455,7 +472,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
             source=getattr(sampler,"cpu_temp_source","unavailable")
             state=getattr(sampler,"sensor_status","waiting")
             if source=="embedded_lhm": detail="내장 CPU 센서 · 정상 측정 중"
-            elif source in ("lhm","wmi","psutil"): detail=f"{source.upper()} · 측정 중"
+            elif source in ("lhm","wmi","psutil"): detail="CPU 온도 · 정상 측정 중"
             elif state=="permission_required": detail="최초 1회 CPU 온도 권한 설정 필요"
             elif state=="driver_missing": detail="PawnIO 드라이버 설치 필요"
             else: detail="측정 대기 / 사용 불가"
@@ -463,7 +480,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
             labels={"usb":"USB","lan":"LAN","tailscale":"Tailscale"}
             live_addresses="\n".join(f'{labels.get(r["kind"],r["kind"])}  http://{r["ip"]}:{server.server_address[1]}/' for r in active_routes[:3])
             dashboard(sampler.snapshot() if sampler else None,connection=live_addresses or connection,paired=paired_count(),
-                      auto=auto,startup=startup,sensor=detail,busy=busy)
+                      auto=auto,startup=startup,sensor=detail,busy=busy,latest=latest_version)
         root.after(1000,refresh_dashboard)
 
     img=make_icon(64)
@@ -496,8 +513,8 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         if not exiting: root.after(120,drain)
     def scheduled():
         if exiting:return
-        if auto: check()
-        root.after(24*60*60*1000,scheduled)
+        check()
+        root.after(6*60*60*1000,scheduled)
     def ready(tray):
         tray.visible=True
         def finish():

@@ -5,10 +5,18 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from deskpanel_studio import shortcut_from_key,choose_program,build_editor
+from deskpanel_studio import shortcut_from_key,choose_program,build_editor,display_names,sync_status
 from deskpanel_layout import LayoutStore,normalize_button
 from deskpanel_control import ControlService
 
+rows=[{"id":"dev-a","name":"폰"},{"id":"dev-b","name":"폰"},{"id":"dev-c","name":"폰 (2)"}]
+names=display_names(rows)
+assert len(set(names.values()))==3 and names==display_names(list(reversed(rows)))
+assert not any("dev-" in n for n in names.values())
+assert sync_status({"live":True,"ack":2},2,True)=="연결됨 · 동기화 완료 · 제어 허용"
+assert "앱 적용 대기" in sync_status({"live":True,"ack":1},2,False)
+assert "연결 시 자동 적용" in sync_status({"live":False,"ack":1},2,False)
+assert "마지막 설정 적용됨" in sync_status({"live":False,"ack":2},2,True)
 assert shortcut_from_key("s",{"SHIFT","CTRL"})=="CTRL+SHIFT+S"
 assert shortcut_from_key("F8",{"ALT"})=="ALT+F8"
 assert shortcut_from_key("Control_L",{"CTRL"}) is None

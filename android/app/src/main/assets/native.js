@@ -220,17 +220,38 @@
   updateRow.style.marginTop = '12px';
   var updateText = document.createElement('span');
   updateText.className = 'txt';
-  updateText.textContent = 'GitHub 배포 버전 확인';
+  updateText.id = 'nativeUpdateVersion';
+  updateText.style.minWidth = '0';
+  updateText.textContent = '앱 버전 확인 중';
   var updateBtn = document.createElement('button');
   updateBtn.type = 'button';
+  updateBtn.id = 'nativeUpdateButton';
+  updateBtn.style.flexShrink = '0';
   updateBtn.className = 'mini-btn';
   updateBtn.style.minHeight = '36px';
-  updateBtn.textContent = '앱 업데이트';
+  updateBtn.textContent = '업데이트 확인';
   updateBtn.addEventListener('click', function () { DeskPanelNative.checkUpdate(); });
   updateRow.appendChild(updateText);
   updateRow.appendChild(updateBtn);
   if (wakeHint) wakeHint.parentNode.parentNode.appendChild(updateRow);
   else card.appendChild(updateRow);
+  window.deskpanelUpdateVersion = function(current, latest) {
+    updateText.textContent = '현재 버전 ' + current;
+    if (latest) {
+      updateText.textContent += ' → ' + latest.replace(/^v/, '') + ' 업데이트 가능';
+      updateText.style.color = 'var(--accent)';
+      updateBtn.textContent = '업데이트';
+    } else {
+      updateText.style.color = '';
+      updateBtn.textContent = '업데이트 확인';
+    }
+  };
+  function checkVersion() {
+    if (!document.hidden && typeof DeskPanelNative.checkUpdateVersion === 'function') DeskPanelNative.checkUpdateVersion();
+  }
+  checkVersion();
+  setInterval(checkVersion, 15 * 60 * 1000);
+  document.addEventListener('visibilitychange', checkVersion);
   // Native owns the token; do not expose it to JavaScript or the DOM.
   var unpair = document.getElementById('unpairPc');
   if (unpair) unpair.addEventListener('click', function (e) {

@@ -1,4 +1,5 @@
 import json, hashlib, base64, sys, unittest
+from unittest.mock import patch
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -8,6 +9,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.x509.oid import NameOID
 from urllib.parse import parse_qs, urlsplit
 from deskpanel_tray import app_pair_link
+import deskpanel_update as updater
 from deskpanel_update import verify_manifest, payload, select_release, version, allowed_url
 
 class UpdateTests(unittest.TestCase):
@@ -32,6 +34,17 @@ class UpdateTests(unittest.TestCase):
         with self.assertRaises(Exception): verify_manifest(e,"b"*64)
         m["sha256"]="c"*64
         with self.assertRaises(Exception): verify_manifest(e,pin)
+    def test_metadata_only(self):
+        tag="v0.5.0-beta.33"
+        root=f"https://github.com/mojjong/deskpanel/releases/download/{tag}/"
+        rel={"tag_name":tag,"assets":[{"name":n,"state":"uploaded","browser_download_url":root+n} for n in ("DeskPanelStudio.exe","DeskPanelStudio.update.json")]}
+        manifest={"version":tag,"name":"DeskPanelStudio.exe","size":123,"sha256":"a"*64}
+        envelope={"manifest":manifest}
+        with patch.object(updater,"SIGNER_SHA256","test"),patch.object(updater,"read_json",side_effect=[[rel],envelope]) as read,patch.object(updater,"verify_manifest",return_value=manifest),patch.object(updater,"open_url") as download:
+            self.assertEqual(updater.available_update(),(tag,root,envelope))
+            self.assertEqual(read.call_count,2)
+            download.assert_not_called()
+
     def test_version_and_asset_allowlist(self):
         self.assertGreater(version("v0.5.0-beta.10"),version("0.5.0-beta.9"))
         root="https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.7/"

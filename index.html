@@ -881,6 +881,25 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
  .deck-grid{gap:3px}.deck-key{gap:1px}
 }
 
+
+/* Multiple adapters share the GPU card in pet mode; hybrid expands its
+   GPU area in proportion to the visible adapters. No extra clock/RAM clipping. */
+#pcCardGpu.multi-gpu{display:flex!important;flex-direction:column;min-height:0;gap:0!important;overflow:hidden}
+#pcCardGpu.multi-gpu > .pc-card-label,#pcCardGpu.multi-gpu > .pc-card-vals,#pcCardGpu.multi-gpu > .pc-meter{display:none!important}
+#multiGpuRows{display:flex;flex-direction:column;gap:3px;flex:1;min-height:0;overflow-y:auto}
+#multiGpuRows[hidden]{display:none!important}
+.gpu-detail{--pc-accent:var(--accent);display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:auto 3px;align-content:center;align-items:center;gap:2px 5px;min-height:19px;flex:1 0 auto;font-variant-numeric:tabular-nums}
+.gpu-detail .gpu-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(8px,2.5vh,14px);font-weight:700;color:var(--text-2)}
+.gpu-detail .gpu-usage{font-size:clamp(11px,3.9vh,23px);font-weight:800;line-height:1;white-space:nowrap;color:var(--text)}
+.gpu-detail .gpu-temp{font-size:clamp(9px,3.1vh,19px);font-weight:700;white-space:nowrap;color:var(--pc-accent)}
+.gpu-detail .pc-meter{grid-column:1/-1;grid-row:2;height:3px!important}
+.gpu-detail.warn{--pc-accent:var(--warn)}
+.gpu-detail.hot{--pc-accent:var(--alert)}
+.screen .live[data-view=hybrid] #pcStatus .pc-grid.has-multi-gpu{grid-template-rows:minmax(0,1fr) minmax(0,var(--gpu-flex,2fr)) minmax(0,1fr)!important}
+.live[data-view=hybrid] .gpu-detail{gap:3px 7px;grid-template-rows:auto 4px;min-height:24px}
+.screen .live[data-view=hybrid] #pcStatus #multiGpuRows .pc-meter{height:4px!important}
+.live[data-view=hybrid] .gpu-detail .gpu-usage{font-size:clamp(14px,5.6vh,31px)}
+.live[data-view=hybrid] .gpu-detail .gpu-temp{font-size:clamp(11px,3.8vh,22px)}
 </style>
 </head>
 <body>
@@ -966,12 +985,13 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
               <div class="pc-meter"><i id="pcCpuFill"></i></div>
             </article>
             <article class="pc-card" id="pcCardGpu" data-pc="gpu">
-              <div class="pc-card-label">GPU</div>
+              <div class="pc-card-label" id="pcGpuLabel">GPU</div>
               <div class="pc-card-vals">
                 <span class="pc-usage" id="pcGpuVal">10<small>%</small></span>
                 <span class="pc-temp" id="pcGpuTempVal">52<small>°C</small></span>
               </div>
               <div class="pc-meter"><i id="pcGpuFill"></i></div>
+              <div id="multiGpuRows" hidden aria-label="GPU별 사용률 및 온도"></div>
             </article>
             <div class="pc-ram-row" id="pcCardRam" data-pc="ram">
               <span class="pc-card-label">RAM</span>
@@ -1509,12 +1529,22 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
   function normMetrics(m){
     var gpus = (m && Array.isArray(m.gpus)) ? m.gpus : [];
     var gu = null, gt = null, gn = null, i, g, u, t;
+    var gpuRows=[];
     for (i = 0; i < gpus.length; i++){
       g = gpus[i] || {};
       u = finiteNum(g.usage_pct); t = finiteNum(g.temp_c);
       if (u != null && (gu == null || u > gu)) gu = u;
       if (t != null && (gt == null || t > gt)) gt = t;
       if (!gn && typeof g.name === 'string' && g.name) gn = g.name;
+      var name=typeof g.name==='string'&&g.name?g.name:'GPU';
+      var vendor=String(g.vendor||'').toLowerCase();
+      if(!vendor)vendor=/amd|radeon/i.test(name)?'amd':/nvidia|geforce/i.test(name)?'nvidia':/intel/i.test(name)?'intel':'';
+      gpuRows.push({id:typeof g.id==='string'?g.id:'gpu:'+i,name:name.slice(0,120),vendor:vendor,usage:u,temp:t,index:i});
+    }
+    var display=gpuRows;
+    if(m&&Array.isArray(m.gpu_display_ids)&&m.gpu_display_ids.length){
+      var selected=gpuRows.filter(function(g){return m.gpu_display_ids.indexOf(g.id)>=0;});
+      if(selected.length)display=selected;
     }
     var ct = (m && m.cpu) ? finiteNum(m.cpu.temp_c) : null;
     var temp = ct;
@@ -1527,7 +1557,8 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
       cpuTemp: ct,
       gpuTemp: gt,
       idle: (m && m.activity) ? finiteNum(m.activity.idle_s) : null,
-      gpuName: gn,
+      gpuName: display.length?display.map(function(g){return g.name;}).join(" / "):gn,
+      gpuDisplay:display, gpuCount:gpuRows.length,
       gpuStatus: (m && typeof m.gpu_status === 'string') ? m.gpu_status : '',
       cpuTempSource: (m && typeof m.cpu_temp_source === 'string') ? m.cpu_temp_source : '',
       seq: m ? m.seq : null,
@@ -1666,6 +1697,50 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
     card.classList.toggle('warn', isWarn);
     card.classList.toggle('na', !hasU && !hasT);
   }
+  var gpuDetailKey='',gpuDetailNodes=[],lastGpuDisplay=[];
+  function gpuShortLabel(g){
+    var vendor={amd:'AMD',nvidia:'NVIDIA',intel:'Intel'}[g.vendor]||'';
+    return 'GPU '+g.index+(vendor?' · '+vendor:'');
+  }
+  function renderGpu(m,sim){
+    var card=byId('pcCardGpu'),host=byId('multiGpuRows'),grid=card.parentElement;
+    var rows=m&&Array.isArray(m.gpuDisplay)?m.gpuDisplay:[];
+    if(sim)lastGpuDisplay=[];
+    else if(m)lastGpuDisplay=rows;
+    else rows=lastGpuDisplay.map(function(g){return {id:g.id,name:g.name,vendor:g.vendor,index:g.index,usage:null,temp:null};});
+    var multi=rows.length>1;
+    card.classList.toggle('multi-gpu',multi);grid.classList.toggle('has-multi-gpu',multi);
+    grid.style.setProperty('--gpu-flex',Math.min(3,Math.max(2,rows.length))+'fr');
+    host.hidden=!multi;
+    if(!multi){
+      var g=rows[0];
+      byId('pcGpuLabel').textContent=g&&m&&m.gpuCount>1?gpuShortLabel(g):'GPU';
+      byId('pcGpuLabel').title=g?g.name:'';
+      setPcCard('pcCardGpu','pcGpuVal','pcGpuTempVal','pcGpuFill',g?g.usage:m?m.gpu:null,g?g.temp:m?m.gpuTemp:null,80);
+      return;
+    }
+    card.classList.remove('hot','warn','na');
+    // Rebuild only when the visible adapter identities change, never per sample.
+    var key=JSON.stringify(rows.map(function(g){return [g.id,g.name,g.index,g.vendor];}));
+    if(key!==gpuDetailKey){
+      host.textContent='';gpuDetailNodes=[];
+      rows.forEach(function(g){
+        var row=node('div','gpu-detail'),label=node('span','gpu-label',gpuShortLabel(g)),u=node('span','gpu-usage'),t=node('span','gpu-temp'),meter=node('div','pc-meter'),fill=node('i','');
+        label.title=g.name;row.setAttribute('aria-label',g.name);meter.appendChild(fill);
+        row.appendChild(label);row.appendChild(u);row.appendChild(t);row.appendChild(meter);host.appendChild(row);
+        gpuDetailNodes.push({row:row,u:u,t:t,fill:fill});
+      });
+      gpuDetailKey=key;
+    }
+    rows.forEach(function(g,i){
+      var n=gpuDetailNodes[i],u=finiteNum(g.usage),t=finiteNum(g.temp);
+      n.u.textContent=u==null?'—':Math.round(clamp(u,0,100))+'%';
+      n.t.textContent=t==null?'—':Math.round(t)+'°C';
+      n.fill.style.width=u==null?'0%':clamp(u,0,100)+'%';
+      n.row.classList.toggle('hot',t!=null&&t>=85);
+      n.row.classList.toggle('warn',!(t!=null&&t>=85)&&((t!=null&&t>=75)||(u!=null&&u>=80)));
+    });
+  }
   function renderPc(){
     var sim = S.pc.source === 'sim';
     var off = PC.state === 'offline';
@@ -1679,7 +1754,7 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
       el.connLabel.textContent = label;
     }
     setPcCard('pcCardCpu', 'pcCpuVal', 'pcCpuTempVal', 'pcCpuFill', m ? m.cpu : null, m ? m.cpuTemp : null, 80);
-    setPcCard('pcCardGpu', 'pcGpuVal', 'pcGpuTempVal', 'pcGpuFill', m ? m.gpu : null, m ? m.gpuTemp : null, 80);
+    renderGpu(m,sim);
     var ramRow = document.getElementById('pcCardRam'), ramVal = document.getElementById('pcRamVal'), ramFill = document.getElementById('pcRamFill');
     if (ramRow && ramVal && ramFill) {
       var hasR = m && Number.isFinite(m.ram);

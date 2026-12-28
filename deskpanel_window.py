@@ -20,7 +20,7 @@ def fmt(value, unit=""):
 
 def build_dashboard(root, version, image, *, show_pair, check_update, toggle_auto,
                     toggle_startup, setup_permission, setup_driver, remove_permission,
-                    show_logs, show_control, quit_agent, hide, can_update, can_startup, layouts=None, control=None, devices=lambda:[], setup_firewall=None):
+                    show_logs, show_control, quit_agent, hide, can_update, can_startup, layouts=None, control=None, devices=lambda:[], setup_firewall=None, show_gpu_settings=None):
     root.title("DeskPanel Studio")
     root.configure(bg=BG)
     root.geometry("1120x700")
@@ -122,6 +122,7 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
     button(right,"업데이트 확인",check_update,enabled=can_update).pack(fill="x",padx=13,pady=(10,5))
     update_status=label(right,"",9,MUTED,wraplength=178,justify="left")
     update_status.pack(fill="x",padx=13)
+    if show_gpu_settings is not None:button(right,"GPU 표시 설정",show_gpu_settings).pack(fill="x",padx=13,pady=(6,2))
     button(right,"PC 제어 권한",show_control).pack(fill="x",padx=13,pady=(8,2))
     button(right,"진단 로그",show_logs).pack(fill="x",padx=13,pady=(9,9))
 
@@ -159,7 +160,9 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
             pct=vals[i];temp=temps[i]
             color="#ff817c" if (temp is not None and temp>=85) or (pct is not None and pct>=90) else "#ffd080" if (temp is not None and temp>=75) or (pct is not None and pct>=75) else ACCENT
             value.configure(text=fmt(pct,"%"),fg=TEXT if pct is None else color)
-            desc.configure(text=("온도 "+fmt(temp,"°C")) if i<2 else "메모리 사용률")
+            if i==1 and len(gpus)>1:
+                desc.configure(text="\n".join(f'{g.get("name","GPU")[:28]}  {fmt(g.get("usage_pct"),"%")} · {fmt(g.get("temp_c"),"°C")}' for g in gpus[:4]),justify="left")
+            else:desc.configure(text=("온도 "+fmt(temp,"°C")) if i<2 else "메모리 사용률")
             strip.delete("all")
             w=max(1,strip.winfo_width())
             strip.create_rectangle(0,0,w,5,fill=EDGE,width=0)

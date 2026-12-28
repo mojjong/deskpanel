@@ -73,7 +73,7 @@ def clean_action(row, verify_target=True):
     if kind=="keys":
         keys = row.get("keys")
         reverse = {v:k for k,v in KEYS.items()}
-        if not isinstance(keys,list) or not 2<=len(keys)<=4 or any(type(k) is not int or k not in reverse for k in keys):
+        if not isinstance(keys,list) or not 1<=len(keys)<=4 or any(type(k) is not int or k not in reverse for k in keys):
             raise ValueError("지원되지 않는 단축키")
         result["keys"] = parse_shortcut("+".join(reverse[k] for k in keys))
         if row.get("target_process"):result["target_process"]=process_name(row["target_process"])

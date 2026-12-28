@@ -38,6 +38,7 @@ from urllib.parse import urlsplit, parse_qs
 
 import psutil
 from deskpanel_sensors import SensorReader, needs_driver, driver_installed, helper_paths, parse_reading
+from deskpanel_gpu import GpuReader, merge_gpus, load_display_selection, save_display_selection
 from deskpanel_control import ControlService
 from deskpanel_layout import LayoutStore, MAX_LAYOUT_BYTES
 from deskpanel_desktop import LOG, init_output, WindowsInstance
@@ -382,7 +383,7 @@ def read_gpus(exe):
             if len(row) != 4:
                 continue
             idx, name, usage, temp = [field.strip() for field in row]
-            gpus.append({"id": "nvidia:" + idx, "name": name,
+            gpus.append({"id": "nvidia:" + idx, "name": name, "vendor": "nvidia",
                          "usage_pct": number(usage), "temp_c": number(temp)})
         return gpus, "ok" if gpus else "unavailable"
     except (OSError, subprocess.SubprocessError):
@@ -655,11 +656,14 @@ def describe_cpu_temp_source(source, label=None):
 
 
 class Sampler:
-    def __init__(self, stop, gpu_enabled=True, lhm_url=DEFAULT_LHM_URL, cpu_temp_enabled=True):
+    def __init__(self, stop, gpu_enabled=True, lhm_url=DEFAULT_LHM_URL, cpu_temp_enabled=True, gpu_settings=None):
         self.stop = stop
         self.lock = threading.Lock()
         self.latest = None
         self.gpus = []
+        self.gpu_reader = GpuReader()
+        self.gpu_settings = gpu_settings
+        self.gpu_display_ids = load_display_selection(gpu_settings) if gpu_settings else None
         self.gpu_status = "unavailable" if gpu_enabled else "disabled"
         self.gpu_sampled_at = None
         self.gpu_enabled = gpu_enabled
@@ -727,12 +731,25 @@ class Sampler:
     def gpu_loop(self):
         while not self.stop.is_set():
             started = time.monotonic()
-            gpus, status = read_gpus(locate_smi())
+            embedded = self.gpu_reader.read()
+            nv = [g for g in embedded if g.get("vendor")=="nvidia"]
+            fallback, status = (read_gpus(locate_smi()) if not nv or any(g.get("usage_pct") is None or g.get("temp_c") is None for g in nv) else ([], "ok"))
+            gpus = merge_gpus(embedded, fallback)
+            if gpus:status = "ok"
             with self.lock:
                 self.gpus, self.gpu_status = gpus, status
                 self.gpu_sampled_at = datetime.now(timezone.utc).isoformat()
             interval = 4 if status == "ok" else 15
             self.stop.wait(max(0.1, interval - (time.monotonic() - started)))
+
+    def set_gpu_display(self, selected):
+        with self.lock:
+            if selected is not None:
+                selected = list(dict.fromkeys(selected))
+                if not selected or not set(selected)<=set(g["id"] for g in self.gpus):
+                    raise ValueError("표시할 GPU를 다시 선택하세요.")
+            if self.gpu_settings:save_display_selection(self.gpu_settings, selected)
+            self.gpu_display_ids = selected
 
     def run(self):
         psutil.cpu_percent(interval=None)
@@ -749,6 +766,7 @@ class Sampler:
                     "cpu_temp_source": self.cpu_temp_source,
                     "memory": {"usage_pct": ram},
                     "gpus": self.gpus,
+                    "gpu_display_ids": self.gpu_display_ids,
                     "gpu_status": self.gpu_status,
                     "gpu_sampled_at": self.gpu_sampled_at,
                     "activity": {"idle_s": idle},
@@ -864,7 +882,7 @@ def main(diagnostic_output=False):
     layouts = LayoutStore(data_dir)
     threading.Thread(target=control.fill_icons,daemon=True,name="program-icons").start()
     stop = threading.Event()
-    sampler = Sampler(stop, not args.no_gpu, lhm_url=args.lhm_url, cpu_temp_enabled=not args.no_cpu_temp)
+    sampler = Sampler(stop, not args.no_gpu, lhm_url=args.lhm_url, cpu_temp_enabled=not args.no_cpu_temp, gpu_settings=data_dir/"gpu-display.json")
 
     class Handler(BaseHTTPRequestHandler):
         def reply(self, status, body, mime):
@@ -1128,6 +1146,7 @@ def main(diagnostic_output=False):
     finally:
         stop.set()
         sampler.sensor_reader.close()
+        sampler.gpu_reader.close()
         server.server_close()
         if instance:
             instance.close()

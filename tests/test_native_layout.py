@@ -163,6 +163,40 @@ def main():
             assert not page.locator(".deck").is_visible()
             print(f'PASS {w}x{h} three non-overlapping modes, read-only free control surface')
             page.close()
+        # Real metrics transport and display filtering with AMD/NVIDIA adapters.
+        from test_connection_resilience import MOCK
+        for w,h in [(844,390),(740,310),(1280,800)]:
+            page=browser.new_page(viewport={"width":w,"height":h},timezone_id="UTC")
+            page.add_init_script(MOCK.replace("gpus:[]","gpus:window.__gpuRows||[],gpu_display_ids:window.__gpuSelection||null"))
+            page.add_init_script("window.DeskPanelNative={configure(){},configureWeather(){},checkUpdate(){},unpair(){}}")
+            page.clock.install()
+            page.goto((ROOT/"index.html").as_uri())
+            page.add_script_tag(path=str(NATIVE))
+            page.evaluate("""window.__gpuRows=[{id:'/gpu-amd/0',vendor:'amd',name:'AMD Radeon',usage_pct:63,temp_c:55},{id:'/gpu-nvidia/0',vendor:'nvidia',name:'NVIDIA GeForce MX',usage_pct:0,temp_c:54}];
+                window.deskpanel.setSource('live');window.deskpanel.setView('hybrid')""")
+            page.clock.run_for(4000)
+            assert page.locator(".gpu-detail .gpu-usage").all_text_contents()==["63%","0%"]
+            assert page.locator(".gpu-detail .gpu-temp").all_text_contents()==["55°C","54°C"]
+            for mode in ("hybrid","pet"):
+                page.evaluate("m=>window.deskpanel.setView(m)",mode);page.clock.run_for(100)
+                assert page.locator("#multiGpuRows").is_visible()
+                assert page.evaluate("""() => {
+                    const gpu=document.querySelector('#multiGpuRows').getBoundingClientRect(), ram=document.querySelector('#pcCardRam').getBoundingClientRect(), panel=document.querySelector('.panel').getBoundingClientRect();
+                    const rows=[...document.querySelectorAll('.gpu-detail')].map(e=>e.getBoundingClientRect());
+                    return rows.length===2&&rows[0].bottom<=rows[1].top+1&&rows[1].bottom<=gpu.bottom+4&&ram.bottom<=panel.bottom+2;
+                }"""), (w,h,mode)
+            page.evaluate("window.__gpuRows[0].temp_c=91;window.__gpuSelection=['/gpu-nvidia/0']")
+            page.clock.run_for(4500)
+            assert not page.locator("#multiGpuRows").is_visible()
+            assert page.locator("#pcGpuVal").inner_text()=="0%"
+            assert page.locator("#pcGpuTempVal").inner_text()=="54°C"
+            assert page.evaluate("window.deskpanel.state().pc.metrics.temp")==91
+            page.evaluate("window.__gpuRows[0].usage_pct=null;window.__gpuRows[0].temp_c=null;window.__gpuSelection=null")
+            page.clock.run_for(4500)
+            assert page.locator(".gpu-detail .gpu-usage").first.inner_text()=="—"
+            assert page.locator(".gpu-detail .gpu-temp").first.inner_text()=="—"
+            page.close()
+            print(f"PASS {w}x{h} dual GPU values, display selection, all-GPU heat, unavailable sensors and layout")
         browser.close()
 if __name__ == '__main__': main()
 

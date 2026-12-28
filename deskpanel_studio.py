@@ -49,47 +49,93 @@ def sync_status(row, revision, approved):
 def shortcut_from_key(key, modifiers):
     key=str(key).upper()
     if key in ("CONTROL_L","CONTROL_R","SHIFT_L","SHIFT_R","ALT_L","ALT_R","META_L","META_R","SUPER_L","SUPER_R"): return None
-    if key.startswith("KP_") and key[3:].isdigit():key=key[3:]
+    if key.startswith("KP_") and key[3:].isdigit():key="NUM"+key[3:]
+    aliases={"RETURN":"ENTER","ESCAPE":"ESC","PRIOR":"PAGEUP","NEXT":"PAGEDOWN",
+             "KP_ENTER":"ENTER","KP_ADD":"NUMADD","KP_SUBTRACT":"NUMSUBTRACT",
+             "KP_MULTIPLY":"NUMMULTIPLY","KP_DIVIDE":"NUMDIVIDE","KP_DECIMAL":"NUMDECIMAL"}
+    key=aliases.get(key,key)
     parts=[m for m in ("CTRL","ALT","SHIFT","WIN") if m in modifiers]+[key]
     value="+".join(parts)
-    parse_shortcut(value)  # Same allowlist as execution; no global hooks or key logging.
+    parse_shortcut(value)
     return value
 
 def capture_shortcut(parent):
-    win=popup(parent);win.title("단축키 입력");win.transient(parent.winfo_toplevel());win.resizable(False,False)
-    ttk.Label(win,text="입력 칸을 클릭한 뒤 원하는 키 조합을 누르세요.",padding=12).pack()
-    value=tk.StringVar();hint=tk.StringVar(value="예: Ctrl + Shift + S (Windows 키 제외)")
-    field=ttk.Entry(win,textvariable=value,state="readonly",width=35,justify="center")
+    from deskpanel_control import KEYS, KEY_NAMES, MODIFIERS
+    win=popup(parent);win.title("단축키 등록");win.transient(parent.winfo_toplevel());win.resizable(False,False)
+    ttk.Label(win,text="직접 입력 또는 수동 지정",padding=12).pack()
+    value=tk.StringVar();hint=tk.StringVar(value="입력 칸을 클릭한 뒤 키를 누르세요.")
+    method=tk.StringVar(value="capture")
+    modes=ttk.Frame(win);modes.pack(padx=14,pady=4)
+    ttk.Radiobutton(modes,text="직접 입력",value="capture",variable=method,command=lambda:change_method()).pack(side="left",padx=8)
+    ttk.Radiobutton(modes,text="수동 지정",value="manual",variable=method,command=lambda:change_method()).pack(side="left",padx=8)
+    field=ttk.Entry(win,textvariable=value,state="readonly",width=39,justify="center")
     field.pack(padx=14,pady=4,ipady=10)
-    ttk.Label(win,textvariable=hint,wraplength=360,padding=10).pack()
+    manual=ttk.Frame(win)
+    manual.columnconfigure(0,weight=1)
+    modifiers={m:tk.BooleanVar(win) for m in ("CTRL","ALT","SHIFT")}
+    toggles=ttk.Frame(manual);toggles.grid(row=0,column=0,pady=(0,6))
+    for m,var in modifiers.items():ttk.Checkbutton(toggles,text=m,variable=var,command=lambda:manual_changed()).pack(side="left",padx=7)
+    key_var=tk.StringVar(win,value="1")
+    selector=ttk.Combobox(manual,textvariable=key_var,values=[k for k in KEYS if k not in MODIFIERS],state="readonly",width=20)
+    selector.grid(row=1,column=0);selector.bind("<<ComboboxSelected>>",lambda _:manual_changed())
+    ttk.Label(win,textvariable=hint,wraplength=380,padding=10).pack()
     buttons=ttk.Frame(win);buttons.pack(pady=(0,12))
     result=[]
-    def press(event):
-        mods=set()
-        key=event.keysym
-        if os.name=="nt":
-            import ctypes
-            for m,keys in (("CTRL",(0x11,)),("ALT",(0x12,)),("SHIFT",(0x10,)),("WIN",(0x5B,0x5C))):
-                if any(ctypes.windll.user32.GetKeyState(k)&0x8000 for k in keys):mods.add(m)
-            vk=event.keycode
-            if 0x30<=vk<=0x39 or 0x41<=vk<=0x5A:key=chr(vk)
-            elif 0x70<=vk<=0x7B:key="F"+str(vk-0x70+1)
-            elif 0x60<=vk<=0x69:key=str(vk-0x60)
-        else:
-            if event.state&0x4:mods.add("CTRL")
-            if event.state&0x1:mods.add("SHIFT")
-            if event.state&(0x8|0x20000):mods.add("ALT")
+    def update_combo(key,mods):
         try:
             combo=shortcut_from_key(key,mods)
             if combo is not None:value.set(combo);hint.set("입력 완료 · 등록을 누르세요.");ok.configure(state="normal")
         except ValueError as e:
             value.set("");hint.set(str(e));ok.configure(state="disabled")
+    def manual_changed():
+        update_combo(key_var.get(),{m for m,v in modifiers.items() if v.get()})
+    def change_method():
+        if method.get()=="manual":
+            manual.pack(before=buttons,fill="x",padx=14,pady=5)
+            manual_changed();selector.focus_set()
+        else:
+            manual.pack_forget();value.set("");hint.set("예: Alt + 1 또는 F5");ok.configure(state="disabled");field.focus_force()
+    def windows_modifiers():
+        import ctypes
+        u=ctypes.windll.user32
+        return {m for m,keys in (("CTRL",(0x11,)),("ALT",(0x12,)),("SHIFT",(0x10,)),("WIN",(0x5B,0x5C)))
+                if any((u.GetKeyState(k)|u.GetAsyncKeyState(k))&0x8000 for k in keys)}
+    def press(event):
+        if method.get()!="capture":return "break"
+        mods=set()
+        if event.state&0x4:mods.add("CTRL")
+        if event.state&0x1:mods.add("SHIFT")
+        if event.state&(0x8|0x20000):mods.add("ALT")
+        key=event.keysym
+        if os.name=="nt":
+            mods.update(windows_modifiers())
+            key=KEY_NAMES.get(event.keycode,key) if event.keycode not in MODIFIERS.values() else key
+        update_combo(key,mods)
         return "break"
     def accept():
         if value.get():result.append(value.get());win.destroy()
     ok=ttk.Button(buttons,text="등록",command=accept,state="disabled");ok.pack(side="left",padx=4)
     ttk.Button(buttons,text="취소",command=win.destroy).pack(side="left")
     field.bind("<KeyPress>",press)
+    if os.name=="nt":
+        # Tk may lose WM_SYSKEYDOWN (Alt+number). Poll only while the local
+        # capture field has focus; never install a global keyboard hook.
+        import ctypes
+        previous=set();poll_job=None
+        def poll():
+            nonlocal previous,poll_job
+            if method.get()=="capture" and win.focus_get()==field:
+                u=ctypes.windll.user32
+                down={vk for vk in KEY_NAMES if KEY_NAMES[vk] not in MODIFIERS and u.GetAsyncKeyState(vk)&0x8000}
+                rising=down-previous
+                if len(rising)==1:update_combo(KEY_NAMES[next(iter(rising))],windows_modifiers())
+                previous=down
+            else:previous=set()
+            poll_job=win.after(25,poll)
+        def stop_poll(event):
+            if event.widget==win and poll_job is not None:win.after_cancel(poll_job)
+        win.bind("<Destroy>",stop_poll,add="+")
+        poll_job=win.after(25,poll)
     center_dialog(win,parent);win.wait_visibility() if not win.winfo_ismapped() else None;win.grab_set();field.focus_force();parent.wait_window(win)
     return result[0] if result else None
 

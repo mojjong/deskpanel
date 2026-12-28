@@ -25,11 +25,21 @@ with TemporaryDirectory() as tmp:
     assert s2.status(d)["allowed"] and any(a["pro"] for a in s2.status(d)["actions"])
     s2.set_approved([],False)
     assert s2.run(d,req)[0]==403
-    for bad in ("WIN+R","ALT+F4","CTRL+INVALID","CTRL+S+T"):
+    for bad in ("WIN+R","ALT+F4","CTRL+INVALID","CTRL+S+T","CTRL+ALT+DELETE","CTRL+SHIFT+ESC","ALT","CTRL+CTRL+S"):
         try: parse_shortcut(bad)
         except ValueError: pass
         else: raise AssertionError(bad)
     assert parse_shortcut("CTRL+S")==[0x11,0x53]
+    assert parse_shortcut("ALT+1")==[0x12,0x31]
+    assert parse_shortcut("F5")==[0x74]
+    assert parse_shortcut("NUM1")==[0x61]
+    assert parse_shortcut("LEFT")==[0x25]
+    assert parse_shortcut("ENTER")==[0x0D]
+    assert parse_shortcut("ALT+CTRL+1")==[0x11,0x12,0x31]
+    from deskpanel_profiles import clean_action
+    for shortcut in ("ALT+1","F5","NUM1","SPACE","LEFT","ENTER","ESC","TAB","A","1"):
+        row=clean_action({"id":"custom_0000000000000001","kind":"keys","label":"test","keys":parse_shortcut(shortcut)})
+        assert row["keys"]==parse_shortcut(shortcut)
 print("PASS control approval, whitelist, macro limits, replay/rate limit, persisted settings")
 
 with TemporaryDirectory() as tmp:

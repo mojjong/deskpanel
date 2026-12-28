@@ -88,5 +88,39 @@ class SensorTests(unittest.TestCase):
             with self.assertRaises(RuntimeError): s.install_driver()
             run.assert_not_called()
 
+class GpuTests(unittest.TestCase):
+    def test_multi_gpu_merge_and_selection(self):
+        from deskpanel_gpu import parse_gpu_rows,merge_gpus,load_display_selection,save_display_selection
+        import json
+        amd={"id":"/gpu-amd/0","vendor":"amd","name":"AMD Radeon","usage_pct":63,"temp_c":55}
+        nv={"id":"/gpu-nvidia/0","vendor":"nvidia","name":"NVIDIA GeForce MX","usage_pct":None,"temp_c":None}
+        smi={"id":"nvidia:0","vendor":"nvidia","name":"NVIDIA GeForce MX","usage_pct":0,"temp_c":54}
+        rows=parse_gpu_rows(json.dumps({"gpus":[amd,nv,amd]}))
+        self.assertEqual(len(rows),2)
+        result=merge_gpus(rows,[smi])
+        self.assertEqual([g["usage_pct"] for g in result],[63,0])
+        self.assertEqual([g["temp_c"] for g in result],[55,54])
+        self.assertEqual(merge_gpus(rows[:1],[smi])[1]["id"],"nvidia:0")
+        self.assertEqual(parse_gpu_rows(json.dumps({"gpus":[dict(amd,usage_pct=999,temp_c=None)]}))[0]["usage_pct"],None)
+        self.assertIsNone(parse_gpu_rows('invalid'))
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"gpu-display.json"
+            self.assertIsNone(load_display_selection(path))
+            sampler=agent.Sampler(__import__("threading").Event(),gpu_settings=path)
+            sampler.gpus=result
+            sampler.set_gpu_display([amd["id"]])
+            self.assertEqual(load_display_selection(path),[amd["id"]])
+            with self.assertRaises(ValueError):sampler.set_gpu_display([])
+            sampler.set_gpu_display(None)
+            self.assertIsNone(load_display_selection(path))
+    @unittest.skipUnless(os.name=="nt","Windows helper integration")
+    def test_packaged_gpu_protocol(self):
+        import subprocess
+        from deskpanel_gpu import parse_gpu_rows
+        for exe in (Path("build/sensors/DeskPanelSensors.exe"),Path("build/sensors/framework/DeskPanelSensors.exe")):
+            if exe.is_file():
+                p=subprocess.run([str(exe),"--gpu-once"],capture_output=True,text=True,errors="replace",timeout=35,check=True)
+                self.assertIsNotNone(parse_gpu_rows(p.stdout.strip().splitlines()[-1]),p.stdout)
+
 if __name__ == "__main__": unittest.main()
 

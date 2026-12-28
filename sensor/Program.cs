@@ -37,6 +37,67 @@ static void Emit(double? temp, string? label, string status) {
     Console.WriteLine(JsonSerializer.Serialize(new { temp_c = temp, label, status }));
     Console.Out.Flush();
 }
+// GPU-only process deliberately stays at the agent's normal privilege level.
+// Do not enable GPU access in the elevated CPU bridge or change its contract.
+static bool IsGpu(IHardware h) => h.HardwareType == HardwareType.GpuAmd ||
+    h.HardwareType == HardwareType.GpuNvidia || h.HardwareType == HardwareType.GpuIntel;
+static double? GpuValue(IEnumerable<ISensor> sensors, SensorType type, Func<string, int> rank, float min, float max) {
+    var best = sensors.Where(s => s.SensorType == type && rank(s.Name) < 99 && s.Value.HasValue &&
+                !float.IsNaN(s.Value.Value) && !float.IsInfinity(s.Value.Value) && s.Value.Value >= min && s.Value.Value <= max)
+        .OrderBy(s => rank(s.Name)).ThenByDescending(s => s.Value).FirstOrDefault();
+    return best?.Value;
+}
+static int GpuLoadRank(string name) {
+    var n = name.ToLowerInvariant();
+    if (n == "gpu core" || n == "gpu total" || n == "gpu utilization") return 0;
+    if (n.Contains("3d") || n.Contains("graphics") || n.Contains("compute") || n.Contains("gpu core")) return 1;
+    return 99; // memory controller, video engine and fan are not GPU core load
+}
+static int GpuTempRank(string name) {
+    var n = name.ToLowerInvariant();
+    if (n == "gpu core" || n == "gpu temperature" || n == "gpu edge") return 0;
+    if (n.Contains("hot spot") || n.Contains("hotspot") || n.Contains("junction")) return 1;
+    if (n.Contains("core") || n.Contains("graphics")) return 2;
+    return 99; // VRAM temperature is not GPU die temperature
+}
+static object[] GpuRead(Computer c) {
+    var rows = new List<object>();
+    foreach (var h in c.Hardware.Where(IsGpu)) {
+        var vendor = h.HardwareType == HardwareType.GpuAmd ? "amd" : h.HardwareType == HardwareType.GpuNvidia ? "nvidia" : "intel";
+        double? load = null, temp = null;
+        try {
+            h.Update();
+            load = GpuValue(h.Sensors, SensorType.Load, GpuLoadRank, 0, 100);
+            temp = GpuValue(h.Sensors, SensorType.Temperature, GpuTempRank, 1, 125);
+        } catch { }
+        rows.Add(new { id = h.Identifier.ToString(), name = h.Name, vendor, usage_pct = load, temp_c = temp });
+    }
+    return rows.ToArray();
+}
+if (args.Contains("--gpu-once") || (args.Length == 2 && args[0] == "--gpu-parent")) {
+    bool gpuOnce = args.Contains("--gpu-once");
+    Process? gpuParent = null;
+    if (!gpuOnce) {
+        if (!int.TryParse(args[1], out var gpuPid)) return 2;
+        try { gpuParent = Process.GetProcessById(gpuPid); } catch { return 2; }
+    }
+    Computer? gpuComputer = null;
+    try {
+        gpuComputer = new Computer();
+        gpuComputer.Open();
+        gpuComputer.IsGpuEnabled = true;
+        Thread.Sleep(500);
+        do {
+            try { Console.WriteLine(JsonSerializer.Serialize(new { gpus = GpuRead(gpuComputer) })); }
+            catch { Console.WriteLine("{\"gpus\":[]}"); }
+            Console.Out.Flush();
+            if (gpuOnce || gpuParent!.HasExited) break;
+            Thread.Sleep(4000);
+        } while (!gpuParent!.HasExited);
+    } catch { Console.WriteLine("{\"gpus\":[]}"); Console.Out.Flush(); }
+    finally { try { gpuComputer?.Close(); } catch { } gpuParent?.Dispose(); }
+    return 0;
+}
 if (args.Contains("--self-test")) {
     var x = Pick(new (string, float?)[] { ("Core #1", 85), ("CPU Package", 63), ("Core #2", null), ("broken", float.NaN) });
     var y = Pick(new (string, float?)[] { ("CPU Package", 0), ("Core", null), ("CPU Core #1 Distance to TjMax", 50) });
@@ -157,3 +218,4 @@ internal static class Native {
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
     internal static void HideConsole() { var h = GetConsoleWindow(); if (h != IntPtr.Zero) ShowWindow(h, 0); }
 }
+

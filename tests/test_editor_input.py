@@ -20,11 +20,13 @@ assert "마지막 설정 적용됨" in sync_status({"live":False,"ack":2},2,True
 assert shortcut_from_key("s",{"SHIFT","CTRL"})=="CTRL+SHIFT+S"
 assert shortcut_from_key("F8",{"ALT"})=="ALT+F8"
 assert shortcut_from_key("Control_L",{"CTRL"}) is None
-assert shortcut_from_key("KP_3",{"CTRL"})=="CTRL+3"
-for k,mods in [("F4",{"ALT"}),("r",{"WIN"}),("s",set()),("Tab",{"CTRL"})]:
+assert shortcut_from_key("KP_3",{"CTRL"})=="CTRL+NUM3"
+for k,mods in [("F4",{"ALT"}),("r",{"WIN"}),("Delete",{"CTRL","ALT"}),("Escape",{"CTRL","SHIFT"})]:
     try:shortcut_from_key(k,mods)
     except ValueError:pass
     else:raise AssertionError((k,mods))
+for k,mods,expected in [("1",{"ALT"},"ALT+1"),("F5",set(),"F5"),("Left",set(),"LEFT"),("space",set(),"SPACE"),("Return",set(),"ENTER"),("Escape",set(),"ESC"),("Tab",set(),"TAB"),("z",set(),"Z"),("KP_1",set(),"NUM1")]:
+    assert shortcut_from_key(k,mods)==expected
 if os.name=="nt":
     with patch("deskpanel_studio.windows_choose_file",return_value="selected.lnk") as picker:
         assert choose_program(None,"C:/Program Files")=="selected.lnk"
@@ -124,6 +126,23 @@ if os.name=="nt":
             assert layouts.get(did)["layout"]["auto_profile"] is False
             auto.invoke();b("저장 및 동기화").invoke();root.update()
             assert layouts.get(did)["layout"]["auto_profile"] is True
+            # Real Tk manual registration handles Alt+1 even when WM_SYSKEYDOWN
+            # is swallowed by Windows. No key events are sent to other programs.
+            from deskpanel_studio import capture_shortcut
+            capture_errors=[]
+            def manual_alt():
+                win=next((w for w in children(outer) if isinstance(w,tk.Toplevel) and w.title()=="단축키 등록"),None)
+                try:
+                    assert win is not None
+                    next(w for w in children(win) if isinstance(w,ttk.Radiobutton) and w.cget("text")=="수동 지정").invoke()
+                    next(w for w in children(win) if isinstance(w,ttk.Checkbutton) and w.cget("text")=="ALT").invoke()
+                    combo=next(w for w in children(win) if isinstance(w,ttk.Combobox));combo.set("1");combo.event_generate("<<ComboboxSelected>>")
+                    next(w for w in children(win) if isinstance(w,ttk.Button) and w.cget("text")=="등록").invoke()
+                except BaseException as exc:
+                    capture_errors.append(exc)
+                    if win and win.winfo_exists():win.destroy()
+            root.after(250,manual_alt)
+            assert capture_shortcut(outer)=="ALT+1" and not capture_errors,capture_errors
             # Exercise the actual gallery and confirmation dialog, not just mocked editor callbacks.
             from deskpanel_studio import choose_button_icon
             from deskpanel_dialog import work_area, messagebox

@@ -38,20 +38,30 @@ POWER = {
 CONFIRM_POWER = {"power_shutdown","power_restart"}
 CONFIRM_TTL = 30
 ID = re.compile(r"^[a-z0-9_]{1,48}$")
-KEYS = {"CTRL":0x11,"ALT":0x12,"SHIFT":0x10,"WIN":0x5B,
+MODIFIERS = {"CTRL":0x11,"ALT":0x12,"SHIFT":0x10,"WIN":0x5B}
+KEYS = {**MODIFIERS,
         **{chr(k): k for k in range(0x41,0x5B)}, **{str(k):0x30+k for k in range(10)},
-        **{"F"+str(k):0x6f+k for k in range(1,13)}}
+        **{"F"+str(k):0x6f+k for k in range(1,13)},
+        **{"NUM"+str(k):0x60+k for k in range(10)},
+        "NUMMULTIPLY":0x6A,"NUMADD":0x6B,"NUMSUBTRACT":0x6D,"NUMDECIMAL":0x6E,"NUMDIVIDE":0x6F,
+        "BACKSPACE":0x08,"TAB":0x09,"ENTER":0x0D,"ESC":0x1B,"SPACE":0x20,
+        "PAGEUP":0x21,"PAGEDOWN":0x22,"END":0x23,"HOME":0x24,
+        "LEFT":0x25,"UP":0x26,"RIGHT":0x27,"DOWN":0x28,"INSERT":0x2D,"DELETE":0x2E}
+KEY_NAMES = {v:k for k,v in KEYS.items()}
+EXTENDED_KEYS = {0x21,0x22,0x23,0x24,0x25,0x26,0x27,0x28,0x2D,0x2E,0x6F}
 
 def parse_shortcut(text):
     parts=[p.strip().upper() for p in text.split("+")]
-    if not 2 <= len(parts) <= 4 or len(set(parts))!=len(parts) or not all(p in KEYS for p in parts):
-        raise ValueError("예: CTRL+SHIFT+S")
-    if any(p not in ("CTRL","ALT","SHIFT","WIN") for p in parts[:-1]) or parts[-1] in ("CTRL","ALT","SHIFT","WIN"):
-        raise ValueError("수정 키 + 마지막 일반 키 형식")
-    # No OS launch shell, security shortcuts, or arbitrary text input.
-    if "WIN" in parts or ("ALT" in parts and parts[-1] in ("F4","F2")):
-        raise ValueError("Windows 키 및 시스템 종료 단축키는 지원하지 않습니다.")
-    return [KEYS[p] for p in parts]
+    aliases={"CONTROL":"CTRL","RETURN":"ENTER","ESCAPE":"ESC","PGUP":"PAGEUP","PGDN":"PAGEDOWN","DEL":"DELETE"}
+    parts=[aliases.get(p,p) for p in parts]
+    if not 1 <= len(parts) <= 4 or len(set(parts))!=len(parts) or not all(p in KEYS for p in parts):
+        raise ValueError("지원 키: A~Z, 0~9, F1~F12, 방향키, NUM0~9 등")
+    if any(p not in MODIFIERS for p in parts[:-1]) or parts[-1] in MODIFIERS:
+        raise ValueError("보조키 없이 일반 키 하나 또는 보조키 + 일반 키")
+    mods=set(parts[:-1]);last=parts[-1]
+    if "WIN" in mods or ("ALT" in mods and last in ("F4","F2")) or ({"CTRL","ALT"}<=mods and last=="DELETE") or ({"CTRL","SHIFT"}<=mods and last=="ESC") or ("CTRL" in mods and last=="ESC"):
+        raise ValueError("Windows 키 및 시스템 보안/종료 단축키는 지원하지 않습니다.")
+    return [MODIFIERS[m] for m in ("CTRL","ALT","SHIFT") if m in mods]+[KEYS[last]]
 
 def normal_windows():
     if os.name!="nt": return False
@@ -63,10 +73,10 @@ def send_keys(keys):
     pushed=[]
     try:
         for key in keys:
-            u.keybd_event(key,0,0,0); pushed.append(key)
+            u.keybd_event(key,0,1 if key in EXTENDED_KEYS else 0,0); pushed.append(key)
     finally:
         for key in reversed(pushed):
-            u.keybd_event(key,0,2,0)
+            u.keybd_event(key,0,2 | (1 if key in EXTENDED_KEYS else 0),0)
 
 def execute(action):
     if not normal_windows(): raise RuntimeError("Windows 일반 권한 실행 필요")

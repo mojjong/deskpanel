@@ -4,23 +4,30 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰으로 확인하고, 프로그램 실행·단축키·전원 제어를 수행하세요. 펫, 하이브리드, 컨트롤 화면과 USB/Wi-Fi/Tailscale 연결을 지원합니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.41-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.41)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.42-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.42)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpanel/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpanel/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.41**
+현재 공개 베타: **v0.5.0-beta.42**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.41/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.41/DeskPanel.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.42/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.42/DeskPanel.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpanel/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpanel/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
+
+## beta.42 · 멀티 GPU 및 단축키 등록
+
+- 일반 권한 LibreHardwareMonitor GPU 센서 수집으로 AMD·Intel·NVIDIA 어댑터를 개별 표시합니다. NVIDIA는 기존 nvidia-smi 경로로 누락 값을 보완합니다. GPU 온도/사용률은 장치·드라이버 지원 범위에 따라 일부 미지원일 수 있습니다.
+- PC Studio 대시보드 → GPU 표시 설정에서 앱에 표시할 어댑터를 선택할 수 있습니다. 기본은 자동 전체 표시이며, 펫 발열 판단은 표시 선택과 무관하게 모든 GPU의 최댓값을 사용합니다. GPU 번호는 DeskPanel 수집 순서로 Windows 작업 관리자와 다를 수 있습니다.
+- 단축키 직접 입력의 Alt 감지를 보강하고 수동 지정 방식을 추가했습니다. F1~F12, 문자/숫자, 방향키, Enter/Space/Esc/Tab 및 숫자패드(NUM0~9, 연산키) 단독 입력과 Ctrl/Alt/Shift 조합을 지원합니다.
+- Windows 키 및 시스템 보안/종료 조합은 기존처럼 제한합니다. 기존 등록 단축키 및 프로필은 유지됩니다.
 
 ## beta.41 · PC 버튼 편집 편의 개선
 

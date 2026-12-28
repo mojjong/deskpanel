@@ -472,10 +472,35 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
     connection = "\n".join(f"{label}  {url}" for label,url in connection_urls if label in ("Tailscale","LAN")) or "\n".join(url for _,url in connection_urls[:1])
     # Limit the dashboard to two addresses; the QR selector lists all adapters.
     connection="\n".join(connection.splitlines()[:2])
+    def show_gpu_settings():
+        if sampler is None:return
+        with sampler.lock:
+            rows=[dict(g) for g in sampler.gpus];selected=sampler.gpu_display_ids
+        if not rows:
+            messagebox.showinfo("GPU 표시 설정","아직 감지된 GPU가 없습니다. 잠시 후 다시 확인하세요.",parent=root);return
+        win=popup(root);win.title("GPU 표시 설정");win.transient(root)
+        ttk.Label(win,text="앱에 표시할 GPU를 선택하세요. 발열 감지는 모든 GPU를 사용합니다.",padding=12,wraplength=460).pack()
+        area=ttk.Frame(win);area.pack(fill="both",expand=True,padx=14,pady=4)
+        checks=[]
+        for g in rows:
+            var=tk.BooleanVar(win,value=selected is None or g["id"] in selected)
+            checks.append((g["id"],var))
+            name=g["name"]
+            ttk.Checkbutton(area,text=name,variable=var).pack(anchor="w",pady=3)
+        def save_selection(ids):
+            try:sampler.set_gpu_display(ids)
+            except (OSError,ValueError) as e:messagebox.showerror("GPU 표시 설정",str(e),parent=win);return
+            win.destroy()
+        footer=ttk.Frame(win);footer.pack(pady=12)
+        ttk.Button(footer,text="모두 자동 표시",command=lambda:save_selection(None)).pack(side="left",padx=4)
+        ttk.Button(footer,text="선택 적용",command=lambda:save_selection([gid for gid,var in checks if var.get()])).pack(side="left",padx=4)
+        ttk.Button(footer,text="취소",command=win.destroy).pack(side="left",padx=4)
+        center_dialog(win,root);win.grab_set()
+
     dashboard=build_dashboard(root,VERSION,root_photo,show_pair=show_pair,check_update=lambda:check(True),
         toggle_auto=toggle,toggle_startup=toggle_startup,setup_permission=lambda:setup_permission(True),
         setup_driver=lambda:setup_driver(True),remove_permission=lambda:setup_permission(True,True),
-        show_logs=show_logs,show_control=show_control,quit_agent=quit_agent,hide=hide_dashboard,can_update=can_update,can_startup=can_startup,layouts=layouts,control=control,devices=devices,setup_firewall=setup_firewall)
+        show_logs=show_logs,show_control=show_control,quit_agent=quit_agent,hide=hide_dashboard,can_update=can_update,can_startup=can_startup,layouts=layouts,control=control,devices=devices,setup_firewall=setup_firewall,show_gpu_settings=show_gpu_settings)
     def refresh_dashboard():
         if exiting: return
         if root.state()!="withdrawn":

@@ -77,6 +77,34 @@ if os.name=="nt":
             icon_row=layouts.get(did)["layout"]["pages"][0]["hybrid"][0]
             assert icon_row["icon_mode"]=="library" and icon_row["icon_key"]=="star",icon_row
             assert icon_row["icon_tint"]=="#f87171" and icon_row["icon_scale"]=="large",icon_row
+            # Exercise the actual gallery and confirmation dialog, not just mocked editor callbacks.
+            from deskpanel_studio import choose_button_icon
+            from deskpanel_dialog import work_area, messagebox
+            errors=[]
+            def interact_gallery():
+                win=next((w for w in children(outer) if isinstance(w,tk.Toplevel) and w.title()=="아이콘 모음"),None)
+                try:
+                    assert win is not None
+                    l,t,r,bounds=work_area(outer)
+                    assert abs(win.winfo_rootx()+win.winfo_width()/2-(l+r)/2)<40
+                    assert abs(win.winfo_rooty()+win.winfo_height()/2-(t+bounds)/2)<50
+                    assert not any(isinstance(w,tk.Label) and "192종" in w.cget("text") for w in children(win))
+                    search=next(w for w in children(win) if type(w)==tk.Entry)
+                    search.insert(0,"다운로드")
+                    next(w for w in children(win) if isinstance(w,tk.Button) and w.cget("text")=="다운로드").invoke()
+                    next(w for w in children(win) if isinstance(w,tk.Button) and w.cget("text")=="선택 적용").invoke()
+                except BaseException as exc:
+                    errors.append(exc)
+                    if win and win.winfo_exists():win.destroy()
+            root.after(220,interact_gallery)
+            picked=choose_button_icon(outer,tmp,preview_name="다운로드")
+            assert not errors,errors
+            assert picked and picked[:2]==("library","download"),picked
+            def cancel_dialog():
+                win=next(w for w in children(root) if isinstance(w,tk.Toplevel) and w.title()=="테스트 확인")
+                next(w for w in children(win) if isinstance(w,tk.Button) and w.cget("text")=="취소").invoke()
+            root.after(120,cancel_dialog)
+            assert not messagebox.askyesno("테스트 확인","실행할까요?",parent=outer)
             # Restore a portable profile via actual PC editor callbacks. Review is
             # mocked to avoid a blocking interactive prompt on CI; no app executes.
             from deskpanel_profiles import make_backup,write_json,read_json

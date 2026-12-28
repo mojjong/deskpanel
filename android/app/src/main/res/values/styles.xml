@@ -3,9 +3,20 @@
         <item name="android:windowBackground">#000000</item>
         <item name="android:statusBarColor">#000000</item>
         <item name="android:navigationBarColor">#000000</item>
-        <item name="android:colorAccent">#74d8be</item>
+        <item name="android:colorAccent">#80E7CC</item>
+        <item name="android:alertDialogTheme">@style/DeskPanelDialogTheme</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
     </style>
+    <style name="DeskPanelDialogTheme" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#80E7CC</item>
+        <item name="android:colorBackgroundFloating">#17282E</item>
+        <item name="android:colorBackground">#17282E</item>
+        <item name="android:textColorPrimary">#EAF6F4</item>
+        <item name="android:textColorSecondary">#9EB7BA</item>
+        <item name="android:windowMinWidthMajor">44%</item>
+        <item name="android:windowMinWidthMinor">82%</item>
+    </style>
 </resources>
+

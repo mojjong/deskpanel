@@ -4,23 +4,31 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰으로 확인하고, 프로그램 실행·단축키·전원 제어를 수행하세요. 펫, 하이브리드, 컨트롤 화면과 USB/Wi-Fi/Tailscale 연결을 지원합니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.38-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.38)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.39-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.39)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpanel/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpanel/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.38**
+현재 공개 베타: **v0.5.0-beta.39**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.38/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.38/DeskPanel.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.39/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.39/DeskPanel.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpanel/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpanel/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
+
+## beta.39 · 아이콘 모음과 편집 화면 디자인 통일
+
+- Windows와 Android 아이콘 모음을 다크 틸 테마로 재설계했습니다. 개수 안내를 제거하고 카테고리 탭, 검색, 중앙 페이지 이동, 실제 버튼 이름·배경색을 사용하는 미리보기, 색상·크기 선택을 제공합니다.
+- 창 크기에 따라 아이콘 목록의 행·열과 표시 개수가 자동 조절됩니다. 즐겨찾기·최근 사용 및 라이선스 고지는 유지됩니다.
+- PC 버튼 편집의 입력창·콤보박스·선택/저장 버튼과 앱 버튼 편집 화면을 같은 디자인으로 맞췄습니다.
+- DeskPanel 자체 PC 팝업은 소유 창의 모니터 작업 영역 중앙에 표시하고, 확인·경고·이름 입력창도 다크 테마로 제공합니다. Android 자체 팝업은 화면 중앙 다크 테마를 사용합니다. Windows 탐색기, 색상 선택기, UAC 및 Android OS 허용/설치 창은 시스템이 소유하는 기본 UI입니다.
+- 기존 페어링과 프로필을 유지하며 두 플랫폼을 함께 업데이트할 수 있습니다.
 
 ## beta.38 · 새 브랜드와 192종 아이콘
 

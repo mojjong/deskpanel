@@ -87,3 +87,9 @@ for invalid in ({"icon_key":"__proto__"},{"icon_tint":"url(x)"},{"icon_scale":{}
     except ValueError:pass
     else:raise AssertionError(invalid)
 print("PASS 192 bundled icons, license parity, search/name rules, PNG priority, custom color/size persistence and backup")
+
+from deskpanel_dialog import centered_bounds
+assert centered_bounds((0,0,1920,1040),720,400)==(600,320,720,400)
+assert centered_bounds((-1920,0,0,1040),720,400)==(-1320,320,720,400)
+assert centered_bounds((50,60,650,480),900,500)==(50,60,600,420)
+print("PASS popup center, negative-coordinate monitors and work-area clamping")

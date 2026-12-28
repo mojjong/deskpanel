@@ -30,7 +30,8 @@ def set_console(show):
 
 def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None, sampler=None, *, hidden=False, instance=None, connection_urls=(), paired_count=lambda:0, control=None, devices=lambda:[], layouts=None, rename_device=lambda did,name:False, revoke_device=lambda did:False, routes=lambda:[]):
     import tkinter as tk
-    from tkinter import ttk, messagebox
+    from deskpanel_dialog import popup, askstring, configure_theme, messagebox, center_dialog
+    from tkinter import ttk
     import pystray
     from PIL import ImageTk
     from deskpanel_icon import make_icon
@@ -43,6 +44,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
 
     root=tk.Tk()
     root.withdraw()
+    configure_theme(root)
     root_photo=ImageTk.PhotoImage(make_icon(44), master=root)
     events=queue.Queue()
     settings=Path(data_dir)/"agent-settings.json"
@@ -129,7 +131,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         if log_window is not None and log_window.winfo_exists():
             log_window.lift()
             return
-        log_window=tk.Toplevel(root)
+        log_window=popup(root)
         log_window.title("DeskPanel · 진단 로그")
         log_window.geometry("720x400")
         output=tk.Text(log_window,bg=BG,fg=TEXT,font=("Consolas",10),wrap="word")
@@ -147,7 +149,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
             output.configure(state="disabled")
             output.see("end")
         ttk.Button(log_window,text="새로 고침",command=refresh_log).pack(pady=(0,8))
-        refresh_log()
+        refresh_log();center_dialog(log_window,root)
 
     def show_control():
         nonlocal control_window
@@ -155,7 +157,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         if control_window is not None and control_window.winfo_exists():
             control_window.lift();return
         from tkinter import filedialog, simpledialog
-        win=tk.Toplevel(root);control_window=win
+        win=popup(root);control_window=win
         win.title("DeskPanel · PC 제어 권한")
         win.geometry("710x630");win.transient(root)
         ttk.Label(win,text="원격 제어 허용 기기",font=("Segoe UI",13,"bold")).pack(anchor="w",padx=14,pady=(14,4))
@@ -186,7 +188,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         def rename_peer():
             d=selected_peer()
             if not d:return
-            name=simpledialog.askstring("기기 이름","별칭 (빈칸은 모델명 사용)",initialvalue=d["name"],parent=win)
+            name=askstring("기기 이름","별칭 (빈칸은 모델명 사용)",initialvalue=d["name"],parent=win)
             if name is not None:
                 try:rename_device(d["id"],name);refresh_peers(True)
                 except OSError as e:messagebox.showerror("기기 이름",str(e),parent=win)
@@ -230,7 +232,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
                     try:control.add(row[0],kind,row[1]);refresh()
                     except (OSError,ValueError) as e:messagebox.showerror("동작 등록",str(e),parent=win)
                 return
-            label=simpledialog.askstring("동작 이름","버튼 이름",parent=win)
+            label=askstring("동작 이름","버튼 이름",parent=win)
             if not label:return
             from deskpanel_studio import choose_program, capture_shortcut
             val=choose_program(win) if kind=="app" else capture_shortcut(win)
@@ -245,7 +247,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         ttk.Button(buttons,text="단축키 등록",command=lambda:add("keys")).pack(side="left",padx=5)
         ttk.Button(buttons,text="웹사이트 등록",command=lambda:add("website")).pack(side="left",padx=5)
         ttk.Button(buttons,text="삭제",command=remove).pack(side="left")
-        refresh()
+        refresh();center_dialog(win,root)
 
     def setup_firewall():
         nonlocal firewall_busy
@@ -284,7 +286,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
             qr_window.lift(); return
         urls=pair_urls()
         if not urls: return
-        win=tk.Toplevel(root)
+        win=popup(root)
         qr_window=win
         win.title("DeskPanel · PC 연결")
         win.transient(root)
@@ -324,12 +326,12 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         ttk.Button(win,text="새 페어링 코드",command=refresh).pack(pady=(0,6))
         ttk.Button(win,text="USB 방화벽 설정",command=setup_firewall).pack(pady=(0,6))
         ttk.Button(win,text="연결 기기 관리 / 제어 승인",command=show_control).pack(pady=(0,12))
-        win.lift()
+        center_dialog(win,root);win.lift()
 
     def check(manual=False):
         nonlocal busy
         if not can_update:
-            if manual: messagebox.showinfo("DeskPanel","배포용 서명된 EXE에서 자동 업데이트를 사용할 수 있습니다.")
+            if manual: messagebox.showinfo("DeskPanel","배포용 서명된 EXE에서 자동 업데이트를 사용할 수 있습니다.",parent=root)
             return
         if busy:
             if manual: notify("업데이트 확인 중입니다.")
@@ -360,22 +362,22 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         busy=False
         if exiting: return
         if error:
-            if manual: messagebox.showerror("DeskPanel 업데이트",error)
+            if manual: messagebox.showerror("DeskPanel 업데이트",error,parent=root)
             else: print("Update check failed:",error,flush=True)
             return
         if not result:
-            if manual: messagebox.showinfo("DeskPanel",f"현재 버전 {VERSION} · 업데이트 없음")
+            if manual: messagebox.showinfo("DeskPanel",f"현재 버전 {VERSION} · 업데이트 없음",parent=root)
             return
         if not auto and not manual: return
         staged,envelope=result
-        if manual and not messagebox.askyesno("DeskPanel 업데이트",f"{envelope['manifest']['version']} 설치 후 자동 재실행할까요?"):
+        if manual and not messagebox.askyesno("DeskPanel 업데이트",f"{envelope['manifest']['version']} 설치 후 자동 재실행할까요?",parent=root):
             return
         try:
             launch_update(staged,envelope,data_dir,original_args)
             notify("업데이트 후 자동으로 다시 실행됩니다.")
             quit_agent()
         except Exception as exc:
-            if manual: messagebox.showerror("DeskPanel 업데이트",str(exc))
+            if manual: messagebox.showerror("DeskPanel 업데이트",str(exc),parent=root)
             else: print("Update start failed:",exc,flush=True)
 
     def setup_driver(manual=False):
@@ -384,7 +386,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
             if manual:
                 from deskpanel_sensors import driver_installed
                 state = driver_installed()
-                messagebox.showinfo("CPU 온도", ("PawnIO 드라이버가 이미 등록되어 있습니다. 중복 설치하지 않습니다." if state is True else "추가 드라이버 설치가 필요하지 않거나 아직 센서를 확인 중입니다.") + "\n센서 상태: " + (str(sampler.sensor_status) if sampler else "unknown"))
+                messagebox.showinfo("CPU 온도", ("PawnIO 드라이버가 이미 등록되어 있습니다. 중복 설치하지 않습니다." if state is True else "추가 드라이버 설치가 필요하지 않거나 아직 센서를 확인 중입니다.") + "\n센서 상태: " + (str(sampler.sensor_status) if sampler else "unknown"),parent=root)
             return
         if driver_busy: return
         if not manual and driver_marker.exists(): return
@@ -394,7 +396,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         if not messagebox.askyesno("CPU 온도 센서",
                 "CPU 온도 센서 접근에 공식 PawnIO 드라이버가 필요합니다.\n"
                 "공식 설치 파일을 다운로드하고 Windows 관리자 승인 화면을 표시할까요?\n"
-                "설치하지 않아도 PC 모니터는 계속 작동합니다."):
+                "설치하지 않아도 PC 모니터는 계속 작동합니다.",parent=root):
             return
         driver_busy=True
         def task():
@@ -412,7 +414,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         nonlocal driver_busy
         driver_busy=False
         if exiting: return
-        if error: messagebox.showerror("CPU 온도 드라이버", error)
+        if error: messagebox.showerror("CPU 온도 드라이버", error,parent=root)
         else: notify("드라이버 설치 완료. CPU 온도를 다시 확인합니다.")
 
     def setup_permission(manual=False, remove=False):
@@ -432,7 +434,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
                "CPU 온도 수집 전용 모듈을 Program Files에 설치하고 로그인 시 자동 실행합니다.\n"
                "최초 1회 관리자 승인이 필요하며 DeskPanel 네트워크 서버는 일반 권한으로 유지됩니다.\n"
                "현재 로그인한 관리자 계정으로 승인해 주세요. 진행할까요?")
-        if not messagebox.askyesno("CPU 온도 권한",msg): return
+        if not messagebox.askyesno("CPU 온도 권한",msg,parent=root): return
         bridge_busy=True
         def task():
             try:
@@ -449,7 +451,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         nonlocal bridge_busy
         bridge_busy=False
         if exiting: return
-        if error: messagebox.showerror("CPU 온도 권한", error)
+        if error: messagebox.showerror("CPU 온도 권한", error,parent=root)
         else: notify("CPU 온도 자동 수집 해제" if remove else "CPU 온도 권한 설정 완료. 센서를 확인합니다.")
 
     def check_driver():
@@ -465,7 +467,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         if p.is_dir():
             os.startfile(str(p))
         else:
-            messagebox.showinfo("DeskPanel", "라이선스는 GitHub 저장소 sensor/licenses에서 확인하세요.")
+            messagebox.showinfo("DeskPanel", "라이선스는 GitHub 저장소 sensor/licenses에서 확인하세요.",parent=root)
 
     connection = "\n".join(f"{label}  {url}" for label,url in connection_urls if label in ("Tailscale","LAN")) or "\n".join(url for _,url in connection_urls[:1])
     # Limit the dashboard to two addresses; the QR selector lists all adapters.

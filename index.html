@@ -893,27 +893,65 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
 .deck-power-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .deck-power-actions button{font:inherit;box-sizing:border-box;width:100%;min-width:0;min-height:48px;padding:8px 6px;text-align:center;border:1px solid #526c69;border-radius:7px;background:#223940;color:#f0fff9}
 .deck-power-actions .danger{background:#742c2e;border-color:#ac6262;color:#fff}
-.deck-editor{position:absolute;inset:0;z-index:50;background:#0d191ef5;color:#d7eee7;padding:12px;overflow:auto;font:13px var(--sans)}
-.deck-editor h3{margin:0 0 8px;font-size:16px}
-.deck-editor .edit-row{display:flex;align-items:center;gap:8px;margin:6px 0;flex-wrap:wrap}
-.deck-editor input,.deck-editor select,.deck-editor textarea,.deck-editor button{background:#20343a;color:#e3f5ef;border:1px solid #40605c;border-radius:5px;padding:7px;max-width:100%;font:inherit}
+.deck-editor{position:absolute;inset:0;margin:auto;width:94%;max-width:920px;height:max-content;max-height:94%;z-index:50;background:#101c21;color:#d7eee7;padding:12px;overflow:auto;border:1px solid #36534f;border-radius:12px;box-shadow:0 0 0 100vmax rgba(0,0,0,.7);font:13px var(--sans)}
+.deck-editor h3{margin:0 0 8px;font-size:17px;color:#eaf6f4}
+.deck-editor .edit-row{display:flex;align-items:center;gap:8px;margin:5px 0;flex-wrap:wrap}
+.deck-editor input,.deck-editor select,.deck-editor textarea,.deck-editor button{background:#20343a;color:#e3f5ef;border:1px solid #36534f;border-radius:7px;padding:6px;max-width:100%;font:inherit;min-width:0}
+.deck-editor input:focus,.deck-editor select:focus,.deck-editor textarea:focus{outline:1px solid #80e7cc}
 .deck-editor textarea{width:100%;min-height:80px}
-.deck-editor label{color:#a7c6bf}
+.deck-editor label{color:#9eb7ba}
 .deck-editor button{cursor:pointer}
 .deck-editor button:disabled{opacity:.4}
-.deck-icon-picker{position:fixed;inset:0;z-index:70;background:#102128;color:#d7eee7;padding:10px;overflow:auto;display:flex;flex-direction:column;gap:3px}
-.deck-icon-picker-head{display:flex;justify-content:space-between;align-items:center}
-.deck-icon-picker-head h3{margin:0}
-.deck-icon-picker-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(68px,1fr));gap:5px;min-height:120px;flex:1;align-content:start}
-.deck-icon-picker-grid .deck-icon-choice{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:46px;padding:4px;color:#92dec8}
-.deck-icon-choice span,.deck-picker-preview{font-size:24px;color:#92dec8;display:inline-flex;align-items:center}
+.deck-editor button:hover:not(:disabled){border-color:#80e7cc}
+.deck-editor button:active:not(:disabled){background:#31564e}
+.deck-editor button.deck-primary{background:#80e7cc;color:#101c21;border-color:#80e7cc;font-weight:700}
+.deck-form-body{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.deck-form-section{min-width:0;background:#17282e;border:1px solid #29424a;border-radius:8px;padding:9px;display:flex;flex-direction:column;gap:4px}
+.deck-form-section .edit-row{margin:2px 0}
+.deck-form-section>select,.deck-form-section input:not([type=color]){width:100%}
+.deck-form-section>label{font-size:12px}
+.deck-form-footer{justify-content:flex-end;margin-bottom:0!important}
+.deck-icon-overlay{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box}
+.deck-icon-picker{width:100%;max-width:1100px;height:100%;max-height:650px;background:#101c21;color:#d7eee7;border:1px solid #36534f;border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:5px;overflow:hidden;box-sizing:border-box}
+.deck-icon-picker-head{display:flex;justify-content:space-between;align-items:center;flex:none}
+.deck-icon-picker-head h3{margin:0;font-size:16px}
+.deck-icon-picker .deck-icon-search{width:100%;min-height:28px;box-sizing:border-box;flex:none}
+.deck-icon-tabs{display:flex;gap:3px;overflow-x:auto;flex:none;scrollbar-width:thin}
+.deck-icon-tabs button{flex:1 0 auto;white-space:nowrap;padding:5px 7px;font-size:11px}
+.deck-icon-tabs button[aria-pressed=true],.deck-icon-sizes button[aria-pressed=true]{border-color:#80e7cc;background:#31564e;color:#adf0dd}
+.deck-icon-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(175px,27%);gap:8px;flex:1;min-height:0}
+.deck-icon-list{display:flex;flex-direction:column;min-height:0;min-width:0;gap:4px}
+.deck-icon-picker-grid{display:grid;grid-template-columns:repeat(var(--icon-cols,6),minmax(0,1fr));grid-template-rows:repeat(var(--icon-rows,3),minmax(0,1fr));gap:4px;flex:1;min-height:0;overflow:auto}
+.deck-icon-picker-grid .deck-icon-choice{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:39px;padding:3px;color:#92dec8;background:#1a2d33;border:1px solid #29424a;border-radius:7px}
+.deck-icon-choice span,.deck-picker-preview{font-size:23px;color:#92dec8;display:inline-flex;align-items:center;justify-content:center}
 .deck-icon-choice svg,.deck-picker-preview svg{display:block}
 .deck-icon-choice small{font-size:10px;color:#c5dfd8;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.deck-icon-choice[aria-pressed=true]{border-color:#89efcf;background:#34534d}
+.deck-icon-choice[aria-pressed=true]{border-color:#89efcf;background:#31564e}
+.deck-icon-choice:hover{border-color:#80e7cc;background:#29484b}
+.deck-icon-empty{grid-column:1/-1;align-self:center;justify-self:center;color:#9eb7ba}
+.deck-icon-navigation{display:flex;align-items:center;justify-content:center;gap:9px;flex:none;color:#9eb7ba;font-size:11px}
+.deck-icon-navigation button{padding:3px 9px}
+.deck-icon-picker-props{display:flex;flex-direction:column;gap:4px;min-height:0;min-width:0;overflow:auto;background:#17282e;border:1px solid #29424a;border-radius:8px;padding:7px}
+.deck-icon-preview-head{display:flex;align-items:center;justify-content:space-between;color:#9eb7ba;font-size:11px;gap:3px}
+.deck-icon-preview-head button{padding:3px 5px;font-size:10px;white-space:nowrap}
+.deck-icon-preview-card{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;flex:1;min-height:53px;background:#20373d;border:1px solid #36534f;border-radius:8px;padding:5px;overflow:hidden}
+.deck-icon-preview-card .deck-picker-preview{font-size:32px;line-height:1}
+.deck-icon-preview-card.preview-light,.deck-icon-preview-card.preview-light .deck-picker-preview{color:#102024}
+.deck-icon-preview-name{font-size:12px;max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.deck-icon-selection,.deck-picker-label{font-size:10px;color:#9eb7ba;line-height:1.15}
 .deck-icon-colors{display:flex;gap:3px;align-items:center;flex-wrap:wrap}
-.deck-icon-colors button[aria-label]{width:22px;height:22px;min-height:22px;padding:0}
-.deck-icon-colors input{width:34px;height:30px;padding:2px}
-.deck-icon-picker input[type=search]{flex:1;min-width:100px}
+.deck-icon-colors button[aria-label]{width:17px;height:17px;min-height:17px;padding:0;border-radius:4px}
+.deck-icon-colors input{width:23px;height:22px;padding:1px}
+.deck-icon-colors button:not([aria-label]){font-size:10px;padding:2px 4px}
+.deck-icon-sizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+.deck-icon-sizes button{font-size:11px;padding:3px 2px}
+.deck-icon-footer{display:flex;align-items:center;justify-content:space-between;gap:4px;flex:none}
+.deck-icon-footer-actions{display:flex;gap:4px}
+.deck-icon-footer button{padding:5px 8px;font-size:12px}
+.deck-license-card{width:94%;max-width:640px;height:94%;max-height:440px}
+.deck-license-text{overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:12px;color:#d7eee7;flex:1;margin:3px}
+@media(max-height:340px){.deck-icon-picker{padding:5px 7px;gap:3px}.deck-icon-picker-head h3{font-size:14px}.deck-icon-tabs button{padding:3px 5px}.deck-icon-picker-props{padding:5px;gap:2px}.deck-icon-preview-card .deck-picker-preview{font-size:26px}.deck-icon-footer button{padding:3px 6px}.deck-icon-picker-grid .deck-icon-choice span{font-size:19px}.deck-icon-choice small{font-size:9px}}
+@media(max-width:580px){.deck-icon-body{grid-template-columns:minmax(0,1fr) minmax(140px,34%)}.deck-icon-preview-head{flex-wrap:wrap}.deck-form-body{grid-template-columns:1fr}}
 
 @media(min-width:900px) and (min-height:500px) and (orientation:landscape){
  .deck-key{font-size:clamp(15px,2.7vh,22px);gap:clamp(5px,1vh,10px)}
@@ -4222,36 +4260,64 @@ SOFTWARE.
     return {favorites:clean(p.favorites),recent:clean(p.recent)};
   }
   function pickDeckIcon(parent,config,done){
-    var prefs=iconPrefs(),selected=validLibraryIcon(config.key)?config.key:'',tint=config.tint||'',scale=config.scale||'normal',page=0;
+    var prefs=iconPrefs(),selected=validLibraryIcon(config.key)?config.key:'',tint=config.tint||'',scale=config.scale||'normal',page=0,category='전체',columns=6,rows=3,resizeObserver=null;
     function persist(){try{localStorage.setItem('deskpanel.icon.preferences.v1',JSON.stringify(prefs));}catch(e){}}
-    var overlay=node('div','deck-icon-picker');overlay.id='deckIconPicker';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-label','아이콘 선택');
-    var heading=node('div','deck-icon-picker-head');heading.appendChild(node('h3','','아이콘 선택'));heading.appendChild(button('취소',function(){overlay.remove();}));overlay.appendChild(heading);
-    var filters=node('div','edit-row'),query=node('input');query.id='deckIconSearch';query.placeholder='아이콘 검색 (한글 / 영문)';query.type='search';filters.appendChild(query);
-    var category=node('select');category.id='deckIconCategory';['전체','즐겨찾기','최근 사용'].concat(Array.from(new Set(Object.keys(BUTTON_ICON_DATA.icons).map(function(k){return BUTTON_ICON_DATA.icons[k][1];})))).forEach(function(c){category.appendChild(new Option(c,c));});filters.appendChild(category);overlay.appendChild(filters);
-    var grid=node('div','deck-icon-picker-grid');overlay.appendChild(grid);
-    var nav=node('div','edit-row'),prev=button('이전',function(){page--;draw();}),count=node('span',''),next=button('다음',function(){page++;draw();});nav.appendChild(prev);nav.appendChild(count);nav.appendChild(next);overlay.appendChild(nav);
-    var props=node('div','edit-row deck-icon-picker-props'),current=node('span',''),sample=node('span','deck-picker-preview'),fav=button('☆ 즐겨찾기',function(){if(!selected)return;var n=prefs.favorites.indexOf(selected);if(n>=0)prefs.favorites.splice(n,1);else prefs.favorites.push(selected);persist();draw();});
-    props.appendChild(sample);props.appendChild(current);props.appendChild(fav);
+    var overlay=node('div','deck-icon-overlay');overlay.id='deckIconPicker';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','아이콘 선택');
+    var panel=node('div','deck-icon-picker');overlay.appendChild(panel);
+    function close(){if(resizeObserver)resizeObserver.disconnect();window.removeEventListener('resize',resize);overlay.remove();}
+    var heading=node('div','deck-icon-picker-head');heading.appendChild(node('h3','','아이콘 모음'));heading.appendChild(button('닫기',close));panel.appendChild(heading);
+    var query=node('input','deck-icon-search');query.id='deckIconSearch';query.placeholder='아이콘 이름 검색';query.type='search';query.setAttribute('aria-label','아이콘 이름 검색');panel.appendChild(query);
+    var tabs=node('div','deck-icon-tabs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','아이콘 카테고리');
+    var categories=['전체'].concat(Array.from(new Set(Object.keys(BUTTON_ICON_DATA.icons).map(function(k){return BUTTON_ICON_DATA.icons[k][1];}))),['즐겨찾기','최근 사용']);
+    var tabButtons={};categories.forEach(function(c){var tab=button(c,function(){category=c;page=0;draw();});tab.dataset.category=c;tabButtons[c]=tab;tabs.appendChild(tab);});panel.appendChild(tabs);
+    var body=node('div','deck-icon-body'),left=node('div','deck-icon-list'),grid=node('div','deck-icon-picker-grid');left.appendChild(grid);
+    var nav=node('div','deck-icon-navigation'),prev=button('‹ 이전',function(){page--;draw();}),count=node('span',''),next=button('다음 ›',function(){page++;draw();});nav.appendChild(prev);nav.appendChild(count);nav.appendChild(next);left.appendChild(nav);body.appendChild(left);
+    var props=node('div','deck-icon-picker-props'),previewHead=node('div','deck-icon-preview-head'),current=node('span','deck-icon-selection'),sample=node('span','deck-picker-preview'),sampleName=node('span','deck-icon-preview-name',config.label||'아이콘 선택');
+    var fav=button('☆ 즐겨찾기',function(){if(!selected)return;var n=prefs.favorites.indexOf(selected);if(n>=0)prefs.favorites.splice(n,1);else prefs.favorites.push(selected);persist();draw();});
+    previewHead.appendChild(node('span','','미리보기'));previewHead.appendChild(fav);props.appendChild(previewHead);
+    var preview=node('div','deck-icon-preview-card');if(/^#[0-9a-fA-F]{6}$/.test(config.background||'')){preview.style.background=config.background;var c=config.background;var lum=parseInt(c.slice(1,3),16)*.299+parseInt(c.slice(3,5),16)*.587+parseInt(c.slice(5,7),16)*.114;if(lum>150)preview.classList.add('preview-light');}
+    preview.appendChild(sample);preview.appendChild(sampleName);props.appendChild(preview);props.appendChild(current);
+    props.appendChild(node('span','deck-picker-label','아이콘 색상'));
     var colors=node('div','deck-icon-colors');['#92dec8','#ffffff','#b5ef86','#60a5fa','#eebd55','#f87171'].forEach(function(color){var swatch=button('',function(){tint=color;colorInput.value=color;draw();});swatch.style.backgroundColor=color;swatch.setAttribute('aria-label',color);swatch.title=color;colors.appendChild(swatch);});
     var colorInput=node('input');colorInput.type='color';colorInput.id='deckIconTint';colorInput.value=tint||'#92dec8';colorInput.setAttribute('aria-label','아이콘 색상');colorInput.oninput=function(){tint=colorInput.value;draw();};colors.appendChild(colorInput);colors.appendChild(button('기본색',function(){tint='';colorInput.value='#92dec8';draw();}));props.appendChild(colors);
-    var sizes=node('select');sizes.id='deckIconScale';[['small','작게'],['normal','보통'],['large','크게']].forEach(function(row){sizes.appendChild(new Option(row[1],row[0]));});sizes.value=scale;sizes.setAttribute('aria-label','아이콘 크기');sizes.onchange=function(){scale=sizes.value;draw();};props.appendChild(sizes);overlay.appendChild(props);
-    var bottom=node('div','edit-row');
-    function choose(mode){if(mode==='library'&&!selected)return;if(mode==='library'){prefs.recent=[selected].concat(prefs.recent.filter(function(x){return x!==selected;})).slice(0,24);persist();}done({mode:mode,key:mode==='library'?selected:'',tint:tint,scale:scale});overlay.remove();}
-    bottom.appendChild(button('자동 아이콘',function(){choose('auto');}));bottom.appendChild(button('라이선스',function(){var notice=node('div','deck-icon-picker');notice.setAttribute('role','dialog');notice.setAttribute('aria-label','아이콘 라이선스');notice.appendChild(button('닫기',function(){notice.remove();}));var copy=node('pre','',BUTTON_ICON_LICENSE);copy.style.whiteSpace='pre-wrap';copy.style.wordBreak='break-word';copy.style.fontSize='12px';notice.appendChild(copy);overlay.appendChild(notice);}));var apply=button('선택 적용',function(){choose('library');});apply.id='deckIconApply';bottom.appendChild(apply);overlay.appendChild(bottom);
+    props.appendChild(node('span','deck-picker-label','아이콘 크기'));
+    var sizes=node('div','deck-icon-sizes');sizes.id='deckIconScale';sizes.setAttribute('role','group');sizes.setAttribute('aria-label','아이콘 크기');var sizeButtons={};
+    [['small','작게'],['normal','보통'],['large','크게']].forEach(function(row){var el=button(row[1],function(){scale=row[0];draw();});el.dataset.size=row[0];sizeButtons[row[0]]=el;sizes.appendChild(el);});props.appendChild(sizes);
+    body.appendChild(props);panel.appendChild(body);
+    var bottom=node('div','deck-icon-footer');
+    function choose(mode){if(mode==='library'&&!selected)return;if(mode==='library'){prefs.recent=[selected].concat(prefs.recent.filter(function(x){return x!==selected;})).slice(0,24);persist();}done({mode:mode,key:mode==='library'?selected:'',tint:tint,scale:scale});close();}
+    bottom.appendChild(button('라이선스',function(){
+      var notice=node('div','deck-icon-overlay deck-icon-notice');notice.setAttribute('role','dialog');notice.setAttribute('aria-modal','true');notice.setAttribute('aria-label','아이콘 라이선스');
+      var card=node('div','deck-icon-picker deck-license-card'),head=node('div','deck-icon-picker-head');head.appendChild(node('h3','','아이콘 라이선스'));head.appendChild(button('닫기',function(){notice.remove();}));card.appendChild(head);
+      var copy=node('pre','deck-license-text',BUTTON_ICON_LICENSE);card.appendChild(copy);notice.appendChild(card);overlay.appendChild(notice);
+    }));
+    var actions=node('div','deck-icon-footer-actions');actions.appendChild(button('자동 아이콘',function(){choose('auto');}));actions.appendChild(button('취소',close));var apply=button('선택 적용',function(){choose('library');});apply.id='deckIconApply';apply.className='deck-primary';actions.appendChild(apply);bottom.appendChild(actions);panel.appendChild(bottom);
     function draw(){
-      var c=category.value,found=searchButtonIcons(query.value,['전체','즐겨찾기','최근 사용'].indexOf(c)>=0?'':c);
+      var c=category,found=searchButtonIcons(query.value,['전체','즐겨찾기','최근 사용'].indexOf(c)>=0?'':c);
       if(c==='즐겨찾기'||c==='최근 사용')found=(c==='즐겨찾기'?prefs.favorites:prefs.recent).filter(function(k){return found.indexOf(k)>=0;});
-      var pages=Math.max(1,Math.ceil(found.length/24));page=Math.max(0,Math.min(page,pages-1));grid.textContent='';
-      found.slice(page*24,page*24+24).forEach(function(key){
+      var size=columns*rows,pages=Math.max(1,Math.ceil(found.length/size));page=Math.max(0,Math.min(page,pages-1));grid.textContent='';grid.style.setProperty('--icon-cols',columns);grid.style.setProperty('--icon-rows',rows);
+      found.slice(page*size,page*size+size).forEach(function(key){
         var item=button('',function(){selected=key;draw();});item.className='deck-icon-choice';item.dataset.iconId=key;item.setAttribute('aria-pressed',String(selected===key));
         var glyph=node('span','');renderLibraryIcon(glyph,key,tint,'normal');item.appendChild(glyph);item.appendChild(node('small','',BUTTON_ICON_DATA.icons[key][0]));grid.appendChild(item);
       });
-      if(!found.length)grid.appendChild(node('p','','검색 결과 없음'));
-      count.textContent=found.length+'개 · '+(page+1)+'/'+pages;prev.disabled=page===0;next.disabled=page+1>=pages;
-      current.textContent=selected?BUTTON_ICON_DATA.icons[selected][0]:'아이콘 선택';sample.textContent='';sample.style.color='';if(selected)renderLibraryIcon(sample,selected,tint,scale);
+      if(!found.length)grid.appendChild(node('p','deck-icon-empty','검색 결과 없음'));
+      count.textContent=(page+1)+' / '+pages;prev.disabled=page===0;next.disabled=page+1>=pages;
+      current.textContent=selected?BUTTON_ICON_DATA.icons[selected][0]:'자동 아이콘';sample.textContent='';sample.style.color='';
+      var k=selected||config.fallback;if(validLibraryIcon(k))renderLibraryIcon(sample,k,tint,scale);
+      sampleName.textContent=config.label||(validLibraryIcon(k)?BUTTON_ICON_DATA.icons[k][0]:'아이콘 선택');
       fav.disabled=!selected;fav.textContent=prefs.favorites.indexOf(selected)>=0?'★ 즐겨찾기':'☆ 즐겨찾기';apply.disabled=!selected;
+      Object.keys(tabButtons).forEach(function(key){tabButtons[key].setAttribute('aria-pressed',String(key===category));});
+      Object.keys(sizeButtons).forEach(function(key){sizeButtons[key].setAttribute('aria-pressed',String(key===scale));});
     }
-    query.oninput=function(){page=0;draw();};category.onchange=function(){page=0;draw();};parent.appendChild(overlay);draw();
+    function resize(){
+      if(!overlay.isConnected){if(resizeObserver)resizeObserver.disconnect();window.removeEventListener('resize',resize);return;}
+      var nc=Math.max(3,Math.min(10,Math.floor(grid.clientWidth/76))),nr=Math.max(2,Math.min(6,Math.floor(grid.clientHeight/52)));
+      if(nc!==columns||nr!==rows){var first=page*columns*rows;columns=nc;rows=nr;page=Math.floor(first/(columns*rows));draw();}
+    }
+    query.oninput=function(){page=0;draw();};parent.appendChild(overlay);draw();resize();
+    if(window.ResizeObserver){resizeObserver=new ResizeObserver(resize);resizeObserver.observe(grid);}
+    window.addEventListener('resize',resize);
+    overlay.addEventListener('keydown',function(e){if(e.key==='Escape'){var notice=overlay.querySelector('.deck-icon-notice');if(notice)notice.remove();else close();e.stopPropagation();}});
   }
   function safeButton(b){
     if(b&&b.empty===true)return {empty:true};
@@ -4522,9 +4588,9 @@ SOFTWARE.
   function editButton(index,b){
     if(!PRO_ENABLED&&(index<6||index>7))return;
     var box=editLayer(),page=activePage();
-    var heading=node('h3','', '버튼 설정');box.appendChild(heading);
+    var heading=node('h3','', '버튼 편집');box.appendChild(heading);var form=node('div','deck-form-body'),appearance=node('div','deck-form-section'),operation=node('div','deck-form-section');form.appendChild(operation);form.appendChild(appearance);box.appendChild(form);
     var lbl=node('input');lbl.placeholder='버튼 이름';lbl.maxLength=35;lbl.value=b?b.label:'';
-    var row=node('div','edit-row');row.appendChild(node('label','','이름'));row.appendChild(lbl);box.appendChild(row);
+    var row=node('div','edit-row');row.appendChild(node('label','','이름'));row.appendChild(lbl);operation.appendChild(row);operation.appendChild(node('label','','실행 동작'));
     var picks=[],builtins=BASE_BUTTONS.concat(POWER_BUTTONS),list=builtins.concat((deckRemote.actions||[]).filter(function(a){return !a.automatic&&!builtins.some(function(x){return x.id===a.id;});}));
     if(!PRO_ENABLED)list=list.filter(function(a){return !a.pro;});
     var count=PRO_ENABLED?5:1;
@@ -4532,7 +4598,7 @@ SOFTWARE.
       var select=node('select');select.appendChild(new Option(i===0?'동작 선택':'추가 동작 없음',''));
       list.forEach(function(a){select.appendChild(new Option(a.label,a.id));});
       if(b&&b.ids[i])select.value=b.ids[i];
-      picks.push(select);box.appendChild(select);
+      picks.push(select);operation.appendChild(select);
     }
     var hold=null;
     if(PRO_ENABLED){
@@ -4540,13 +4606,13 @@ SOFTWARE.
       hold.appendChild(new Option('자동 닫기','auto'));hold.appendChild(new Option('사용 안 함','off'));
       list.filter(function(a){return !powerAction(a.id);}).forEach(function(a){hold.appendChild(new Option(a.label,a.id));});
       if(b&&b.hold_disabled)hold.value='off';else if(b&&b.hold_id)hold.value=b.hold_id;
-      holdRow.appendChild(node('label','','길게 누르기'));holdRow.appendChild(hold);box.appendChild(holdRow);
+      holdRow.appendChild(node('label','','길게 누르기'));holdRow.appendChild(hold);operation.appendChild(holdRow);
     }
     var image=b?b.image:'',iconConfig={mode:b?b.icon_mode:'auto',key:b?b.icon_key:'',tint:b?b.icon_tint:'',scale:b?b.icon_scale:'normal'};
-    var iconRow=node('div','edit-row'),iconStatus=node('span','','');function iconStatusUpdate(){iconStatus.textContent=validLibraryIcon(iconConfig.key)&&iconConfig.mode==='library'?BUTTON_ICON_DATA.icons[iconConfig.key][0]:iconConfig.mode==='glyph'?'기존 아이콘 문자':'자동 아이콘';}iconStatusUpdate();iconRow.appendChild(button('아이콘 모음',function(){pickDeckIcon(box,iconConfig,function(config){iconConfig=config;image='';iconStatusUpdate();});}));iconRow.appendChild(iconStatus);box.appendChild(iconRow);
+    appearance.appendChild(node('label','','아이콘 및 이미지'));var iconRow=node('div','edit-row'),iconStatus=node('span','','');function iconStatusUpdate(){iconStatus.textContent=validLibraryIcon(iconConfig.key)&&iconConfig.mode==='library'?BUTTON_ICON_DATA.icons[iconConfig.key][0]:iconConfig.mode==='glyph'?'기존 아이콘 문자':'자동 아이콘';}iconStatusUpdate();iconRow.appendChild(button('아이콘 모음',function(){pickDeckIcon(box,Object.assign({},iconConfig,{label:lbl.value,background:b?b.color:'',fallback:b?buttonLibraryKey(b):''}),function(config){iconConfig=config;image='';iconStatusUpdate();});}));iconRow.appendChild(iconStatus);appearance.appendChild(iconRow);
     if(PRO_ENABLED){
       var imageRow=node('div','edit-row'),file=node('input');file.type='file';file.accept='image/png,image/jpeg,image/gif,image/webp';
-      imageRow.appendChild(node('label','','아이콘 (64KB 이하)'));imageRow.appendChild(file);box.appendChild(imageRow);
+      imageRow.appendChild(node('label','','아이콘 (64KB 이하)'));imageRow.appendChild(file);appearance.appendChild(imageRow);
       file.onchange=function(){
         var f=file.files&&file.files[0];if(!f||f.size>65536){deckMsg='아이콘은 64KB 이하';return;}
         var fr=new FileReader();fr.onload=function(){
@@ -4561,17 +4627,17 @@ SOFTWARE.
       };
       imageRow.appendChild(button('이미지 제거',function(){image='';file.value='';}));
     }
-    var actions=node('div','edit-row');
-    actions.appendChild(button('저장',function(){
+    var actions=node('div','edit-row deck-form-footer');
+    var saveButton=button('저장',function(){
       var ids=picks.map(function(s){return s.value;}).filter(Boolean);if(!ids.length){alert('동작을 선택하세요.');return;}
       if(ids.length!==1&&ids.some(powerAction)){alert('전원 동작은 단독 버튼으로 등록하세요.');return;}
       if(hold&&hold.value!=='auto'&&hold.value!=='off'&&hold.value&&ids.some(powerAction)){alert('전원 버튼에는 길게 누르기 동작을 지정할 수 없습니다.');return;}
       var primary=powerAction(ids[0]),slots=modeSlots(page),oldSlot=slots[index];slots[index]=safeButton({label:lbl.value||picks[0].options[picks[0].selectedIndex].text,ids:ids,icon:primary&&(!b||b.icon_mode!=='glyph')?primary.icon:b?b.icon:'◇',icon_mode:iconConfig.mode||'auto',icon_key:iconConfig.key,icon_tint:iconConfig.tint,icon_scale:iconConfig.scale,image:image,color:b?b.color:'',hold_id:hold&&hold.value!=='auto'&&hold.value!=='off'?hold.value:(!hold&&b?b.hold_id:''),hold_disabled:hold?hold.value==='off':!!(b&&b.hold_disabled)});
       if(!saveDeck()){slots[index]=oldSlot;alert('저장 실패');return;}box.remove();renderDeck();
-    }));
+    });saveButton.className='deck-primary';
     actions.appendChild(button('초기화',function(){modeSlots(page)[index]=null;saveDeck();box.remove();renderDeck();}));
-    actions.appendChild(button('취소',function(){box.remove();}));box.appendChild(actions);
-    box.appendChild(node('p','','프로그램·단축키는 PC의 제어 권한 설정에서 먼저 등록하세요.'));
+    actions.appendChild(button('취소',function(){box.remove();}));actions.appendChild(saveButton);box.appendChild(actions);
+    appearance.appendChild(node('p','','프로그램·단축키는 PC에서 등록하세요.'));
   }
   function editPages(){
     var box=editLayer(),p=activePage();box.appendChild(node('h3','','페이지 / 프로필 / 백업'));

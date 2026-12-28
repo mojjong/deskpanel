@@ -438,7 +438,7 @@ def build_editor(parent,layouts,control,devices,show_control):
     preview=tk.Frame(body,bg="#080e10",highlightthickness=1,highlightbackground=EDGE);preview.grid(row=0,column=0,sticky="nsew",padx=(0,8))
     inspector_host=tk.Frame(body,bg=PANEL,highlightthickness=1,highlightbackground=EDGE);inspector_host.grid(row=0,column=1,sticky="nsew")
     inspector_host.columnconfigure(0,weight=1);inspector_host.rowconfigure(0,weight=1)
-    inspector_canvas=tk.Canvas(inspector_host,bg=PANEL,borderwidth=0,highlightthickness=0)
+    inspector_canvas=tk.Canvas(inspector_host,bg=PANEL,borderwidth=0,highlightthickness=0,yscrollincrement=16)
     inspector_canvas.grid(row=0,column=0,sticky="nsew")
     inspector_scroll=ttk.Scrollbar(inspector_host,orient="vertical",command=inspector_canvas.yview)
     inspector_scroll.grid(row=0,column=1,sticky="ns");inspector_canvas.configure(yscrollcommand=inspector_scroll.set)
@@ -447,17 +447,27 @@ def build_editor(parent,layouts,control,devices,show_control):
         inspector_canvas.configure(scrollregion=inspector_canvas.bbox("all"))
     inspector.bind("<Configure>",inspector_size)
     inspector_canvas.bind("<Configure>",lambda e:inspector_canvas.itemconfigure(inspector_id,width=e.width))
+    wheel_remainder=0
     def inspector_wheel(event):
-        # Only scroll the inspector while the pointer is inside it, never global shortcuts.
-        if not inspector_canvas.winfo_viewable():return
-        x,y=inspector_canvas.winfo_pointerxy()
-        rx,ry=inspector_canvas.winfo_rootx(),inspector_canvas.winfo_rooty()
-        if rx<=x<rx+inspector_canvas.winfo_width() and ry<=y<ry+inspector_canvas.winfo_height():
-            if isinstance(event.widget,ttk.Combobox):return
-            inspector_canvas.yview_scroll(-1 if event.delta>0 else 1,"units")
-            return "break"
-    inspector_canvas.bind("<MouseWheel>",inspector_wheel)
-    inspector.bind("<MouseWheel>",inspector_wheel)
+        # Widget bindings run before ttk's class bindings. Route wheel events
+        # from every editor child (including a closed combo) to the canvas.
+        nonlocal wheel_remainder
+        if not inspector_canvas.winfo_viewable():return "break"
+        if getattr(event,"num",None) in (4,5):
+            steps=1 if event.num==4 else -1
+        else:
+            delta=int(getattr(event,"delta",0))
+            if wheel_remainder and delta*wheel_remainder<0:wheel_remainder=0
+            wheel_remainder+=delta
+            steps=int(wheel_remainder/120)
+            wheel_remainder-=steps*120
+        if steps and inspector_canvas.yview()!=(0.0,1.0):
+            inspector_canvas.yview_scroll(-steps*3,"units")
+        return "break"
+    def bind_inspector_wheel(widget):
+        for sequence in ("<MouseWheel>","<Button-4>","<Button-5>"):
+            widget.bind(sequence,inspector_wheel)
+        for child in widget.winfo_children():bind_inspector_wheel(child)
     label(inspector,"버튼 편집",15,bg=PANEL).pack(anchor="w",padx=12,pady=(10,5))
     label(inspector,"이름",color=MUTED,bg=PANEL).pack(anchor="w",padx=10)
     name=tk.StringVar();ttk.Entry(inspector,textvariable=name).pack(fill="x",padx=10,pady=(0,4))
@@ -490,10 +500,36 @@ def build_editor(parent,layouts,control,devices,show_control):
         apply_visual()
 
     tk.Frame(inspector,bg=EDGE,height=1).pack(fill="x",padx=10,pady=(4,5))
-    label(inspector,"실행 동작 · 최대 5개",color=MUTED,bg=PANEL).pack(anchor="w",padx=10)
-    combos=[]
-    for _ in range(5):
-        c=ttk.Combobox(inspector,state="readonly",width=20);c.pack(fill="x",padx=10,pady=1);combos.append(c)
+    action_header=tk.Frame(inspector,bg=PANEL);action_header.pack(fill="x",padx=10)
+    label(action_header,"실행 동작 · 최대 5개",color=MUTED,bg=PANEL).pack(side="left")
+    add_action_btn=btn(action_header,"+",lambda:add_action());add_action_btn.pack(side="right")
+    action_list=tk.Frame(inspector,bg=PANEL);action_list.pack(fill="x",padx=10,pady=(0,2))
+    action_list.columnconfigure(0,weight=1)
+    combos=[];action_frames=[];action_count=1
+    for i in range(5):
+        row=tk.Frame(action_list,bg=PANEL);row.grid(row=i,column=0,sticky="ew",pady=1)
+        row.columnconfigure(0,weight=1)
+        c=ttk.Combobox(row,state="readonly",width=20);c.grid(row=0,column=0,sticky="ew")
+        if i:btn(row,"−",lambda j=i:remove_action(j)).grid(row=0,column=1,padx=(4,0))
+        combos.append(c);action_frames.append(row)
+    def set_action_count(count):
+        nonlocal action_count
+        action_count=max(1,min(5,count))
+        for i,row in enumerate(action_frames):
+            if i<action_count:row.grid()
+            else:row.grid_remove();combos[i].set("")
+        add_action_btn.configure(state="normal" if action_count<5 else "disabled")
+    def add_action():
+        if action_count<5:
+            set_action_count(action_count+1)
+    def remove_action(i):
+        if not 0<i<action_count:return
+        # Compact the remaining actions without changing execution order.
+        for j in range(i,action_count-1):combos[j].set(combos[j+1].get())
+        set_action_count(action_count-1)
+    def has_open_action_row():
+        return any(not c.get() for c in combos[1:action_count])
+    set_action_count(1)
     hold_row=tk.Frame(inspector,bg=PANEL);hold_row.pack(fill="x",padx=10,pady=(4,0))
     label(hold_row,"길게 누르기",color=MUTED,bg=PANEL).pack(side="left")
     hold_pick=ttk.Combobox(hold_row,state="readonly",width=20);hold_pick.pack(side="left",fill="x",expand=True,padx=5)
@@ -520,6 +556,7 @@ def build_editor(parent,layouts,control,devices,show_control):
     for i,(t,fn) in enumerate((("웹사이트 등록",lambda:register_website()),("파일 등록",lambda:register_local("file")),("폴더 등록",lambda:register_local("folder")))):
         webreg.columnconfigure(i,weight=1,uniform="local")
         btn(webreg,t,fn).grid(row=0,column=i,sticky="ew",padx=2)
+    bind_inspector_wheel(inspector_host)
     btn(bar,"프리셋 추가",lambda:choose_preset()).pack(side="left",padx=4)
     footer=tk.Frame(outer,bg=BG);footer.grid(row=3,column=0,sticky="ew",pady=(8,0))
     btn(footer,"저장 및 동기화",lambda:save(),True).pack(side="right",padx=(6,0))
@@ -605,6 +642,7 @@ def build_editor(parent,layouts,control,devices,show_control):
         rev={val:key for key,val in actions.items()}
         ids=v.get("ids",[])
         for i,c in enumerate(combos):c.set(rev.get(ids[i],"") if i<len(ids) else "")
+        set_action_count(len(ids))
         hold_pick.set("사용 안 함" if v.get("hold_disabled") else rev.get(v.get("hold_id"),"자동 닫기" if len(ids)==1 and auto_close_id(action_rows.get(ids[0],{})) else "사용 안 함"))
         form_loading=False;saved_form=form_signature()
     def form_signature():return (name.get(),glyph.get(),tuple(c.get() for c in combos),image,color,icon_mode,icon_key,icon_tint,icon_scale,hold_pick.get())
@@ -969,12 +1007,12 @@ def build_editor(parent,layouts,control,devices,show_control):
             at=next((i for i,d in enumerate(records) if d["id"]==current_id),-1)
             if at>=0:picker.current(at)
             if current_id and not dirty and saved_form==form_signature():note.set(sync_note())
-        if outer.winfo_viewable() and saved_form==form_signature():
+        if outer.winfo_viewable() and saved_form==form_signature() and not has_open_action_row():
             with control.lock:
                 latest=tuple((k,a.get("icon_digest","")) for k,a in control.actions().items())
             if latest!=icon_state:
                 icon_state=latest;refresh_actions();draw()
-        if current_id and not dirty and saved_form==form_signature() and outer.winfo_viewable():
+        if current_id and not dirty and saved_form==form_signature() and not has_open_action_row() and outer.winfo_viewable():
             try:
                 row=layouts.get(current_id,revision,current_id)
                 if row["revision"]!=revision:load_device(current_id)

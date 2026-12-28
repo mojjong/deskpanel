@@ -65,6 +65,11 @@ def configure_theme(parent):
     root=parent._root()
     if getattr(root,"_deskpanel_theme_ready",False):return
     root._deskpanel_theme_ready=True
+    # A closed combobox must never change selection on a wheel gesture.
+    # Inspector child bindings consume the wheel first; the open listbox has
+    # its own normal scrolling and keyboard navigation.
+    for sequence in ("<MouseWheel>","<Button-4>","<Button-5>"):
+        root.bind_class("TCombobox",sequence,lambda _:"break")
     st=ttk.Style(root)
     if "clam" in st.theme_names():st.theme_use("clam")
     st.configure(".",background=BG,foreground=TEXT,font=(FONT,10),bordercolor=EDGE,lightcolor=EDGE,darkcolor=EDGE,troughcolor=BG)

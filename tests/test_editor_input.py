@@ -54,6 +54,48 @@ if os.name=="nt":
             outer,refresh=build_editor(root,layouts,control,lambda:[{"id":did,"name":"test","live":True}],lambda:None)
             outer.pack(fill="both",expand=True);refresh();root.update()
             def b(text):return next(w for w in children(outer) if isinstance(w,tk.Button) and w.cget("text")==text)
+            # Closed combo boxes never change value; wheel over any inspector
+            # child scrolls the editor instead. Opening the list remains normal.
+            combo_rows=[w for w in children(outer) if isinstance(w,ttk.Combobox) and "볼륨 업" in w["values"] and "자동 닫기" not in w["values"]]
+            assert len(combo_rows)==5
+            def visible_actions():return [w for w in combo_rows if w.winfo_ismapped()]
+            assert len(visible_actions())==1
+            plus=b("+")
+            for n in range(2,6):
+                plus.invoke();root.update()
+                assert len(visible_actions())==n
+            assert str(plus.cget("state"))=="disabled"
+            for w,value in zip(combo_rows,("볼륨 업","음소거","다음 곡","볼륨 다운","재생 / 정지")):w.set(value)
+            root.geometry("1100x420");root.update()
+            canvas=next(w for w in children(outer) if isinstance(w,tk.Canvas))
+            canvas.yview_moveto(0);root.update()
+            assert canvas.yview()[1]<1
+            before=canvas.yview()[0]
+            combo_rows[0].event_generate("<MouseWheel>",delta=-120);root.update()
+            assert canvas.yview()[0]>before and combo_rows[0].get()=="볼륨 업"
+            before=canvas.yview()[0]
+            plus.event_generate("<MouseWheel>",delta=120);root.update()
+            assert canvas.yview()[0]<before
+            canvas.yview_moveto(1);root.update()
+            assert canvas.yview()[1]>.99
+            # A selection outside the editor must not change on wheel either.
+            device_combo=next(w for w in children(outer) if isinstance(w,ttk.Combobox) and w not in combo_rows and "test" in w.get())
+            previous=device_combo.get()
+            device_combo.event_generate("<MouseWheel>",delta=-120);root.update()
+            assert device_combo.get()==previous
+            # Removing the second row compacts later actions and restores the
+            # add button; stored multi-action buttons reopen with their rows.
+            minus=next(w for w in combo_rows[1].master.winfo_children() if isinstance(w,tk.Button))
+            minus.invoke();root.update()
+            assert len(visible_actions())==4 and plus.cget("state")=="normal"
+            assert [w.get() for w in visible_actions()]==["볼륨 업","다음 곡","볼륨 다운","재생 / 정지"]
+            b("저장 및 동기화").invoke();root.update()
+            assert layouts.get(did)["layout"]["pages"][0]["hybrid"][0]["ids"]==["volume_up","next","volume_down","play_pause"]
+            assert len(visible_actions())==4
+            b("초기화").invoke();b("저장 및 동기화").invoke();root.update()
+            assert len(visible_actions())==1
+            root.geometry("1100x650");root.update()
+            print("PASS closed combo wheel guard, inspector scrolling, expandable ordered actions and reset")
             with patch("deskpanel_studio.colorchooser.askcolor",return_value=((51,102,153),"#336699")):b("배경색").invoke()
             root.update()
             assert any(isinstance(w,tk.Label) and "볼륨 업" in w.cget("text") and w.cget("bg")=="#336699" for w in children(outer))

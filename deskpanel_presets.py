@@ -33,7 +33,7 @@ def create_preset(control,key,process=""):
                 else:
                     aid="custom_"+uuid.uuid4().hex[:16]
                     new.append({"id":aid,"label":label,"icon":icon,"kind":"keys","keys":keys,"target_process":profile})
-            buttons.append({"label":label,"icon":icon,"ids":[aid],"icon_mode":"glyph"})
+            buttons.append({"label":label,"icon":icon,"ids":[aid],"icon_mode":"auto"})
         if len(new)>50:raise ValueError("사용자 동작 50개 제한: 사용하지 않는 동작을 정리하세요.")
         if new!=old:
             control.config["actions"]=new

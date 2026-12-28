@@ -4,23 +4,31 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰으로 확인하고, 프로그램 실행·단축키·전원 제어를 수행하세요. 펫, 하이브리드, 컨트롤 화면과 USB/Wi-Fi/Tailscale 연결을 지원합니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.37-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.37)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.38-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.38)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpanel/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpanel/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.37**
+현재 공개 베타: **v0.5.0-beta.38**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.37/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.37/DeskPanel.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.38/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.38/DeskPanel.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpanel/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpanel/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
+
+## beta.38 · 새 브랜드와 192종 아이콘
+
+- Windows·Android 브랜드 아이콘을 하나의 DeskPanel 디자인으로 교체했습니다.
+- 버튼 편집 → **아이콘 모음**에서 한글/영문 검색, 분류, 즐겨찾기·최근 사용, 색상과 크기를 선택합니다. 아이콘 선택·색상·크기는 프로필에 저장되고 기기 간 동기화됩니다. 즐겨찾기·최근 사용은 편집한 기기에만 저장됩니다.
+- 자동 아이콘은 등록한 프로그램/웹사이트의 실제 이미지 우선, 파일 형식·버튼 이름 기반 아이콘 순으로 표시합니다. 기존 사용자 이미지와 수동 문자 아이콘은 유지되며, 새 아이콘을 명시적으로 선택하면 해당 버튼의 이미지 설정을 교체합니다.
+- 기본 192종은 [Lucide](https://lucide.dev/) (ISC 및 일부 Feather MIT)로 제공하며, [전체 라이선스](LICENSE-icons.txt)를 EXE/APK 아이콘 선택창에서도 확인할 수 있습니다. 타사 상표 이미지는 기본 모음에 포함하지 않습니다. 사용자 등록 프로그램·파비콘·업로드 이미지는 각 권리자의 이용 조건을 따릅니다.
+- 기존 페어링과 프로필을 유지하려면 기존 앱을 삭제하지 말고 PC와 Android를 함께 beta.38로 업데이트하세요.
 
 ## beta.37 · 자동 닫기 및 대상별 닫기
 

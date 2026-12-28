@@ -71,6 +71,12 @@ if os.name=="nt":
             assert any(isinstance(w,tk.Label) and w.cget("text")=="볼륨 업" and w.cget("image") for w in children(outer))
             b("저장 및 동기화").invoke()
             assert layouts.get(did)["layout"]["pages"][0]["hybrid"][0]["icon"]=="⏻"
+            with patch("deskpanel_studio.choose_button_icon",return_value=("library","star","#f87171","large")):
+                b("아이콘 모음").invoke();root.update()
+            b("저장 및 동기화").invoke();root.update()
+            icon_row=layouts.get(did)["layout"]["pages"][0]["hybrid"][0]
+            assert icon_row["icon_mode"]=="library" and icon_row["icon_key"]=="star",icon_row
+            assert icon_row["icon_tint"]=="#f87171" and icon_row["icon_scale"]=="large",icon_row
             # Restore a portable profile via actual PC editor callbacks. Review is
             # mocked to avoid a blocking interactive prompt on CI; no app executes.
             from deskpanel_profiles import make_backup,write_json,read_json

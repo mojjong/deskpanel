@@ -49,3 +49,41 @@ with tempfile.TemporaryDirectory() as tmp:
         except ValueError:pass
         else:raise AssertionError(invalid)
 print("PASS default profile backward compatibility, validation and persistence")
+
+# Bundled catalog parity, license notices, validation and profile round-trip.
+import json,re
+from deskpanel_button_icons import CATALOG,MASKS,LICENSE, name_icon, action_icon, auto_image, search_icons, icon_image
+from deskpanel_layout import normalize_button
+from deskpanel_profiles import make_backup
+root=Path(__file__).resolve().parents[1]
+html=(root/"index.html").read_text(encoding="utf-8")
+web=json.loads(re.search(r"var BUTTON_ICON_DATA=(.*?);\n",html).group(1))
+assert len(CATALOG)==len(MASKS)==192 and set(CATALOG)==set(web["icons"])
+assert json.loads(re.search(r"var BUTTON_ICON_LICENSE=(.*?);\n",html).group(1))==LICENSE==(root/"LICENSE-icons.txt").read_text(encoding="utf-8")
+for key,(label,category) in CATALOG.items():
+    assert web["icons"][key][:2]==[label,category]
+    image=icon_image(key,"#f87171",32)
+    assert image.size==(32,32) and image.getchannel("A").getextrema()==(0,255),key
+assert "download" in search_icons("다운로드") and "download" in search_icons("download")
+assert name_icon("Downloads")=="download" and name_icon("엑셀")=="file-spreadsheet"
+custom={"label":"Downloads","ids":["custom_0000000000000001"]}
+action={"kind":"folder","label":"폴더","icon_data":"test"}
+assert action_icon(custom,action)=="download" and not auto_image(custom,action)
+assert action_icon(custom,{"kind":"file","path":"document.xlsx"})=="file-spreadsheet"
+assert auto_image(custom,{"kind":"app","icon_data":"test"})=="test"
+assert action_icon({"label":"Custom","ids":["mute"],"icon_mode":"glyph","icon":"★"},{"label":"음소거","icon":"♫"})==""
+button=normalize_button({**custom,"ids":["mute"],"icon_mode":"library","icon_key":"star","icon_tint":"#F87171","icon_scale":"large"})
+assert button["icon_key"]=="star" and button["icon_tint"]=="#f87171" and button["icon_scale"]=="large"
+with tempfile.TemporaryDirectory() as tmp:
+    layout=default_layout()
+    set_slot(layout["pages"][0],"hybrid",0,button)
+    s=LayoutStore(tmp)
+    assert s.save(a,0,layout)[0]
+    persisted=LayoutStore(tmp).get(a)["layout"]
+    assert persisted["pages"][0]["hybrid"][0]==button
+    assert make_backup(persisted,[])["layout"]["pages"][0]["hybrid"][0]==button
+for invalid in ({"icon_key":"__proto__"},{"icon_tint":"url(x)"},{"icon_scale":{}},{"icon_scale":"huge"}):
+    try:normalize_button({**button,**invalid})
+    except ValueError:pass
+    else:raise AssertionError(invalid)
+print("PASS 192 bundled icons, license parity, search/name rules, PNG priority, custom color/size persistence and backup")

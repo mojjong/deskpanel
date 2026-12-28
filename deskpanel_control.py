@@ -14,6 +14,7 @@ from deskpanel_app_icon import extract_icon, digest
 from deskpanel_programs import resolve_program, local_path, validate_arguments
 from deskpanel_power import execute_power
 from deskpanel_websites import website_fields, open_website, extract_favicon
+from deskpanel_button_icons import file_icon
 from deskpanel_local_targets import target_fields, open_local, close_program, target_icon, CloseRequestError, auto_close_id, track_launch, close_automatic
 
 BASE = {
@@ -231,7 +232,7 @@ class ControlService:
             allowed=self.approved(device)
             return {"allowed":allowed,"available":self.available(),
                     "device":device["id"] if device else "",
-                    "actions":[{**{k:a[k] for k in ("id","label","icon")}, "auto_close_id":auto_close_id(a), "automatic":a["kind"]=="auto_close", "pro":a["id"].startswith("custom_") and a["kind"]=="keys", "icon_digest":a.get("icon_digest","") if a["kind"] in ("app","website","file","folder") else ""} for a in self.actions().values() if a["kind"]!="auto_close" and (allowed or (device and a["id"] in visible_ids and a["kind"] in ("app","website","file","folder")))],
+                    "actions":[{**{k:a[k] for k in ("id","label","icon")}, "kind":a["kind"], "file_icon":file_icon(a.get("path","")) if a["kind"]=="file" else "", "preset":bool(a.get("target_process")), "auto_close_id":auto_close_id(a), "automatic":a["kind"]=="auto_close", "pro":a["id"].startswith("custom_") and a["kind"]=="keys", "icon_digest":a.get("icon_digest","") if a["kind"] in ("app","website","file","folder") else ""} for a in self.actions().values() if a["kind"]!="auto_close" and (allowed or (device and a["id"] in visible_ids and a["kind"] in ("app","website","file","folder")))],
                     "foreground_enabled":bool(allowed and self.config["foreground"]),
                     "foreground":foreground() if allowed and self.config["foreground"] else ""}
 

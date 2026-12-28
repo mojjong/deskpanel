@@ -9,6 +9,7 @@ import re
 import threading
 from pathlib import Path
 from deskpanel_control import BASE, ID, POWER
+from deskpanel_button_icons import CATALOG, SCALES
 
 MAX_LAYOUT_BYTES = 512 * 1024
 DEVICE_ID = re.compile(r"dev-[0-9a-f]{8}")
@@ -70,8 +71,18 @@ def normalize_button(b):
     if not isinstance(label,str) or not isinstance(icon,str):
         raise ValueError("버튼 이름 형식 오류")
     mode=b.get("icon_mode","auto")
-    if mode not in ("auto","glyph"): raise ValueError("아이콘 표시 방식 오류")
+    if mode not in ("auto","glyph","library"): raise ValueError("아이콘 표시 방식 오류")
     result={"label":label[:35],"icon":icon[:4],"ids":ids[:],"image":image_data(b.get("image","")),"color":color.lower(),"icon_mode":mode}
+    if mode=="library":
+        key=b.get("icon_key")
+        if not isinstance(key,str) or key not in CATALOG:raise ValueError("지원하지 않는 기본 아이콘")
+        result["icon_key"]=key
+    tint=b.get("icon_tint","")
+    if not isinstance(tint,str) or (tint and not COLOR.fullmatch(tint)):raise ValueError("아이콘 색상 형식 오류")
+    if tint:result["icon_tint"]=tint.lower()
+    scale=b.get("icon_scale","normal")
+    if not isinstance(scale,str) or scale not in SCALES:raise ValueError("아이콘 크기 오류")
+    if scale!="normal":result["icon_scale"]=scale
     if b.get("hold_disabled") is True:result["hold_disabled"]=True
     hold=b.get("hold_id","")
     if hold and not result.get("hold_disabled"):

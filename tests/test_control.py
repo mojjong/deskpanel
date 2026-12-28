@@ -110,3 +110,77 @@ with TemporaryDirectory() as tmp:
             assert code==status,(code,result)
             assert result==({"error":error} if error else {"ok":True,"close_requested":1,"close_failed":0}),result
 print("PASS exact executable close, partial failure, no window, blocked and success")
+
+# Automatic IDs are derived from registered openers, no extra action slots or
+# persistent target paths in layouts. Old buttons therefore gain automatic close.
+from deskpanel_local_targets import auto_close_id,app_close_candidates,close_launched_app,close_precise_local,_PRECISE_CLOSE_PS
+from deskpanel_layout import normalize_button
+from types import SimpleNamespace
+import os, subprocess, base64
+with TemporaryDirectory() as tmp:
+    root=Path(tmp); install=root/"StarDesk";install.mkdir()
+    launcher=install/"StarDesk.exe";launcher.touch()
+    (install/"bin").mkdir()
+    gui=install/"bin"/"StarDesk.exe";gui.touch()
+    foreign=root/"StarDesk.exe";foreign.touch()
+    unrelated=install/"Other.exe";unrelated.touch()
+    file=root/"문서 'test'.xlsx";file.touch()
+    unsupported=root/"note.txt";unsupported.touch()
+    svc=ControlService(root/"service",runner=lambda a:{"close_requested":1,"close_failed":0},available=lambda:True,icon_extractor=lambda _:"")
+    app_id=svc.add("StarDesk","app",str(launcher))
+    file_id=svc.add("문서","file",str(file));folder_id=svc.add("폴더","folder",str(root))
+    device={"id":"dev-12345678"}
+    svc.set_approved([device["id"]],True)
+    ids=svc.actions()
+    for aid in (app_id,file_id,folder_id):
+        auto=auto_close_id(ids[aid]);assert auto=="close_"+aid
+        assert ids[auto]["target"]==ids[aid]
+        row=next(a for a in svc.status(device)["actions"] if a["id"]==aid)
+        assert row["auto_close_id"]==auto and "path" not in row
+        assert svc.run({"id":"unknown"},{"id":"bad","actions":[auto]})[0]==403
+    close_id=auto_close_id(ids[app_id])
+    assert svc.run(device,{"id":"macroclose","actions":[close_id,"mute"]})[0]==400
+    assert svc.run(device,{"id":"closeone","actions":[close_id]})==(200,{"ok":True,"close_requested":1,"close_failed":0})
+    assert len(svc.config["actions"])==3
+    assert normalize_button({"ids":[app_id],"hold_disabled":True})["hold_disabled"] is True
+    assert normalize_button({"ids":[app_id],"hold_id":"next"})["hold_id"]=="next"
+    assert "hold_disabled" not in normalize_button({"ids":[app_id]})
+    windows=[(1,11,str(launcher)),(2,12,str(gui)),(3,13,str(foreign)),(4,14,str(unrelated))]
+    assert app_close_candidates(ids[app_id],windows,set())==[windows[1]]
+    assert app_close_candidates(ids[app_id],[windows[2],windows[3]],{14})==[windows[3]]
+    assert app_close_candidates(ids[app_id],[windows[2]],set())==[]
+    with patch("deskpanel_local_targets.visible_program_windows",return_value=windows),patch("deskpanel_local_targets.observed_pids",return_value=set()),patch("deskpanel_local_targets.post_window_close",return_value=True) as post:
+        assert close_launched_app(ids[app_id])["close_requested"]==1
+        post.assert_called_once_with(2,12,str(gui))
+    with patch("deskpanel_local_targets.visible_program_windows",return_value=windows+[(5,15,str(gui))]),patch("deskpanel_local_targets.observed_pids",return_value=set()),patch("deskpanel_local_targets.post_window_close") as post:
+        try:close_launched_app(ids[app_id])
+        except CloseRequestError as exc:assert exc.code=="close_ambiguous"
+        else:raise AssertionError("ambiguous launch")
+        post.assert_not_called()
+    with patch("deskpanel_local_targets.subprocess.run",return_value=SimpleNamespace(returncode=0,stdout="ok\n")) as run:
+        assert close_precise_local(ids[file_id])["close_requested"]==1
+        args,kwargs=run.call_args
+        assert kwargs["env"]["DESKPANEL_CLOSE_TARGET"]==str(file.resolve())
+        assert kwargs["env"]["DESKPANEL_CLOSE_KIND"]=="file" and kwargs["shell"] is False
+        assert str(file) not in " ".join(args[0])
+        assert base64.b64decode(args[0][-1]).decode("utf-16-le")==_PRECISE_CLOSE_PS
+        assert close_precise_local(ids[folder_id])["close_requested"]==1
+        try:close_precise_local({"kind":"file","path":str(unsupported)})
+        except CloseRequestError as exc:assert exc.code=="close_unsupported"
+        else:raise AssertionError("unsupported file")
+        assert run.call_count==2
+    for error in ("close_unsaved","close_ambiguous","program_not_running","close_blocked"):
+        with patch("deskpanel_local_targets.subprocess.run",return_value=SimpleNamespace(returncode=0,stdout=error)):
+            try:close_precise_local(ids[file_id])
+            except CloseRequestError as exc:assert exc.code==error
+            else:raise AssertionError(error)
+    svc.remove(app_id)
+    assert close_id not in svc.actions()
+if os.name=="nt":
+    # Parse the fixed script in real Windows PowerShell without opening/closing anything.
+    script=base64.b64encode(_PRECISE_CLOSE_PS.encode("utf-16-le")).decode("ascii")
+    result=subprocess.run(["powershell.exe","-NoProfile","-NonInteractive","-Command",
+        "$t=$null;$e=$null;$s=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($env:DESKPANEL_TEST_PS)); [System.Management.Automation.Language.Parser]::ParseInput($s,[ref]$t,[ref]$e)>$null; if($e.Count){$e|Out-String|Write-Output;exit 1}"],
+        env=dict(os.environ,DESKPANEL_TEST_PS=script),capture_output=True,text=True,timeout=20)
+    assert result.returncode==0,result.stdout+result.stderr
+print("PASS automatic close registration, launcher/bin, descendant matching, ambiguity, exact document/folder dispatch and disabled override")

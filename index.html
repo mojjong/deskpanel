@@ -4102,7 +4102,8 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
     if(b.ids.length!==1&&b.ids.some(powerAction))return null;
     var clean={label:String(b.label||'동작').slice(0,35),icon:String(b.icon||'◇').slice(0,4),ids:b.ids,
       image:safeDeckImage(b.image),icon_mode:b.icon_mode==='glyph'?'glyph':'auto',color:typeof b.color==='string'&&/^#[0-9a-fA-F]{6}$/.test(b.color)?b.color.toLowerCase():''};
-    if(typeof b.hold_id==='string'&&/^[a-z0-9_]{1,48}$/.test(b.hold_id)&&!powerAction(b.hold_id)&&!b.ids.some(powerAction))clean.hold_id=b.hold_id;
+    if(b.hold_disabled===true)clean.hold_disabled=true;
+    if(!clean.hold_disabled&&typeof b.hold_id==='string'&&/^[a-z0-9_]{1,48}$/.test(b.hold_id)&&!powerAction(b.hold_id)&&!b.ids.some(powerAction))clean.hold_id=b.hold_id;
     return clean;
   }
   function sanitizeDeck(data){
@@ -4328,7 +4329,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
         });
       }).then(function(r){
         var err=r.data&&r.data.error;
-        deckMsg=r.code===200?(r.data&&r.data.close_requested?'닫기 요청 전송 '+r.data.close_requested+'개'+(r.data.close_failed?' · 일부 창 실패':' · 저장 확인창 확인'):'동작 전송 완료'):err==='program_not_running'?'닫을 창 없음 · PC에서 실제 실행 프로그램을 다시 지정하세요':err==='close_blocked'?'닫기 권한 실패 · 대상 프로그램 권한 확인':err==='close_target_unavailable'?'닫기 대상 파일 없음 · PC에서 다시 등록하세요':r.data&&r.data.error==='wrong_program'?'대상 프로그램을 먼저 활성화하세요':r.code===403?(r.data&&r.data.error==='control_not_approved'?'PC에서 제어 권한 승인 필요':'전원 확인 또는 제어 권한 실패'):'전송 실패 ('+r.code+') · '+(power?'동작 상태 확인':'일부 실행 가능');
+        deckMsg=r.code===200?(r.data&&r.data.close_requested?'닫기 요청 전송 '+r.data.close_requested+'개'+(r.data.close_failed?' · 일부 창 실패':' · 저장 확인창 확인'):'동작 전송 완료'):err==='close_ambiguous'?'닫기 취소 · 대상 창 또는 탭을 하나로 확인할 수 없음':err==='close_unsaved'?'닫기 취소 · 문서를 저장한 뒤 다시 시도':err==='close_unsupported'?'닫기 미지원 · 안전하게 닫을 수 없는 파일 형식':err==='close_timeout'?'닫기 응답 지연 · PC 창 상태 확인':err==='program_not_running'?'닫을 창 없음 · PC에서 실제 실행 프로그램을 다시 지정하세요':err==='close_blocked'?'닫기 권한 실패 · 대상 프로그램 권한 확인':err==='close_target_unavailable'?'닫기 대상 파일 없음 · PC에서 다시 등록하세요':r.data&&r.data.error==='wrong_program'?'대상 프로그램을 먼저 활성화하세요':r.code===403?(r.data&&r.data.error==='control_not_approved'?'PC에서 제어 권한 승인 필요':'전원 확인 또는 제어 권한 실패'):'전송 실패 ('+r.code+') · '+(power?'동작 상태 확인':'일부 실행 가능');
         if(r.code===403&&r.data&&r.data.error==='control_not_approved')deckRemote.allowed=false;
       }).catch(function(){deckMsg='응답 없음 · 동작이 실행됐을 수 있음';}).then(finish);
     }
@@ -4351,13 +4352,20 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
     var old=document.getElementById('deckEditor');if(old)old.remove();
     var box=node('div','deck-editor');box.id='deckEditor';box.setAttribute('role','dialog');el.screen.appendChild(box);return box;
   }
+  function effectiveHold(b){
+    if(!b||b.hold_disabled||!b.ids||b.ids.some(powerAction))return '';
+    if(b.hold_id)return b.hold_id;
+    if(b.ids.length!==1)return '';
+    var a=(deckRemote.actions||[]).find(function(a){return a.id===b.ids[0];});
+    return a&&a.auto_close_id||'';
+  }
   function editButton(index,b){
     if(!PRO_ENABLED&&(index<6||index>7))return;
     var box=editLayer(),page=activePage();
     var heading=node('h3','', '버튼 설정');box.appendChild(heading);
     var lbl=node('input');lbl.placeholder='버튼 이름';lbl.maxLength=35;lbl.value=b?b.label:'';
     var row=node('div','edit-row');row.appendChild(node('label','','이름'));row.appendChild(lbl);box.appendChild(row);
-    var picks=[],builtins=BASE_BUTTONS.concat(POWER_BUTTONS),list=builtins.concat((deckRemote.actions||[]).filter(function(a){return !builtins.some(function(x){return x.id===a.id;});}));
+    var picks=[],builtins=BASE_BUTTONS.concat(POWER_BUTTONS),list=builtins.concat((deckRemote.actions||[]).filter(function(a){return !a.automatic&&!builtins.some(function(x){return x.id===a.id;});}));
     if(!PRO_ENABLED)list=list.filter(function(a){return !a.pro;});
     var count=PRO_ENABLED?5:1;
     for(var i=0;i<count;i++){
@@ -4369,9 +4377,9 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
     var hold=null;
     if(PRO_ENABLED){
       var holdRow=node('div','edit-row');hold=node('select');hold.id='deckHoldPick';
-      hold.appendChild(new Option('없음',''));
+      hold.appendChild(new Option('자동 닫기','auto'));hold.appendChild(new Option('사용 안 함','off'));
       list.filter(function(a){return !powerAction(a.id);}).forEach(function(a){hold.appendChild(new Option(a.label,a.id));});
-      if(b&&b.hold_id)hold.value=b.hold_id;
+      if(b&&b.hold_disabled)hold.value='off';else if(b&&b.hold_id)hold.value=b.hold_id;
       holdRow.appendChild(node('label','','길게 누르기'));holdRow.appendChild(hold);box.appendChild(holdRow);
     }
     var image=b?b.image:'';
@@ -4396,8 +4404,8 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
     actions.appendChild(button('저장',function(){
       var ids=picks.map(function(s){return s.value;}).filter(Boolean);if(!ids.length){alert('동작을 선택하세요.');return;}
       if(ids.length!==1&&ids.some(powerAction)){alert('전원 동작은 단독 버튼으로 등록하세요.');return;}
-      if(hold&&hold.value&&ids.some(powerAction)){alert('전원 버튼에는 길게 누르기 동작을 지정할 수 없습니다.');return;}
-      var primary=powerAction(ids[0]),slots=modeSlots(page),oldSlot=slots[index];slots[index]=safeButton({label:lbl.value||picks[0].options[picks[0].selectedIndex].text,ids:ids,icon:primary&&(!b||b.icon_mode!=='glyph')?primary.icon:b?b.icon:'◇',icon_mode:b?b.icon_mode:'auto',image:image,color:b?b.color:'',hold_id:hold?hold.value:(b?b.hold_id:'')});
+      if(hold&&hold.value!=='auto'&&hold.value!=='off'&&hold.value&&ids.some(powerAction)){alert('전원 버튼에는 길게 누르기 동작을 지정할 수 없습니다.');return;}
+      var primary=powerAction(ids[0]),slots=modeSlots(page),oldSlot=slots[index];slots[index]=safeButton({label:lbl.value||picks[0].options[picks[0].selectedIndex].text,ids:ids,icon:primary&&(!b||b.icon_mode!=='glyph')?primary.icon:b?b.icon:'◇',icon_mode:b?b.icon_mode:'auto',image:image,color:b?b.color:'',hold_id:hold&&hold.value!=='auto'&&hold.value!=='off'?hold.value:(!hold&&b?b.hold_id:''),hold_disabled:hold?hold.value==='off':!!(b&&b.hold_disabled)});
       if(!saveDeck()){slots[index]=oldSlot;alert('저장 실패');return;}box.remove();renderDeck();
     }));
     actions.appendChild(button('초기화',function(){modeSlots(page)[index]=null;saveDeck();box.remove();renderDeck();}));
@@ -4447,7 +4455,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
     document.getElementById('deckPrev').disabled=!PRO_ENABLED||deckData.page<=0;
     document.getElementById('deckNext').disabled=!PRO_ENABLED||deckData.page>=deckData.pages.length-1;
     var buttons=currentButtons(),count=deckData.view==='hybrid'?9:15;
-    var key=JSON.stringify([buttons,deckData.view,deckEdit,deckBusy,deckRemote.allowed,PC.state,S.pc.source,PRO_ENABLED,iconEpoch,layoutMeta.device]);
+    var key=JSON.stringify([buttons,buttons.map(effectiveHold),deckData.view,deckEdit,deckBusy,deckRemote.allowed,PC.state,S.pc.source,PRO_ENABLED,iconEpoch,layoutMeta.device]);
     if(deckGesture||mouseHold)return;
     if(key===deckRendered){if(!layoutMeta.dirty){layoutRenderedDevice=layoutMeta.device;layoutRenderedRevision=layoutMeta.revision;}return;}deckRendered=key;grid.textContent='';
     for(var i=0;i<count;i++)(function(index){
@@ -4466,8 +4474,9 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
       k.appendChild(icon);k.appendChild(node('span','deck-name',b?b.label:allowedEdit?'버튼 추가':'PRO'));
       k.dataset.unapproved=String(!!b&&!deckRemote.allowed&&S.pc.source==='live'&&PC.state!=='offline');
       k.disabled=deckEdit?!allowedEdit:(!b||deckBusy||!deckRemote.allowed||S.pc.source!=='live'||PC.state==='offline');
-      if(b&&b.hold_id&&PRO_ENABLED){
-        k.dataset.hold=b.hold_id;
+      var holdId=effectiveHold(b);
+      if(holdId&&PRO_ENABLED){
+        k.dataset.hold=holdId;
         k.appendChild(node('span','deck-hold-indicator','길게'));
         k.title='길게 누르기 동작 있음';
         k.addEventListener('contextmenu',function(e){e.preventDefault();});
@@ -4505,7 +4514,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
       // Own both tap and hold for a configured key. Suppressing the native
       // gesture at start avoids WebView context-menu/touchcancel races and
       // prevents a synthetic click from firing the short action a second time.
-      if(hold){if(e.cancelable)e.preventDefault();var action=(deckRemote.actions||[]).find(function(a){return a.id===hold;});deckMsg='길게 누르기: '+(action?action.label:'등록된 동작');renderDeck();}
+      if(hold){if(e.cancelable)e.preventDefault();var action=(deckRemote.actions||[]).find(function(a){return a.id===hold||a.auto_close_id===hold;});deckMsg='길게 누르기: '+(action?(action.auto_close_id===hold?action.label+' 닫기':action.label):'등록된 동작');renderDeck();}
     },{capture:true,passive:false});
     grid.addEventListener('touchmove',function(e){
       if(!deckGesture)return;

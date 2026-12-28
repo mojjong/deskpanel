@@ -77,7 +77,7 @@ def main():
         window.__server.layout.pages[0].hybrid[0].hold_id='next';
         window.DeskPanelNative.control=(id,payload)=>{
           if(payload)window.__sent.push(JSON.parse(payload).actions);
-          setTimeout(()=>window.deskpanelControlResponse(id,payload&&window.__closeError?409:200,JSON.stringify(payload?(window.__closeError?{error:'program_not_running'}:JSON.parse(payload).actions[0]==='next'?{ok:true,close_requested:1,close_failed:0}:{ok:true}):{allowed:true,device:'dev-12345678',foreground:window.__fg,foreground_enabled:true,actions:[{id:'custom_0123456789abcdef',label:'Blue'},{id:'next',label:'다음 곡'}]})),5);
+          setTimeout(()=>window.deskpanelControlResponse(id,payload&&window.__closeError?409:200,JSON.stringify(payload?(window.__closeError?{error:'program_not_running'}:['next','close_custom_0123456789abcdef'].includes(JSON.parse(payload).actions[0])?{ok:true,close_requested:1,close_failed:0}:{ok:true}):{allowed:true,device:'dev-12345678',foreground:window.__fg,foreground_enabled:true,actions:[{id:'custom_0123456789abcdef',label:'Blue',auto_close_id:'close_custom_0123456789abcdef'},{id:'close_custom_0123456789abcdef',label:'자동 닫기',automatic:true},{id:'next',label:'다음 곡'}]})),5);
         };
         """)
         page.clock.install();page.goto((ROOT/"index.html").as_uri())
@@ -120,6 +120,19 @@ def main():
         cdp.send("Input.dispatchTouchEvent",{"type":"touchEnd","touchPoints":[]})
         page.clock.run_for(250)
         assert "닫을 창 없음" in page.locator("#deckMsg").inner_text()
-        print("PASS auto profile, pin and long press dispatch without duplicate short tap")
+        # Legacy button with no explicit hold automatically receives its paired close.
+        page.evaluate("window.__closeError=false;delete window.__server.layout.pages[0].hybrid[0].hold_id;window.__server.revision++")
+        page.clock.run_for(4500)
+        assert key.get_attribute("data-hold")=="close_custom_0123456789abcdef"
+        cdp.send("Input.dispatchTouchEvent",{"type":"touchStart","touchPoints":[{"x":x,"y":y,"id":1}]})
+        page.clock.run_for(800)
+        cdp.send("Input.dispatchTouchEvent",{"type":"touchEnd","touchPoints":[]})
+        page.clock.run_for(250)
+        assert page.evaluate("window.__sent.at(-1)")==["close_custom_0123456789abcdef"]
+        page.evaluate("window.__server.layout.pages[0].hybrid[0].hold_disabled=true;window.__server.revision++")
+        page.clock.run_for(4500)
+        assert key.get_attribute("data-hold") is None
+        assert key.locator(".deck-hold-indicator").count()==0
+        print("PASS auto profile, pin and long press dispatch, automatic close and explicit disabled override")
         b.close()
 if __name__=="__main__":main()

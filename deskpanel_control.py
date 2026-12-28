@@ -14,7 +14,7 @@ from deskpanel_app_icon import extract_icon, digest
 from deskpanel_programs import resolve_program, local_path, validate_arguments
 from deskpanel_power import execute_power
 from deskpanel_websites import website_fields, open_website, extract_favicon
-from deskpanel_local_targets import target_fields, open_local, close_program, target_icon, CloseRequestError
+from deskpanel_local_targets import target_fields, open_local, close_program, target_icon, CloseRequestError, auto_close_id, track_launch, close_automatic
 
 BASE = {
     "volume_up": ("볼륨 업", "+", (0xAF,)),
@@ -75,6 +75,8 @@ def execute(action):
         send_keys(action["keys"])
     elif action["kind"] in ("file","folder"):
         open_local(action)
+    elif action["kind"]=="auto_close":
+        return close_automatic(action["target"])
     elif action["kind"]=="app_close":
         return close_program(action["path"])
     elif action["kind"]=="power":
@@ -87,8 +89,9 @@ def execute(action):
         cwd=local_path(action["cwd"],directory=True) if action.get("cwd") else p.parent
         # Use the exact locally approved Windows argument string; no shell, no remote argument input.
         command=subprocess.list2cmdline([str(p)])+(" "+args if args else "")
-        subprocess.Popen(command,executable=str(p),cwd=str(cwd),shell=False,
+        proc=subprocess.Popen(command,executable=str(p),cwd=str(cwd),shell=False,
                          stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        if action.get("id"):track_launch(action,proc.pid)
     else: raise ValueError("unknown_action")
 
 def foreground():
@@ -218,6 +221,9 @@ class ControlService:
                 for k,v in {**BASE,**EXTRA}.items()}
         result.update({k:{"id":k,"label":v[0],"icon":v[1],"kind":"power","operation":v[2]} for k,v in POWER.items()})
         result.update({a["id"]:a for a in self.config["actions"] if a["id"].startswith("custom_")})
+        for row in list(result.values()):
+            aid=auto_close_id(row)
+            if aid:result[aid]={"id":aid,"label":("자동 닫기 · "+row["label"])[:35],"icon":"×","kind":"auto_close","target":row}
         return result
 
     def status(self,device,visible_ids=()):
@@ -225,7 +231,7 @@ class ControlService:
             allowed=self.approved(device)
             return {"allowed":allowed,"available":self.available(),
                     "device":device["id"] if device else "",
-                    "actions":[{**{k:a[k] for k in ("id","label","icon")}, "pro":a["id"].startswith("custom_") and a["kind"]=="keys", "icon_digest":a.get("icon_digest","") if a["kind"] in ("app","website","file","folder") else ""} for a in self.actions().values() if allowed or (device and a["id"] in visible_ids and a["kind"] in ("app","website","file","folder"))],
+                    "actions":[{**{k:a[k] for k in ("id","label","icon")}, "auto_close_id":auto_close_id(a), "automatic":a["kind"]=="auto_close", "pro":a["id"].startswith("custom_") and a["kind"]=="keys", "icon_digest":a.get("icon_digest","") if a["kind"] in ("app","website","file","folder") else ""} for a in self.actions().values() if a["kind"]!="auto_close" and (allowed or (device and a["id"] in visible_ids and a["kind"] in ("app","website","file","folder")))],
                     "foreground_enabled":bool(allowed and self.config["foreground"]),
                     "foreground":foreground() if allowed and self.config["foreground"] else ""}
 
@@ -242,6 +248,7 @@ class ControlService:
             if not self.approved(device): return 403,{"error":"control_not_approved"}
             actions=self.actions()
             if any(a not in actions for a in ids): return 400,{"error":"unknown_action"}
+            if len(ids)!=1 and any(actions[a]["kind"]=="auto_close" for a in ids):return 400,{"error":"close_must_be_single"}
             if any(actions[a].get("target_process") and actions[a]["target_process"]!=foreground() for a in ids):
                 return 409,{"error":"wrong_program"}
             if any(actions[a]["kind"]=="app" and Path(actions[a].get("path","")).name.casefold()=="shutdown.exe" for a in ids):
@@ -276,7 +283,7 @@ class ControlService:
             try:
                 for a in ids:
                     result=self.runner(actions[a])
-                    if actions[a]["kind"]=="app_close" and isinstance(result,dict):
+                    if actions[a]["kind"] in ("app_close","auto_close") and isinstance(result,dict):
                         for k in ("close_requested","close_failed"):outcome[k]=outcome.get(k,0)+result.get(k,0)
                     if len(ids)>1: time.sleep(.12)
             except CloseRequestError as e:return (403 if e.code=="close_blocked" else 409),{"error":e.code}

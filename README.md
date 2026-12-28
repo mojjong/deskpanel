@@ -4,23 +4,30 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰으로 확인하고, 프로그램 실행·단축키·전원 제어를 수행하세요. 펫, 하이브리드, 컨트롤 화면과 USB/Wi-Fi/Tailscale 연결을 지원합니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.36-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.36)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.37-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.37)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpanel/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpanel/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.36**
+현재 공개 베타: **v0.5.0-beta.37**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.36/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.36/DeskPanel.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.37/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.37/DeskPanel.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpanel/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpanel/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
+
+## beta.37 · 자동 닫기 및 대상별 닫기
+
+- 단일 프로그램·파일·폴더 열기 버튼은 자동으로 길게 누르기 닫기 동작을 사용합니다. 기존 수동 동작은 보존되며 사용 안 함으로 끌 수 있습니다.
+- 프로그램은 실행 프로세스와 자식 프로세스를 추적하고 설치 폴더의 bin 실행 파일도 확인합니다. 여러 후보가 있으면 자동 닫지 않습니다.
+- 탐색기는 전체 경로와 단일 탭을 확인해 해당 창만 닫습니다. 파일은 Excel(.xlsx/.xls/.csv)·Word(.docx/.doc)의 정확한 문서 경로만 지원하며 저장되지 않은 문서는 먼저 저장해야 합니다. 다른 파일 또는 웹사이트의 개별 탭은 닫기 미지원입니다.
+- 기존 버튼 배치와 페어링, 수동 길게 누르기 동작을 유지합니다. PC와 Android 모두 beta.37 이상으로 업데이트하세요.
 
 ## beta.36 · 닫기 동작 및 기본 프로필
 

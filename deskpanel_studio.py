@@ -12,7 +12,7 @@ from deskpanel_layout import default_layout, default_button, normalize_layout, n
 from deskpanel_control import parse_shortcut, POWER, CONFIRM_POWER, foreground
 from deskpanel_programs import desktop_folder, discover_shortcuts, windows_choose_file
 from deskpanel_presets import PRESETS, create_preset
-from deskpanel_local_targets import DOCUMENT_EXTENSIONS
+from deskpanel_local_targets import DOCUMENT_EXTENSIONS, auto_close_id
 from deskpanel_websites import BROWSERS, installed_browsers, default_browser, website_fields
 from deskpanel_profiles import make_backup, plan_restore, read_json, write_json, commit_actions, referenced
 
@@ -261,7 +261,7 @@ def build_editor(parent,layouts,control,devices,show_control):
     hold_row=tk.Frame(inspector,bg=PANEL);hold_row.pack(fill="x",padx=10,pady=(4,0))
     label(hold_row,"길게 누르기",color=MUTED,bg=PANEL).pack(side="left")
     hold_pick=ttk.Combobox(hold_row,state="readonly",width=20);hold_pick.pack(side="left",fill="x",expand=True,padx=5)
-    btn(hold_row,"닫기 등록",lambda:register_close()).pack(side="right")
+    btn(hold_row,"수동 지정",lambda:register_close()).pack(side="right")
     file_row=tk.Frame(inspector,bg=PANEL);file_row.pack(fill="x",padx=10,pady=(6,2))
     image="";color="";img_label=tk.StringVar(value="기본");color_label=tk.StringVar(value="기본")
     btn(file_row,"PNG/GIF",lambda:choose_image()).pack(side="left")
@@ -299,10 +299,11 @@ def build_editor(parent,layouts,control,devices,show_control):
         with control.lock:
             rows=control.actions()
             action_rows={k:dict(v) for k,v in rows.items()}
-        names=display_names(list(rows.values()),"동작","label")
-        actions={names[a["id"]]:a["id"] for a in rows.values()}
+        editable=[a for a in rows.values() if a["kind"]!="auto_close"]
+        names=display_names(editable,"동작","label")
+        actions={names[a["id"]]:a["id"] for a in editable}
         for c in combos:c.configure(values=[""]+list(actions))
-        hold_pick.configure(values=[""]+[n for n,aid in actions.items() if aid not in POWER])
+        hold_pick.configure(values=["자동 닫기","사용 안 함"]+[n for n,aid in actions.items() if aid not in POWER])
     def refresh_pages():
         page_pick.configure(values=[f'{i+1}. {p["name"]}{" (기본)" if i==data.get("default_page",0) else ""}' for i,p in enumerate(data["pages"])])
         page_pick.current(page_index)
@@ -366,7 +367,7 @@ def build_editor(parent,layouts,control,devices,show_control):
         rev={val:key for key,val in actions.items()}
         ids=v.get("ids",[])
         for i,c in enumerate(combos):c.set(rev.get(ids[i],"") if i<len(ids) else "")
-        hold_pick.set(rev.get(v.get("hold_id"),""))
+        hold_pick.set("사용 안 함" if v.get("hold_disabled") else rev.get(v.get("hold_id"),"자동 닫기" if len(ids)==1 and auto_close_id(action_rows.get(ids[0],{})) else "사용 안 함"))
         form_loading=False;saved_form=form_signature()
     def form_signature():return (name.get(),glyph.get(),tuple(c.get() for c in combos),image,color,icon_mode,hold_pick.get())
     def draw():
@@ -461,6 +462,8 @@ def build_editor(parent,layouts,control,devices,show_control):
     def primary_changed(_=None):
         a=action_rows.get(actions.get(combos[0].get(),""),{})
         if not name.get().strip() and a:name.set(a["label"])
+        if not form_loading and hold_pick.get() in ("","자동 닫기","사용 안 함"):
+            hold_pick.set("자동 닫기" if auto_close_id(a) else "사용 안 함")
         if (a.get("id") in POWER or a.get("kind") in ("website","file","folder","app_close")) and icon_mode=="auto":
             glyph.set(a["icon"])
         if not image:img_label.set("웹사이트 자동" if a.get("kind")=="website" and icon_mode=="auto" else "프로그램 자동" if a.get("icon_data") and icon_mode=="auto" else "기본")
@@ -484,7 +487,7 @@ def build_editor(parent,layouts,control,devices,show_control):
         ids=[actions[c.get()] for c in combos if c.get() in actions]
         if not ids:messagebox.showwarning("동작","동작을 선택하세요.",parent=outer);return False
         try:
-            v=normalize_button({"label":name.get().strip() or combos[0].get().split("  [")[0],"icon":POWER[ids[0]][1] if ids[0] in POWER and icon_mode=="auto" else glyph.get(),"ids":ids,"image":image,"color":color,"icon_mode":icon_mode,"hold_id":actions.get(hold_pick.get(),"")})
+            v=normalize_button({"label":name.get().strip() or combos[0].get().split("  [")[0],"icon":POWER[ids[0]][1] if ids[0] in POWER and icon_mode=="auto" else glyph.get(),"ids":ids,"image":image,"color":color,"icon_mode":icon_mode,"hold_id":actions.get(hold_pick.get(),""),"hold_disabled":hold_pick.get()=="사용 안 함"})
             set_slot(getpage(),mode.get(),selected,v);mark();draw();return True
         except ValueError as e:messagebox.showerror("버튼",str(e),parent=outer);return False
     def empty_slot():
@@ -626,7 +629,12 @@ def build_editor(parent,layouts,control,devices,show_control):
         from deskpanel_local_targets import visible_program_windows
         row=action_rows.get(actions.get(combos[0].get(),""),{})
         paths=[]
-        if row.get("kind")=="app":paths.append(row["path"])
+        if row.get("kind") in ("folder","file"):return messagebox.showinfo("자동 닫기","파일·폴더는 자동 닫기로 정확한 대상만 닫을 수 있습니다.",parent=outer)
+        if row.get("kind")=="app":
+            from deskpanel_local_targets import app_close_candidates
+            try:paths.extend(dict.fromkeys(w[2] for w in app_close_candidates(row,visible_program_windows(),set())))
+            except OSError:pass
+            if row["path"] not in paths:paths.append(row["path"])
         try:
             for _,_,path in visible_program_windows():
                 if path not in paths:paths.append(path)
@@ -674,6 +682,7 @@ def build_editor(parent,layouts,control,devices,show_control):
             combos[0].set(choice)
             name.set(action_rows[aid]["label"])
             primary_changed()
+            hold_pick.set("자동 닫기" if auto_close_id(action_rows[aid]) else "사용 안 함")
             note.set("등록 완료 · 버튼 적용 또는 저장 및 동기화")
     def register_path(path,parent):
         if not path:return False

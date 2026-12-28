@@ -72,8 +72,9 @@ def normalize_button(b):
     mode=b.get("icon_mode","auto")
     if mode not in ("auto","glyph"): raise ValueError("아이콘 표시 방식 오류")
     result={"label":label[:35],"icon":icon[:4],"ids":ids[:],"image":image_data(b.get("image","")),"color":color.lower(),"icon_mode":mode}
+    if b.get("hold_disabled") is True:result["hold_disabled"]=True
     hold=b.get("hold_id","")
-    if hold:
+    if hold and not result.get("hold_disabled"):
         if not isinstance(hold,str) or not ID.fullmatch(hold) or hold in POWER or any(i in POWER for i in ids):
             raise ValueError("길게 누르기에는 전원 동작을 지정할 수 없습니다.")
         result["hold_id"]=hold

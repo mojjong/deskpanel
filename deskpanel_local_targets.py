@@ -20,33 +20,66 @@ def open_local(action):
     path=target_fields(action["kind"],action["path"])["path"]
     os.startfile(path)  # No arguments, scripts, UNC paths or generated shell commands.
 
-def close_program(path):
-    """Post WM_CLOSE to visible top-level windows of this exact executable.
-    Never terminate/kill processes, never send a global Alt+F4.
-    """
+class CloseRequestError(RuntimeError):
+    def __init__(self,code):
+        super().__init__(code)
+        self.code=code
+
+def visible_program_windows():
+    """Enumerate visible top-level windows and exact process executable paths."""
     import psutil
     from ctypes import wintypes as w
-    target=os.path.normcase(target_fields("app_close",path)["path"])
-    u=ctypes.windll.user32
+    u=ctypes.WinDLL("user32",use_last_error=True)
     enum_cb=ctypes.WINFUNCTYPE(w.BOOL,w.HWND,w.LPARAM)
     u.GetWindowThreadProcessId.argtypes=[w.HWND,ctypes.POINTER(w.DWORD)]
+    u.GetWindowThreadProcessId.restype=w.DWORD
     u.IsWindowVisible.argtypes=[w.HWND]
-    u.PostMessageW.argtypes=[w.HWND,w.UINT,w.WPARAM,w.LPARAM]
-    sent=[]
+    u.IsWindowVisible.restype=w.BOOL
+    windows=[]
     @enum_cb
     def visit(hwnd,_):
         try:
             if not u.IsWindowVisible(hwnd):return True
             pid=w.DWORD();u.GetWindowThreadProcessId(hwnd,ctypes.byref(pid))
-            if pid.value==os.getpid():return True
+            if not pid.value or pid.value==os.getpid():return True
             exe=psutil.Process(pid.value).exe()
-            if os.path.normcase(str(Path(exe).resolve()))==target:
-                if u.PostMessageW(hwnd,0x0010,0,0):sent.append(hwnd)
+            if exe:windows.append((hwnd,pid.value,exe))
         except (OSError,psutil.Error,ValueError):pass
         return True
     u.EnumWindows.argtypes=[enum_cb,w.LPARAM]
-    u.EnumWindows(visit,0)
-    return len(sent)
+    u.EnumWindows.restype=w.BOOL
+    if not u.EnumWindows(visit,0):raise OSError("EnumWindows failed")
+    return windows
+
+def same_executable(a,b):
+    if os.path.normcase(os.path.realpath(a))==os.path.normcase(os.path.realpath(b)):return True
+    try:return os.path.samefile(a,b)
+    except OSError:return False
+
+def post_window_close(hwnd,pid,path):
+    import psutil
+    from ctypes import wintypes as w
+    u=ctypes.WinDLL("user32",use_last_error=True)
+    u.GetWindowThreadProcessId.argtypes=[w.HWND,ctypes.POINTER(w.DWORD)]
+    u.GetWindowThreadProcessId.restype=w.DWORD
+    current=w.DWORD()
+    if not u.GetWindowThreadProcessId(hwnd,ctypes.byref(current)) or current.value!=pid:return False
+    try:
+        if not same_executable(psutil.Process(pid).exe(),path):return False
+    except (OSError,psutil.Error):return False
+    u.PostMessageW.argtypes=[w.HWND,w.UINT,w.WPARAM,w.LPARAM]
+    u.PostMessageW.restype=w.BOOL
+    return bool(u.PostMessageW(hwnd,0x0010,0,0))
+
+def close_program(path):
+    """Request normal close, never terminate a process or send global Alt+F4."""
+    try:target=target_fields("app_close",path)["path"]
+    except (OSError,ValueError) as e:raise CloseRequestError("close_target_unavailable") from e
+    matches=[(hwnd,pid) for hwnd,pid,exe in visible_program_windows() if same_executable(exe,target)]
+    if not matches:raise CloseRequestError("program_not_running")
+    sent=sum(bool(post_window_close(hwnd,pid,target)) for hwnd,pid in matches)
+    if not sent:raise CloseRequestError("close_blocked")
+    return {"close_requested":sent,"close_failed":len(matches)-sent}
 
 def target_icon(kind,path):
     """Compact original file-type illustration, cached by the same PNG transport."""

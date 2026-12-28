@@ -14,7 +14,7 @@ from deskpanel_app_icon import extract_icon, digest
 from deskpanel_programs import resolve_program, local_path, validate_arguments
 from deskpanel_power import execute_power
 from deskpanel_websites import website_fields, open_website, extract_favicon
-from deskpanel_local_targets import target_fields, open_local, close_program, target_icon
+from deskpanel_local_targets import target_fields, open_local, close_program, target_icon, CloseRequestError
 
 BASE = {
     "volume_up": ("볼륨 업", "+", (0xAF,)),
@@ -76,7 +76,7 @@ def execute(action):
     elif action["kind"] in ("file","folder"):
         open_local(action)
     elif action["kind"]=="app_close":
-        close_program(action["path"])
+        return close_program(action["path"])
     elif action["kind"]=="power":
         execute_power(action["operation"])
     elif action["kind"]=="website":
@@ -226,6 +226,7 @@ class ControlService:
             return {"allowed":allowed,"available":self.available(),
                     "device":device["id"] if device else "",
                     "actions":[{**{k:a[k] for k in ("id","label","icon")}, "pro":a["id"].startswith("custom_") and a["kind"]=="keys", "icon_digest":a.get("icon_digest","") if a["kind"] in ("app","website","file","folder") else ""} for a in self.actions().values() if allowed or (device and a["id"] in visible_ids and a["kind"] in ("app","website","file","folder"))],
+                    "foreground_enabled":bool(allowed and self.config["foreground"]),
                     "foreground":foreground() if allowed and self.config["foreground"] else ""}
 
     def run(self,device,body):
@@ -271,10 +272,14 @@ class ControlService:
             self.last=now
             self.seen[key]=now
             if len(self.seen)>256: self.seen.pop(next(iter(self.seen)))
+            outcome={"ok":True}
             try:
                 for a in ids:
-                    self.runner(actions[a])
+                    result=self.runner(actions[a])
+                    if actions[a]["kind"]=="app_close" and isinstance(result,dict):
+                        for k in ("close_requested","close_failed"):outcome[k]=outcome.get(k,0)+result.get(k,0)
                     if len(ids)>1: time.sleep(.12)
+            except CloseRequestError as e:return (403 if e.code=="close_blocked" else 409),{"error":e.code}
             except Exception: return 500,{"error":"action_failed"}
-            return 200,{"ok":True}
+            return 200,outcome
         finally: self.lock.release()

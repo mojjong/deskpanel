@@ -86,3 +86,27 @@ if not result.wasSuccessful():raise SystemExit(1)
 from test_convenience import ConvenienceTests
 result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(ConvenienceTests))
 if not result.wasSuccessful():raise SystemExit(1)
+
+# Close request reports actual matched window outcomes, not silent success.
+from deskpanel_local_targets import close_program, CloseRequestError
+from unittest.mock import patch
+with TemporaryDirectory() as tmp:
+    exe=Path(tmp)/"program.exe";exe.touch()
+    other=Path(tmp)/"other";other.mkdir();other=other/"program.exe";other.touch()
+    with patch("deskpanel_local_targets.visible_program_windows",return_value=[(1,11,str(exe)),(2,12,str(other)),(3,13,str(exe))]),patch("deskpanel_local_targets.post_window_close",side_effect=[True,False]) as post:
+        assert close_program(str(exe))=={"close_requested":1,"close_failed":1}
+        assert [c.args[:2] for c in post.call_args_list]==[(1,11),(3,13)]
+    svc=ControlService(Path(tmp)/"service",runner=lambda action:close_program(action["path"]),available=lambda:True)
+    aid=svc.add("닫기","app_close",str(exe))
+    dev={"id":"dev-12345678"};svc.set_approved([dev["id"]],True)
+    assert svc.status(dev)["foreground_enabled"] is True
+    for rid,windows,allowed,status,error in (
+        ("none",[],True,409,"program_not_running"),
+        ("blocked",[(1,11,str(exe))],False,403,"close_blocked"),
+        ("success",[(1,11,str(exe))],True,200,None)):
+        svc.last=0
+        with patch("deskpanel_local_targets.visible_program_windows",return_value=windows),patch("deskpanel_local_targets.post_window_close",return_value=allowed):
+            code,result=svc.run(dev,{"id":rid,"actions":[aid]})
+            assert code==status,(code,result)
+            assert result==({"error":error} if error else {"ok":True,"close_requested":1,"close_failed":0}),result
+print("PASS exact executable close, partial failure, no window, blocked and success")

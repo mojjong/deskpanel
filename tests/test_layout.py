@@ -33,3 +33,19 @@ with tempfile.TemporaryDirectory() as tmp:
     except ValueError:pass
     else:raise AssertionError("path traversal")
 print("PASS mode-aware layout, slot swap, persistence, CAS, per-device isolation, validation")
+
+# Default profile is optional for older clients, validated and persisted per device.
+with tempfile.TemporaryDirectory() as tmp:
+    store=LayoutStore(tmp)
+    layout=default_layout()
+    layout["pages"].append({"name":"기본 업무","profile":"","buttons":[],"hybrid":[]})
+    layout["default_page"]=1
+    ok,row=store.save(a,0,layout)
+    assert ok and row["layout"]["default_page"]==1
+    assert LayoutStore(tmp).get(a)["layout"]["default_page"]==1
+    assert "default_page" not in normalize_layout(default_layout())
+    for invalid in (-1,2,True,"1",None):
+        try:normalize_layout({**layout,"default_page":invalid})
+        except ValueError:pass
+        else:raise AssertionError(invalid)
+print("PASS default profile backward compatibility, validation and persistence")

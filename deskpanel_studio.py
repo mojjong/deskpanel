@@ -286,7 +286,7 @@ def build_editor(parent,layouts,control,devices,show_control):
     btn(webreg,"폴더 등록",lambda:register_local("folder")).pack(side="left")
     btn(bar,"프리셋 추가",lambda:choose_preset()).pack(side="left",padx=4)
     footer=tk.Frame(outer,bg=BG);footer.grid(row=3,column=0,sticky="ew",pady=(8,0))
-    for t,fn in (("페이지 추가",lambda:add_page()),("프로필 설정",lambda:profile()),("페이지 삭제",lambda:remove_page()),
+    for t,fn in (("페이지 추가",lambda:add_page()),("프로필 설정",lambda:profile()),("기본 프로필 지정",lambda:set_default()),("페이지 삭제",lambda:remove_page()),
                  ("백업",lambda:backup()),("복원",lambda:restore()),("제어 권한",show_control)):
         btn(footer,t,fn).pack(side="left",padx=(0,3))
     btn(footer,"저장 및 동기화",lambda:save(),True).pack(side="right")
@@ -304,7 +304,7 @@ def build_editor(parent,layouts,control,devices,show_control):
         for c in combos:c.configure(values=[""]+list(actions))
         hold_pick.configure(values=[""]+[n for n,aid in actions.items() if aid not in POWER])
     def refresh_pages():
-        page_pick.configure(values=[f'{i+1}. {p["name"]}' for i,p in enumerate(data["pages"])])
+        page_pick.configure(values=[f'{i+1}. {p["name"]}{" (기본)" if i==data.get("default_page",0) else ""}' for i,p in enumerate(data["pages"])])
         page_pick.current(page_index)
     def confirm_discard():
         return (not dirty and saved_form==form_signature()) or messagebox.askyesno("저장되지 않은 편집","저장하지 않은 변경사항을 버릴까요?",parent=outer)
@@ -502,10 +502,20 @@ def build_editor(parent,layouts,control,devices,show_control):
         f=simpledialog.askstring("자동 프로필","프로세스 이름 (예: code.exe), 비워두면 자동 전환 없음",initialvalue=p["profile"],parent=outer)
         if f is None:return
         p["name"]=n[:24] or "기본";p["profile"]=f[:100].lower().strip();mark();refresh_pages()
+    def set_default():
+        if data.get("default_page",0)==page_index:return
+        if page_index:data["default_page"]=page_index
+        else:data.pop("default_page",None)
+        mark();refresh_pages()
     def remove_page():
         nonlocal page_index
         if len(data["pages"])>1 and messagebox.askyesno("삭제","현재 페이지를 삭제할까요?",parent=outer):
-            data["pages"].pop(page_index);page_index=0;mark();refresh_pages();draw()
+            default=data.get("default_page",0)
+            data["pages"].pop(page_index)
+            default=0 if default==page_index else default-(default>page_index)
+            if default:data["default_page"]=default
+            else:data.pop("default_page",None)
+            page_index=0;mark();refresh_pages();draw()
     def backup():
         p=filedialog.asksaveasfilename(parent=outer,defaultextension=".json",filetypes=[("DeskPanel 프로필","*.json")])
         if p:
@@ -613,13 +623,31 @@ def build_editor(parent,layouts,control,devices,show_control):
             select_registered(aid)
         except (OSError,ValueError) as e:messagebox.showerror("등록",str(e),parent=outer)
     def register_close():
+        from deskpanel_local_targets import visible_program_windows
         row=action_rows.get(actions.get(combos[0].get(),""),{})
-        if row.get("kind")!="app":return messagebox.showwarning("길게 누르기","첫 번째 동작에 등록된 프로그램을 선택하세요.",parent=outer)
+        paths=[]
+        if row.get("kind")=="app":paths.append(row["path"])
         try:
-            existing=next((a["id"] for a in action_rows.values() if a.get("kind")=="app_close" and a.get("path")==row["path"]),None)
-            aid=existing or control.add((row["label"]+" 닫기")[:35],"app_close",row["path"])
-            refresh_actions();hold_pick.set(next(n for n,v in actions.items() if v==aid));note.set("길게 누르기 등록 · 저장 및 동기화")
-        except (OSError,ValueError) as e:messagebox.showerror("등록",str(e),parent=outer)
+            for _,_,path in visible_program_windows():
+                if path not in paths:paths.append(path)
+        except OSError:pass
+        if not paths:return messagebox.showwarning("길게 누르기","닫을 프로그램을 실행한 뒤 다시 등록하세요.",parent=outer)
+        dialog=tk.Toplevel(outer);dialog.title("닫을 프로그램 선택");dialog.configure(bg=BG);dialog.transient(outer.winfo_toplevel())
+        label(dialog,"실제 창을 닫을 프로그램을 선택하세요.",13).pack(anchor="w",padx=12,pady=8)
+        label(dialog,"실행 파일이 런처라면 실제 실행 중인 프로그램을 선택하세요.",color=MUTED).pack(anchor="w",padx=12)
+        choices=[f"{Path(path).name}  —  {path}" for path in paths]
+        pick=ttk.Combobox(dialog,values=choices,state="readonly",width=78);pick.pack(fill="x",padx=12,pady=10);pick.current(0)
+        def apply():
+            path=paths[pick.current()]
+            try:
+                existing=next((a["id"] for a in action_rows.values() if a.get("kind")=="app_close" and a.get("path")==path),None)
+                aid=existing or control.add((Path(path).stem+" 닫기")[:35],"app_close",path)
+                refresh_actions();hold_pick.set(next(n for n,v in actions.items() if v==aid));note.set("길게 누르기 등록 · 저장 및 동기화")
+                dialog.destroy()
+            except (OSError,ValueError) as e:messagebox.showerror("등록",str(e),parent=dialog)
+        btn(dialog,"등록",apply,True).pack(side="left",padx=12,pady=8)
+        btn(dialog,"취소",dialog.destroy).pack(side="left",pady=8)
+        dialog.grab_set()
     def register_website():
         nonlocal image,icon_mode
         row=choose_website(outer)

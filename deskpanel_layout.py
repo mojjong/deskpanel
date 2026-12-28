@@ -100,6 +100,9 @@ def normalize_layout(data):
                       "buttons":[normalize_button(b) for b in buttons],
                       "hybrid":[normalize_button(b) for b in hybrid]})
     result={"pages":pages}
+    default=data.get("default_page",0)
+    if type(default) is not int or not 0<=default<len(pages):raise ValueError("기본 프로필 범위 오류")
+    if default:result["default_page"]=default
     if len(json.dumps(result,ensure_ascii=False).encode("utf-8"))>MAX_LAYOUT_BYTES-1024:
         raise ValueError("전체 버튼 설정은 512KB 이하")
     return result

@@ -70,13 +70,14 @@ def main():
         # and long release executes only its secondary action.
         page=b.new_page(viewport={"width":844,"height":390},has_touch=True,is_mobile=True)
         page.add_init_script(MOCK);page.add_init_script(BRIDGE+EXTRA+MORE+"""
-        window.__fg='excel.exe';window.__sent=[];
+        window.__fg='excel.exe';window.__sent=[];window.__closeError=false;
+        window.__server.layout.default_page=1;
         window.__server.layout.pages[0].profile='excel.exe';
         window.__server.layout.pages[1].profile='code.exe';
         window.__server.layout.pages[0].hybrid[0].hold_id='next';
         window.DeskPanelNative.control=(id,payload)=>{
           if(payload)window.__sent.push(JSON.parse(payload).actions);
-          setTimeout(()=>window.deskpanelControlResponse(id,200,JSON.stringify(payload?{ok:true}:{allowed:true,device:'dev-12345678',foreground:window.__fg,actions:[{id:'custom_0123456789abcdef',label:'Blue'},{id:'next',label:'다음 곡'}]})),5);
+          setTimeout(()=>window.deskpanelControlResponse(id,payload&&window.__closeError?409:200,JSON.stringify(payload?(window.__closeError?{error:'program_not_running'}:JSON.parse(payload).actions[0]==='next'?{ok:true,close_requested:1,close_failed:0}:{ok:true}):{allowed:true,device:'dev-12345678',foreground:window.__fg,foreground_enabled:true,actions:[{id:'custom_0123456789abcdef',label:'Blue'},{id:'next',label:'다음 곡'}]})),5);
         };
         """)
         page.clock.install();page.goto((ROOT/"index.html").as_uri())
@@ -90,6 +91,14 @@ def main():
         assert page.locator("#deckPage").inner_text()=="Two 2/2"
         page.locator("#deckAutoProfile").tap();page.clock.run_for(100)
         assert page.locator("#deckPage").inner_text()=="Icons 1/2"
+        page.evaluate("window.__fg='explorer.exe'");page.clock.run_for(4500)
+        assert page.locator("#deckPage").inner_text()=="Two 2/2"
+        page.evaluate("window.__fg='excel.exe'");page.clock.run_for(4500)
+        assert page.locator("#deckPage").inner_text()=="Icons 1/2"
+        page.evaluate("window.__fg=''");page.clock.run_for(4500)
+        assert page.locator("#deckPage").inner_text()=="Two 2/2"
+        page.evaluate("window.__fg='excel.exe'");page.clock.run_for(4500)
+        assert page.locator("#deckPage").inner_text()=="Icons 1/2"
         key=page.locator(".deck-key").first
         assert key.locator(".deck-hold-indicator").inner_text()=="길게"
         assert key.is_enabled()
@@ -102,8 +111,15 @@ def main():
         cdp.send("Input.dispatchTouchEvent",{"type":"touchEnd","touchPoints":[]})
         page.clock.run_for(250)
         assert page.evaluate("window.__sent")==[["next"]], page.evaluate("({sent:window.__sent,trace:window.__touchTrace,msg:document.getElementById('deckMsg').textContent})")
+        assert "닫기 요청 전송" in page.locator("#deckMsg").inner_text()
         key.tap();page.clock.run_for(250)
         assert page.evaluate("window.__sent")==[["next"],["custom_0123456789abcdef"]]
+        page.evaluate("window.__closeError=true")
+        cdp.send("Input.dispatchTouchEvent",{"type":"touchStart","touchPoints":[{"x":x,"y":y,"id":1}]})
+        page.clock.run_for(800)
+        cdp.send("Input.dispatchTouchEvent",{"type":"touchEnd","touchPoints":[]})
+        page.clock.run_for(250)
+        assert "닫을 창 없음" in page.locator("#deckMsg").inner_text()
         print("PASS auto profile, pin and long press dispatch without duplicate short tap")
         b.close()
 if __name__=="__main__":main()

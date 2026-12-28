@@ -4006,7 +4006,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
   function powerAction(id){return POWER_BUTTONS.find(function(a){return a.id===id;});}
   function dangerousPower(id){return id==='power_shutdown'||id==='power_restart';}
   var powerCancel=null;
-  var deckData={view:'pet',autoProfile:true,pages:[{name:'기본',profile:'',buttons:[],hybrid:[]}],page:0};
+  var deckData={view:'pet',autoProfile:true,default_page:0,pages:[{name:'기본',profile:'',buttons:[],hybrid:[]}],page:0};
   var layoutRenderedDevice='',layoutRenderedRevision=-1;
   var layoutMeta={device:'',revision:0,dirty:false},layoutSaved='',layoutBusy=false,layoutNote='',LAYOUT_MAX=523264,LAYOUT_DRAFT='deskpanel.control.conflict.v1';
   var deckRemote={allowed:false,actions:[],foreground:''};
@@ -4112,9 +4112,9 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
       var buttons=Array.isArray(p.buttons)?p.buttons.slice(0,15).map(safeButton):[];
       return {name:String(p.name||'페이지').slice(0,24),profile:String(p.profile||'').slice(0,100).toLowerCase(),buttons:buttons,hybrid:Array.isArray(p.hybrid)?p.hybrid.slice(0,9).map(safeButton):buttons.slice(0,9)};
     });
-    return {view:['pet','hybrid','control'].indexOf(data.view)>=0?data.view:'pet',autoProfile:data.autoProfile!==false,pages:pages.length?pages:[{name:'기본',profile:'',buttons:[],hybrid:[]}],page:Math.max(0,Math.min(pages.length-1,Math.floor(Number(data.page))||0))};
+    return {view:['pet','hybrid','control'].indexOf(data.view)>=0?data.view:'pet',autoProfile:data.autoProfile!==false,default_page:Number.isInteger(data.default_page)&&data.default_page>=0&&data.default_page<pages.length?data.default_page:0,pages:pages.length?pages:[{name:'기본',profile:'',buttons:[],hybrid:[]}],page:Math.max(0,Math.min(pages.length-1,Math.floor(Number(data.page))||0))};
   }
-  function layoutString(){return JSON.stringify({pages:deckData.pages});}
+  function layoutString(){var data={pages:deckData.pages};if(deckData.default_page)data.default_page=deckData.default_page;return JSON.stringify(data);}
   function layoutSize(data){return new Blob([data]).size;}
   function loadDeck(){
     try{
@@ -4136,7 +4136,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
       var now=layoutString();
       if(layoutSize(now)>LAYOUT_MAX){layoutNote='설정 전체 512KB 제한';return false;}
       if(!remote&&now!==layoutSaved)layoutMeta.dirty=true;
-      localStorage.setItem(DECK_KEY,JSON.stringify({view:deckData.view,autoProfile:deckData.autoProfile,page:deckData.page,pages:deckData.pages,sync:layoutMeta}));
+      localStorage.setItem(DECK_KEY,JSON.stringify({view:deckData.view,autoProfile:deckData.autoProfile,default_page:deckData.default_page,page:deckData.page,pages:deckData.pages,sync:layoutMeta}));
       layoutSaved=now;return true;
     }catch(e){layoutNote='저장 공간 부족';return false;}
   }
@@ -4145,8 +4145,8 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
     try{
       var raw=localStorage.getItem(LAYOUT_DRAFT);if(!raw){alert('충돌 백업 없음');return;}
       if(!confirm('충돌 전 앱 설정을 복원하고 PC에 동기화할까요?'))return;
-      var old=deckData.pages;deckData.pages=sanitizeDeck(JSON.parse(raw)).pages;deckData.page=0;
-      if(!saveDeck()){deckData.pages=old;throw Error('저장 실패');}
+      var old=deckData.pages,oldDefault=deckData.default_page,oldPage=deckData.page,restored=sanitizeDeck(JSON.parse(raw));deckData.pages=restored.pages;deckData.default_page=restored.default_page;deckData.page=deckData.default_page;lastForeground=null;
+      if(!saveDeck()){deckData.pages=old;deckData.default_page=oldDefault;deckData.page=oldPage;throw Error('저장 실패');}
       localStorage.removeItem(LAYOUT_DRAFT);layoutNote='백업 복원 · 동기화 대기';
       var box=document.getElementById('deckEditor');if(box)box.remove();renderDeck();
     }catch(e){alert('복원 실패');}
@@ -4174,17 +4174,17 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
     return r&&typeof r.device==='string'&&/^dev-[0-9a-f]{8}$/.test(r.device)&&Number.isSafeInteger(r.revision)&&r.revision>=0;
   }
   function acceptLayout(r,preserve){
-    var oldPages=deckData.pages,oldMeta=layoutMeta,oldPage=deckData.page;
+    var oldPages=deckData.pages,oldMeta=layoutMeta,oldPage=deckData.page,oldDefault=deckData.default_page;
     if(preserve){
       try{localStorage.setItem(LAYOUT_DRAFT,layoutString());}catch(e){layoutNote='충돌 · 앱 변경 보존, 저장 공간 부족';return false;}
     }
     try{
       var raw=r.layout||{pages:[{name:'기본',profile:'',buttons:[],hybrid:[]}]};
-      deckData.pages=sanitizeDeck(raw).pages;deckData.page=Math.min(deckData.page,deckData.pages.length-1);lastForeground=null;
+      var clean=sanitizeDeck(raw);deckData.pages=clean.pages;deckData.default_page=clean.default_page;deckData.page=Math.min(deckData.page,deckData.pages.length-1);lastForeground=null;
       layoutMeta={device:r.device,revision:r.revision,dirty:false};
       if(!saveDeck(true))throw Error('cache');
       layoutNote=preserve?'충돌 백업 보존 · PC 설정 적용':'PC 설정 동기화 완료';return true;
-    }catch(e){deckData.pages=oldPages;deckData.page=oldPage;layoutMeta=oldMeta;layoutNote='동기화 실패 · 앱 저장 공간 확인';return false;}
+    }catch(e){deckData.pages=oldPages;deckData.default_page=oldDefault;deckData.page=oldPage;layoutMeta=oldMeta;layoutNote='동기화 실패 · 앱 저장 공간 확인';return false;}
   }
   function layoutConnectionKey(){return liveEndpoint()+'|'+liveToken()+'|'+(window.__deckNativeOrigin||'');}
   function syncLayout(){
@@ -4265,11 +4265,12 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
   function followForeground(){
     if(!PRO_ENABLED||!deckData.autoProfile||!deckRemote.allowed||deckEdit||deckGesture||mouseHold||powerCancel||document.getElementById('deckEditor'))return;
     var fg=String(deckRemote.foreground||'').toLowerCase();
-    if(!fg){lastForeground=null;return;}
+    if(S.pc.source!=='live'||PC.state==='offline'||(!deckRemote.foreground_enabled&&!fg)){lastForeground=null;return;}
     if(fg===lastForeground)return;
     lastForeground=fg;
     var at=deckData.pages.findIndex(function(p){return p.profile&&p.profile===fg;});
-    if(at>=0&&deckData.page!==at){deckData.page=at;saveDeck();}
+    if(at<0)at=deckData.default_page||0;
+    if(deckData.page!==at){deckData.page=at;saveDeck();}
   }
   function controlStatus(){
     if(deckData.view==='pet'||deckBusy||deckGesture||mouseHold||document.hidden)return;
@@ -4279,10 +4280,11 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
     deckRequest(null).then(function(r){
       if(key!==liveEndpoint()+'|'+liveToken()+'|'+(window.__deckNativeOrigin||''))return;
       deckRemote=r.code===200&&r.data? r.data:{allowed:false,actions:[],foreground:''};
+      if(!deckRemote.allowed){lastForeground=null;}
       if(!deckRemote.allowed)deckMsg=deckRemote.available===false?'PC 일반 권한 실행 필요':'PC에서 제어 권한 승인 필요';
       else if(deckMsg==='PC에서 제어 권한 승인 필요'||deckMsg==='PC 일반 권한 실행 필요'||deckMsg==='PC 제어 연결 대기')deckMsg='';
       followForeground();
-    }).catch(function(){deckRemote={allowed:false,actions:[],foreground:''};deckMsg='PC 제어 연결 대기';}).then(function(){deckBusy=false;renderDeck();syncAutoIcons();});
+    }).catch(function(){deckRemote={allowed:false,actions:[],foreground:''};lastForeground=null;deckMsg='PC 제어 연결 대기';}).then(function(){deckBusy=false;renderDeck();syncAutoIcons();});
   }
   function confirmPower(action,run,cancel){
     var overlay=node('div','deck-power-overlay');overlay.id='deckPowerConfirm';
@@ -4325,7 +4327,8 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
           return deckRequest({id:payload.id,actions:ids,confirmation:r.data.confirmation});
         });
       }).then(function(r){
-        deckMsg=r.code===200?'동작 전송 완료':r.data&&r.data.error==='wrong_program'?'대상 프로그램을 먼저 활성화하세요':r.code===403?(r.data&&r.data.error==='control_not_approved'?'PC에서 제어 권한 승인 필요':'전원 확인 또는 제어 권한 실패'):'전송 실패 ('+r.code+') · '+(power?'동작 상태 확인':'일부 실행 가능');
+        var err=r.data&&r.data.error;
+        deckMsg=r.code===200?(r.data&&r.data.close_requested?'닫기 요청 전송 '+r.data.close_requested+'개'+(r.data.close_failed?' · 일부 창 실패':' · 저장 확인창 확인'):'동작 전송 완료'):err==='program_not_running'?'닫을 창 없음 · PC에서 실제 실행 프로그램을 다시 지정하세요':err==='close_blocked'?'닫기 권한 실패 · 대상 프로그램 권한 확인':err==='close_target_unavailable'?'닫기 대상 파일 없음 · PC에서 다시 등록하세요':r.data&&r.data.error==='wrong_program'?'대상 프로그램을 먼저 활성화하세요':r.code===403?(r.data&&r.data.error==='control_not_approved'?'PC에서 제어 권한 승인 필요':'전원 확인 또는 제어 권한 실패'):'전송 실패 ('+r.code+') · '+(power?'동작 상태 확인':'일부 실행 가능');
         if(r.code===403&&r.data&&r.data.error==='control_not_approved')deckRemote.allowed=false;
       }).catch(function(){deckMsg='응답 없음 · 동작이 실행됐을 수 있음';}).then(finish);
     }
@@ -4407,10 +4410,11 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
     if(!PRO_ENABLED){box.appendChild(node('p','','페이지, 자동 프로필, 백업은 PRO 기능입니다.'));box.appendChild(button('닫기',function(){box.remove();}));return;}
     var name=node('input');name.value=p.name;name.maxLength=24;var profile=node('input');profile.placeholder='활성 프로그램 이름 (예: code.exe)';profile.value=p.profile;
     var r=node('div','edit-row');r.appendChild(name);r.appendChild(profile);box.appendChild(r);
+    var defaultRow=node('div','edit-row');defaultRow.appendChild(node('span','','기본 프로필: '+deckData.pages[deckData.default_page||0].name));var makeDefault=button('현재 페이지를 기본으로',function(){deckData.default_page=deckData.page;lastForeground=null;saveDeck();box.remove();renderDeck();});makeDefault.disabled=deckData.page===(deckData.default_page||0);defaultRow.appendChild(makeDefault);box.appendChild(defaultRow);
     if(deckRemote.foreground)r.appendChild(button('현재 프로그램 지정',function(){profile.value=deckRemote.foreground;}));
-    r=node('div','edit-row');r.appendChild(button('저장',function(){p.name=name.value.slice(0,24)||'페이지';p.profile=profile.value.trim().toLowerCase().slice(0,100);saveDeck();box.remove();renderDeck();}));
+    r=node('div','edit-row');r.appendChild(button('저장',function(){p.name=name.value.slice(0,24)||'페이지';p.profile=profile.value.trim().toLowerCase().slice(0,100);lastForeground=null;saveDeck();box.remove();renderDeck();}));
     r.appendChild(button('페이지 추가',function(){if(deckData.pages.length<12){deckData.pages.push({name:'페이지 '+(deckData.pages.length+1),profile:'',buttons:[],hybrid:[]});deckData.page=deckData.pages.length-1;saveDeck();box.remove();renderDeck();}}));
-    r.appendChild(button('페이지 삭제',function(){if(deckData.pages.length>1&&confirm('이 페이지를 삭제할까요?')){deckData.pages.splice(deckData.page,1);deckData.page=0;saveDeck();box.remove();renderDeck();}}));box.appendChild(r);
+    r.appendChild(button('페이지 삭제',function(){if(deckData.pages.length>1&&confirm('이 페이지를 삭제할까요?')){var removed=deckData.page,def=deckData.default_page||0;deckData.pages.splice(removed,1);deckData.default_page=def===removed?0:def-(def>removed?1:0);lastForeground=null;deckData.page=0;saveDeck();box.remove();renderDeck();}}));box.appendChild(r);
     var text=node('textarea');text.value=JSON.stringify(deckData);box.appendChild(node('p','','백업: 아래 JSON을 복사하거나 이전 백업을 붙여넣으세요. PC 권한/토큰은 포함되지 않습니다.'));box.appendChild(text);
     r=node('div','edit-row');r.appendChild(button('복원',function(){try{if(text.value.length>2500000)throw Error('백업이 너무 큼');var old=deckData;deckData=sanitizeDeck(JSON.parse(text.value));if(!saveDeck()){deckData=old;throw Error('저장 실패');}box.remove();setView(deckData.view);}catch(e){alert('복원 실패: '+e.message);}}));r.appendChild(button('닫기',function(){box.remove();}));box.appendChild(r);
   }
@@ -4501,7 +4505,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
       // Own both tap and hold for a configured key. Suppressing the native
       // gesture at start avoids WebView context-menu/touchcancel races and
       // prevents a synthetic click from firing the short action a second time.
-      if(hold&&e.cancelable)e.preventDefault();
+      if(hold){if(e.cancelable)e.preventDefault();var action=(deckRemote.actions||[]).find(function(a){return a.id===hold;});deckMsg='길게 누르기: '+(action?action.label:'등록된 동작');renderDeck();}
     },{capture:true,passive:false});
     grid.addEventListener('touchmove',function(e){
       if(!deckGesture)return;
@@ -4514,6 +4518,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
       var g=deckGesture;if(!g)return;var t=point(e.changedTouches,g.id);if(!t)return;
       deckGesture=null;var dx=t.clientX-g.x,dy=t.clientY-g.y;
       if(g.moved||Math.abs(dx)>12||Math.abs(dy)>12){
+        if(g.hold)deckMsg='';
         deckSuppressUntil=Date.now()+700;
         if(e.cancelable)e.preventDefault();
         var threshold=Math.max(48,Math.min(80,grid.clientWidth*.12));
@@ -4529,7 +4534,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
       renderDeck();
     },{capture:true,passive:false});
     window.addEventListener('blur',function(){mouseHold=null;deckGesture=null;});
-    grid.addEventListener('touchcancel',function(){deckGesture=null;deckSuppressUntil=Date.now()+700;renderDeck();},{capture:true,passive:true});
+    grid.addEventListener('touchcancel',function(){if(deckGesture&&deckGesture.hold)deckMsg='길게 누르기 취소 · 다시 시도하세요';deckGesture=null;deckSuppressUntil=Date.now()+700;renderDeck();},{capture:true,passive:true});
     grid.addEventListener('click',function(e){if(Date.now()<deckSuppressUntil){e.preventDefault();e.stopImmediatePropagation();}},{capture:true});
   }
   function initDeck(){

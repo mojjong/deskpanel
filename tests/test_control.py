@@ -77,3 +77,9 @@ with patch("deskpanel_power.shutdown_command",side_effect=lambda restart:["syste
 with patch("deskpanel_power.suspend") as sleep:
     execute_power("sleep");sleep.assert_called_once()
 print("PASS fixed command dispatch (mocked, no actual power operation)")
+
+# Website registration uses the same local-approval and icon transport policy.
+import unittest
+from test_websites import Websites
+result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Websites))
+if not result.wasSuccessful():raise SystemExit(1)

@@ -221,8 +221,15 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         def refresh():
             acts.delete(0,"end")
             names=display_names(control.config["actions"],"동작","label")
-            for a in control.config["actions"]: acts.insert("end",names[a["id"]]+" · "+("프로그램" if a["kind"]=="app" else "단축키"))
+            for a in control.config["actions"]: acts.insert("end",names[a["id"]]+" · "+({"app":"프로그램","keys":"단축키","website":"웹사이트"}.get(a["kind"],"동작")))
         def add(kind):
+            if kind=="website":
+                from deskpanel_studio import choose_website
+                row=choose_website(win)
+                if row:
+                    try:control.add(row[0],kind,row[1]);refresh()
+                    except (OSError,ValueError) as e:messagebox.showerror("동작 등록",str(e),parent=win)
+                return
             label=simpledialog.askstring("동작 이름","버튼 이름",parent=win)
             if not label:return
             from deskpanel_studio import choose_program, capture_shortcut
@@ -236,6 +243,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         buttons=ttk.Frame(win);buttons.pack(fill="x",padx=14,pady=(4,14))
         ttk.Button(buttons,text="프로그램 등록",command=lambda:add("app")).pack(side="left")
         ttk.Button(buttons,text="단축키 등록",command=lambda:add("keys")).pack(side="left",padx=5)
+        ttk.Button(buttons,text="웹사이트 등록",command=lambda:add("website")).pack(side="left",padx=5)
         ttk.Button(buttons,text="삭제",command=remove).pack(side="left")
         refresh()
 

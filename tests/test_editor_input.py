@@ -92,6 +92,17 @@ if os.name=="nt":
             with patch("deskpanel_studio.filedialog.asksaveasfilename",return_value=str(output)),patch("deskpanel_studio.messagebox.showinfo"):
                 b("백업").invoke()
             assert read_json(output)["actions"][0]["id"]==aid
+            # Register website on the real editor and persist the selected browser/mode.
+            control.favicon_extractor=lambda _:icon
+            with patch("deskpanel_studio.choose_website",return_value=("유튜브",{"url":"https://youtube.com","browser":"whale","open_mode":"window"})):
+                b("웹사이트 등록").invoke()
+            control.fill_icons(wait=True)
+            b("저장 및 동기화").invoke();root.update()
+            webid=layouts.get(did)["layout"]["pages"][0]["hybrid"][0]["ids"][0]
+            webaction=control.actions()[webid]
+            assert webaction["kind"]=="website" and webaction["browser"]=="whale" and webaction["open_mode"]=="window"
+            assert webaction["icon_data"]==icon
+            assert not control.approved({"id":did})
             outer.destroy()
         print("PASS actual Tk color preview, preset selection, persistent save and integrated profile backup/restore")
     finally:root.destroy()

@@ -11,6 +11,7 @@ from tkinter import ttk, filedialog, colorchooser, messagebox, simpledialog, scr
 from deskpanel_layout import default_layout, default_button, normalize_layout, normalize_button
 from deskpanel_control import parse_shortcut, POWER, CONFIRM_POWER
 from deskpanel_programs import desktop_folder, discover_shortcuts, windows_choose_file
+from deskpanel_websites import BROWSERS, installed_browsers, default_browser, website_fields
 from deskpanel_profiles import make_backup, plan_restore, read_json, write_json, commit_actions, referenced
 
 # Text symbols are supported by Windows and Android without an icon font download.
@@ -137,6 +138,39 @@ def swap_slots(page,mode,first,second):
     a,b=slot_value(page,mode,first),slot_value(page,mode,second)
     set_slot(page,mode,first,b);set_slot(page,mode,second,a)
 
+def choose_website(parent):
+    """Local registration only. No website navigation or network request during editing."""
+    win=tk.Toplevel(parent);win.title("웹사이트 등록");win.transient(parent.winfo_toplevel())
+    win.resizable(False,False)
+    result=[]
+    browser_options={"기본 브라우저":"default",**{BROWSERS[k][0]:k for k in installed_browsers()}}
+    name=tk.StringVar();url=tk.StringVar();browser=tk.StringVar(value="기본 브라우저");mode=tk.StringVar(value="새 탭")
+    form=ttk.Frame(win,padding=14);form.pack(fill="both",expand=True)
+    for i,(label,var) in enumerate((("버튼 이름",name),("웹사이트 주소",url))):
+        ttk.Label(form,text=label).grid(row=i,column=0,sticky="w",pady=5,padx=(0,12))
+        entry=ttk.Entry(form,textvariable=var,width=42);entry.grid(row=i,column=1,sticky="ew",pady=5)
+        if i==1:entry.focus_set()
+    ttk.Label(form,text="브라우저").grid(row=2,column=0,sticky="w",pady=5)
+    ttk.Combobox(form,textvariable=browser,values=list(browser_options),state="readonly").grid(row=2,column=1,sticky="ew",pady=5)
+    ttk.Label(form,text="열기 방식").grid(row=3,column=0,sticky="w",pady=5)
+    ttk.Combobox(form,textvariable=mode,values=["새 탭","새 창"],state="readonly").grid(row=3,column=1,sticky="ew",pady=5)
+    ttk.Label(form,text="예: https://www.youtube.com\n설치된 브라우저만 표시됩니다. 파비콘은 등록 후 자동 조회합니다.\n기본 브라우저가 지원되지 않으면 새 창은 브라우저를 직접 선택하세요.",wraplength=410).grid(row=4,column=0,columnspan=2,sticky="w",pady=8)
+    def accept():
+        try:
+            data=website_fields({"url":url.get().strip(),"browser":browser_options[browser.get()],"open_mode":"window" if mode.get()=="새 창" else "tab"})
+            if data["browser"]=="default" and data["open_mode"]=="window" and default_browser() is None:
+                raise ValueError("새 창을 지원하는 설치 브라우저를 직접 선택하세요.")
+            from urllib.parse import urlsplit
+            label=name.get().strip() or urlsplit(data["url"]).hostname
+            result.append((label[:35],data));win.destroy()
+        except (ValueError,KeyError) as e:messagebox.showwarning("웹사이트 등록",str(e),parent=win)
+    footer=ttk.Frame(form);footer.grid(row=5,column=0,columnspan=2,sticky="e",pady=(6,0))
+    ttk.Button(footer,text="등록",command=accept).pack(side="left",padx=4)
+    ttk.Button(footer,text="취소",command=win.destroy).pack(side="left")
+    win.protocol("WM_DELETE_WINDOW",win.destroy);win.grab_set();parent.wait_window(win)
+    return result[0] if result else None
+
+
 def review_import(parent, additions):
     """Show exact executable paths, arguments and shortcut keys before registration."""
     if not additions:
@@ -156,6 +190,8 @@ def review_import(parent, additions):
         view.insert("end",a["label"]+"\n")
         if a["kind"]=="app":
             view.insert("end","  실행 파일: "+a["path"]+"\n  옵션: "+(a.get("arguments") or "(없음)")+"\n  시작 위치: "+(a.get("cwd") or "(기본)")+"\n")
+        elif a["kind"]=="website":
+            view.insert("end","  웹사이트: "+a["url"]+"\n  브라우저: "+(BROWSERS[a["browser"]][0] if a["browser"] in BROWSERS else "기본 브라우저")+" / "+("새 창" if a["open_mode"]=="window" else "새 탭")+"\n")
         else:
             view.insert("end","  단축키: "+"+".join(rev[k] for k in a["keys"])+"\n")
         view.insert("end","\n")
@@ -235,6 +271,8 @@ def build_editor(parent,layouts,control,devices,show_control):
     btn(reg,"단축키 등록",lambda:register_shortcut()).pack(side="left",padx=3)
     btn(reg,"아이콘 일괄 적용",lambda:bulk_icons()).pack(side="left",padx=2)
     btn(reg,"앱 이름 검색",lambda:register_app()).pack(side="left",padx=2)
+    webreg=tk.Frame(inspector,bg=PANEL);webreg.pack(fill="x",padx=10,pady=(0,5))
+    btn(webreg,"웹사이트 등록",lambda:register_website()).pack(side="left")
     footer=tk.Frame(outer,bg=BG);footer.grid(row=3,column=0,sticky="ew",pady=(8,0))
     for t,fn in (("페이지 추가",lambda:add_page()),("프로필 설정",lambda:profile()),("페이지 삭제",lambda:remove_page()),
                  ("백업",lambda:backup()),("복원",lambda:restore()),("제어 권한",show_control)):
@@ -311,7 +349,7 @@ def build_editor(parent,layouts,control,devices,show_control):
             opts["기존 아이콘  "+glyph.get()]=(glyph.get(),"glyph")
         picked=next((k for k,(symbol,m) in opts.items() if m==icon_mode and (m=="auto" or symbol==glyph.get())),next(iter(opts)))
         glyph_picker.configure(values=list(opts));icon_choice.set(picked)
-        img_label.set("사용자 지정" if image else "프로그램 자동" if auto_image(v) else "기본");color_label.set(color or "기본")
+        img_label.set("사용자 지정" if image else "웹사이트 자동" if v.get("ids") and action_rows.get(v["ids"][0],{}).get("kind")=="website" and icon_mode=="auto" else "프로그램 자동" if auto_image(v) else "기본");color_label.set(color or "기본")
         rev={val:key for key,val in actions.items()}
         ids=v.get("ids",[])
         for i,c in enumerate(combos):c.set(rev.get(ids[i],"") if i<len(ids) else "")
@@ -405,13 +443,13 @@ def build_editor(parent,layouts,control,devices,show_control):
         except (OSError,ValueError) as e:messagebox.showerror("아이콘",str(e),parent=outer)
     def clear_image():
         nonlocal image
-        image="";img_label.set("프로그램 자동" if icon_mode=="auto" and action_rows.get(actions.get(combos[0].get(),""),{}).get("icon_data") else "기본")
+        image="";primary_changed()
     def primary_changed(_=None):
         a=action_rows.get(actions.get(combos[0].get(),""),{})
         if not name.get().strip() and a:name.set(a["label"])
-        if a.get("id") in POWER and icon_mode=="auto":
+        if (a.get("id") in POWER or a.get("kind")=="website") and icon_mode=="auto":
             glyph.set(a["icon"])
-        if not image:img_label.set("프로그램 자동" if a.get("icon_data") and icon_mode=="auto" else "기본")
+        if not image:img_label.set("웹사이트 자동" if a.get("kind")=="website" and icon_mode=="auto" else "프로그램 자동" if a.get("icon_data") and icon_mode=="auto" else "기본")
     combos[0].bind("<<ComboboxSelected>>",primary_changed)
     def choose_color():
         nonlocal color
@@ -506,7 +544,7 @@ def build_editor(parent,layouts,control,devices,show_control):
     def bulk_icons():
         nonlocal bulk_running
         if bulk_running:return
-        bulk_running=True;note.set("기존 프로그램 아이콘 확인 중…")
+        bulk_running=True;note.set("프로그램 및 웹사이트 아이콘 확인 중…")
         result=queue.Queue()
         def work():
             try:result.put((control.fill_icons(wait=True),None))
@@ -519,8 +557,19 @@ def build_editor(parent,layouts,control,devices,show_control):
             bulk_running=False;refresh_actions()
             icon_state=tuple((k,a.get("icon_digest","")) for k,a in action_rows.items())
             if saved_form==form_signature():draw()
-            note.set("아이콘 확인 실패" if error else f"프로그램 아이콘 {count}개 추가 · 앱 자동 반영")
+            note.set("아이콘 확인 실패" if error else f"아이콘 {count}개 추가 · 앱 자동 반영")
         outer.after(150,poll)
+    def register_website():
+        nonlocal image,icon_mode
+        row=choose_website(outer)
+        if not row:return
+        try:
+            aid=control.add(row[0],"website",row[1])
+            image="";icon_mode="auto";glyph.set("◎")
+            icon_choice.set(next(k for k,(_,m) in icon_options.items() if m=="auto"))
+            select_registered(aid)
+            note.set("웹사이트 등록 완료 · 저장 및 동기화")
+        except (OSError,ValueError) as e:messagebox.showerror("등록",str(e),parent=outer)
     def register_shortcut():
         n=simpledialog.askstring("동작 이름","이름",parent=outer)
         if not n:return

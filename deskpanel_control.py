@@ -13,6 +13,7 @@ import uuid
 from deskpanel_app_icon import extract_icon, digest
 from deskpanel_programs import resolve_program, local_path, validate_arguments
 from deskpanel_power import execute_power
+from deskpanel_websites import website_fields, open_website, extract_favicon
 
 BASE = {
     "volume_up": ("볼륨 업", "+", (0xAF,)),
@@ -71,6 +72,8 @@ def execute(action):
         send_keys(action["keys"])
     elif action["kind"]=="power":
         execute_power(action["operation"])
+    elif action["kind"]=="website":
+        open_website(action)
     elif action["kind"]=="app":
         p=local_path(action["path"],".exe")
         args=validate_arguments(p,action.get("arguments",""))
@@ -93,10 +96,11 @@ def foreground():
     except Exception: return ""
 
 class ControlService:
-    def __init__(self,data_dir,runner=execute,available=normal_windows,icon_extractor=extract_icon):
+    def __init__(self,data_dir,runner=execute,available=normal_windows,icon_extractor=extract_icon, favicon_extractor=extract_favicon):
         self.path=Path(data_dir)/"control.json"
         self.runner=runner
         self.icon_extractor=icon_extractor
+        self.favicon_extractor=favicon_extractor
         self.icon_lock=threading.Lock()
         self.available=available
         self.lock=threading.RLock()
@@ -110,7 +114,7 @@ class ControlService:
                 self.config["approved"]=[x for x in cfg.get("approved",[]) if isinstance(x,str)][:100]
                 self.config["foreground"]=cfg.get("foreground") is True
                 for a in cfg.get("actions",[])[:50]:
-                    if isinstance(a,dict) and ID.fullmatch(str(a.get("id",""))) and a.get("kind") in ("keys","app"):
+                    if isinstance(a,dict) and ID.fullmatch(str(a.get("id",""))) and a.get("kind") in ("keys","app","website"):
                         self.config["actions"].append(a)
         except (OSError,ValueError,TypeError,AttributeError): pass
 
@@ -132,6 +136,7 @@ class ControlService:
 
     def add(self,name,kind,value):
         program=resolve_program(value) if kind=="app" else None
+        website=website_fields(value) if kind=="website" else None
         if program and Path(program["path"]).name.casefold()=="shutdown.exe":
             raise ValueError("PC 종료/재시작 기본 동작을 선택하세요.")
         with self.lock:
@@ -142,9 +147,14 @@ class ControlService:
             if kind=="keys": a["keys"]=parse_shortcut(value)
             elif kind=="app":
                 a.update(program)
+            elif kind=="website":
+                a.update(website);a["icon"]="◎"
             else: raise ValueError("지원되지 않는 등록 형식")
             self.config["actions"].append(a);self.save()
-        if kind=="app":
+        if kind=="website":
+            # Network I/O must never block the local editor or the control lock.
+            threading.Thread(target=self.fill_icons,kwargs={"action_id":a["id"],"wait":True},daemon=True).start()
+        elif kind=="app":
             if self.icon_lock.locked():
                 threading.Thread(target=self.fill_icons,kwargs={"action_id":a["id"],"wait":True},daemon=True).start()
             else:
@@ -157,16 +167,16 @@ class ControlService:
             return 0
         try:
             with self.lock:
-                pending=[(a["id"],a.get("path","")) for a in self.config["actions"]
-                         if a["kind"]=="app" and (action_id is None or a["id"]==action_id)
+                pending=[(a["id"],a["kind"],a.get("url","") if a["kind"]=="website" else a.get("path","")) for a in self.config["actions"]
+                         if a["kind"] in ("app","website") and (action_id is None or a["id"]==action_id)
                          and not a.get("icon_data")]
             count=0
-            for aid,path in pending:
-                try: data=self.icon_extractor(path)
+            for aid,kind,path in pending:
+                try: data=(self.favicon_extractor if kind=="website" else self.icon_extractor)(path)
                 except Exception: continue
                 if not isinstance(data,str) or not data.startswith("data:image/png;base64,") or len(data)>33000:continue
                 with self.lock:
-                    current=next((a for a in self.config["actions"] if a["id"]==aid and a.get("path")==path),None)
+                    current=next((a for a in self.config["actions"] if a["id"]==aid and a["kind"]==kind and a.get("url" if kind=="website" else "path")==path),None)
                     if current is not None and not current.get("icon_data"):
                         current["icon_data"]=data;current["icon_digest"]=digest(data)
                         try:self.save()
@@ -181,7 +191,7 @@ class ControlService:
             if not self.approved(device) and (not device or aid not in visible_ids):
                 return 403,{"error":"control_not_approved"}
             a=self.actions().get(aid)
-            if not a or a.get("kind")!="app" or not a.get("icon_data") or a.get("icon_digest")!=expected:
+            if not a or a.get("kind") not in ("app","website") or not a.get("icon_data") or a.get("icon_digest")!=expected:
                 return 404,{"error":"icon_not_found"}
             return 200,{"id":aid,"digest":expected,"image":a["icon_data"]}
 
@@ -202,7 +212,7 @@ class ControlService:
             allowed=self.approved(device)
             return {"allowed":allowed,"available":self.available(),
                     "device":device["id"] if device else "",
-                    "actions":[{**{k:a[k] for k in ("id","label","icon")}, "pro":a["id"].startswith("custom_") and a["kind"]=="keys", "icon_digest":a.get("icon_digest","") if a["kind"]=="app" else ""} for a in self.actions().values() if allowed or (device and a["id"] in visible_ids and a["kind"]=="app")],
+                    "actions":[{**{k:a[k] for k in ("id","label","icon")}, "pro":a["id"].startswith("custom_") and a["kind"]=="keys", "icon_digest":a.get("icon_digest","") if a["kind"] in ("app","website") else ""} for a in self.actions().values() if allowed or (device and a["id"] in visible_ids and a["kind"] in ("app","website"))],
                     "foreground":foreground() if allowed and self.config["foreground"] else ""}
 
     def run(self,device,body):

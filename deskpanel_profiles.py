@@ -11,6 +11,7 @@ from deskpanel_app_icon import digest
 from deskpanel_control import KEYS, parse_shortcut
 from deskpanel_layout import DEVICE_ID, image_data, normalize_layout
 from deskpanel_programs import local_path, validate_arguments
+from deskpanel_websites import website_fields
 
 FORMAT = "deskpanel-profile"
 VERSION = 2
@@ -85,6 +86,11 @@ def clean_action(row, verify_target=True):
         if cwd:
             cwd = path_syntax(cwd)
             result["cwd"] = str(local_path(cwd,directory=True) if verify_target else cwd)
+    elif kind=="website":
+        result.update(website_fields(row))
+    else:
+        raise ValueError("지원되지 않는 사용자 동작")
+    if kind in ("app","website"):
         image = row.get("icon_data","")
         if isinstance(image,str) and image.startswith("data:image/png;base64,") and len(image)<=33000:
             try:
@@ -92,8 +98,6 @@ def clean_action(row, verify_target=True):
                 result["icon_digest"] = digest(image)
             except ValueError:
                 pass  # An invalid cached icon is regenerated instead of trusted.
-    else:
-        raise ValueError("지원되지 않는 사용자 동작")
     return result
 
 
@@ -101,6 +105,8 @@ def signature(action):
     """Compare execution semantics, not cached icons or display labels."""
     if action["kind"]=="keys":
         return ("keys",tuple(action["keys"]))
+    if action["kind"]=="website":
+        return ("website",action["url"],action["browser"],action["open_mode"])
     return ("app",os.path.normcase(action["path"]),action.get("arguments",""),
             os.path.normcase(action.get("cwd","") or str(Path(action["path"]).parent)))
 
@@ -195,7 +201,7 @@ def plan_restore(obj, control):
                 button["ids"]=[mapping.get(aid,aid) for aid in button["ids"]]
     missing=referenced(layout)-set(existing)
     if missing:
-        warnings.append(f"연결되지 않은 동작 {len(missing)}개: PC에서 프로그램/단축키를 다시 지정하세요.")
+        warnings.append(f"연결되지 않은 동작 {len(missing)}개: PC에서 동작을 다시 지정하세요.")
     if legacy and missing:
         warnings.append("이전 백업에는 프로그램 등록 정보가 없습니다. 이전 PC 설정 복구 여부를 확인하세요.")
     return RestorePlan(normalize_layout(layout),additions,warnings)

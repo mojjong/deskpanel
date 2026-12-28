@@ -4,23 +4,30 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰으로 확인하고, 프로그램 실행·단축키·전원 제어를 수행하세요. 펫, 하이브리드, 컨트롤 화면과 USB/Wi-Fi/Tailscale 연결을 지원합니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.33-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.33)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.34-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.34)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpanel/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpanel/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.33**
+현재 공개 베타: **v0.5.0-beta.34**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.33/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.33/DeskPanel.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.34/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.34/DeskPanel.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpanel/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpanel/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
+
+## beta.34 · 웹사이트 바로 열기
+
+- PC Studio → 버튼 편집 → 웹사이트 등록: 이름, HTTP/HTTPS 주소, 브라우저, 새 탭/새 창을 선택하고 저장 및 동기화하세요.
+- 설치된 Chrome / Edge / 네이버 웨일 / Firefox / Brave / Vivaldi 및 기본 브라우저를 지원합니다. 기본 브라우저가 지원 목록 밖이면 새 탭 동작은 OS 설정을 따르며 새 창은 브라우저를 직접 지정해야 합니다.
+- 파비콘은 공개 사이트에서 직접 조회해 PNG로 저장합니다. SVG 전용·접근 제한·사설 주소 등은 기본 아이콘을 사용합니다. 실패 시 아이콘 일괄 적용으로 재시도할 수 있습니다.
+- 웹사이트 동작은 프로필에 함께 백업됩니다. 등록한 주소·브라우저·열기 방식은 앱 제어 요청에서 수정할 수 없으며 승인 기기만 실행할 수 있습니다.
 
 ## beta.33 · 전원 확인 팝업 개선
 

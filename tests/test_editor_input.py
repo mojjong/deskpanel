@@ -63,6 +63,27 @@ if os.name=="nt":
             assert any(isinstance(w,tk.Label) and w.cget("text")=="볼륨 업" and w.cget("image") for w in children(outer))
             b("저장 및 동기화").invoke()
             assert layouts.get(did)["layout"]["pages"][0]["hybrid"][0]["icon"]=="⏻"
+            # Restore a portable profile via actual PC editor callbacks. Review is
+            # mocked to avoid a blocking interactive prompt on CI; no app executes.
+            from deskpanel_profiles import make_backup,write_json,read_json
+            from deskpanel_app_icon import png_data,digest
+            from PIL import Image
+            aid="custom_0000000000000042"
+            path=Path(tmp)/"restore-test.exe";path.write_bytes(b"MZ")
+            icon=png_data(Image.new("RGBA",(32,32),(100,200,150,255)))
+            action={"id":aid,"kind":"app","label":"복원 프로그램","icon":"◇","path":str(path),"icon_data":icon,"icon_digest":digest(icon)}
+            layout={"pages":[{"name":"복원","profile":"","buttons":[],"hybrid":[{"label":"복원 프로그램","ids":[aid]}]}]}
+            bundle=Path(tmp)/"profile.json";write_json(bundle,make_backup(layout,[action]))
+            with patch("deskpanel_studio.filedialog.askopenfilename",return_value=str(bundle)),patch("deskpanel_studio.review_import",return_value=True),patch("deskpanel_studio.messagebox.showinfo"),patch("deskpanel_studio.messagebox.showwarning"):
+                b("복원").invoke();root.update()
+            b("저장 및 동기화").invoke();root.update()
+            assert layouts.get(did)["layout"]["pages"][0]["hybrid"][0]["ids"]==[aid]
+            assert control.actions()[aid]["icon_data"]==icon
+            assert not control.approved({"id":did})
+            output=Path(tmp)/"roundtrip.json"
+            with patch("deskpanel_studio.filedialog.asksaveasfilename",return_value=str(output)),patch("deskpanel_studio.messagebox.showinfo"):
+                b("백업").invoke()
+            assert read_json(output)["actions"][0]["id"]==aid
             outer.destroy()
-        print("PASS actual Tk color preview, preset selection, persistent save and reset")
+        print("PASS actual Tk color preview, preset selection, persistent save and integrated profile backup/restore")
     finally:root.destroy()

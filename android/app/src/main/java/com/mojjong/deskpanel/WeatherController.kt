@@ -19,6 +19,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.util.Locale
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
@@ -53,8 +56,7 @@ internal class WeatherController(
     private var areaTime = 0L
     private var nextLocation = 0L
     private var locationSignal: CancellationSignal? = null
-    private fun mode(): String = prefs.getString("mode", null)
-        ?: if (prefs.getString("city", "").isNullOrEmpty()) "off" else "auto"
+    private fun mode(): String = weatherMode(prefs.getString("mode", null), prefs.getString("city", ""))
     private fun selected() = cities.firstOrNull { it.name == prefs.getString("city", "") }
     private fun permitted() = ContextCompat.checkSelfPermission(activity, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
     private fun cancelLocation() {
@@ -159,7 +161,16 @@ internal class WeatherController(
                             else -> edit.putString("mode", "manual").putString("city", labels[choice])
                         }
                         if (choice != 0) {
-                            for (suffix in listOf("area", "time", "temp", "code", "next")) edit.remove("auto." + suffix)
+                            for (suffix in listOf("area", "time", "temp", "code")) edit.remove("auto." + suffix)
+                            if (prefs.getInt("auto.http", 0) != 429) edit.remove("auto.next")
+                        }
+                        // Manual re-selection may retry a failed request, but cannot bypass
+                        // server rate limiting or trigger a burst of network requests.
+                        val key = if (choice == 0) "auto" else labels[choice]
+                        val last = prefs.getLong(key + ".attempt", 0)
+                        if (choice != 1 && prefs.getInt(key + ".http", 0) != 429 &&
+                            System.currentTimeMillis() - last >= 30_000L) {
+                            edit.remove(key + ".next")
                         }
                         edit.apply()
                         if (choice == 0 && !permitted()) {
@@ -186,13 +197,13 @@ internal class WeatherController(
         worker.shutdownNow()
     }
 
-    private fun showCached(city: City, now: Long, forceStale: Boolean = false) {
+    private fun showCached(city: City, now: Long, forceStale: Boolean = false, noReading: String = "날씨 조회 중") {
         val fetched = prefs.getLong(city.key + ".time", 0)
         if (fetched > 0 && now >= fetched && now - fetched < 24 * 60 * 60 * 1000L) {
             val temp = prefs.getInt(city.key + ".temp", Int.MIN_VALUE)
             val code = prefs.getInt(city.key + ".code", -1)
             display(city.name, temp.takeIf { it != Int.MIN_VALUE }, weatherCondition(code), forceStale || now - fetched > 90 * 60 * 1000L)
-        } else display(city.name, null, "날씨 정보 없음", false)
+        } else display(city.name, null, noReading, false)
     }
 
     private fun refresh() {
@@ -204,14 +215,19 @@ internal class WeatherController(
             display("", null, "", false)
             return
         }
-        handler.postDelayed(tick, 5 * 60 * 1000L)
+        if (selectedMode == "unset") {
+            display("날씨", null, "위치 설정", false)
+            return
+        }
+        handler.postDelayed(tick, 60_000L)
         val city = if (selectedMode == "auto") {
             if (!permitted()) {
                 cancelLocation()
                 area = null
                 if (prefs.contains("auto.area")) {
                     val edit = prefs.edit()
-                    for (suffix in listOf("area", "time", "temp", "code", "next")) edit.remove("auto." + suffix)
+                    for (suffix in listOf("area", "time", "temp", "code")) edit.remove("auto." + suffix)
+                    if (prefs.getInt("auto.http", 0) != 429) edit.remove("auto.next")
                     edit.apply()
                 }
                 display("현재 위치", null, "위치 권한 설정", false)
@@ -227,17 +243,31 @@ internal class WeatherController(
             area ?: return
         } else selected() ?: return
         if (city.key == "auto" && prefs.getString("auto.area", "") != city.area) {
-            prefs.edit().putString("auto.area", city.area).remove("auto.time")
-                .remove("auto.temp").remove("auto.code").remove("auto.next").apply()
+            val edit = prefs.edit().putString("auto.area", city.area).remove("auto.time")
+                .remove("auto.temp").remove("auto.code").remove("auto.failure").remove("auto.failures")
+            if (prefs.getInt("auto.http", 0) != 429) edit.remove("auto.next").remove("auto.http")
+            edit.apply()
         }
-        showCached(city, now)
-        if (running || now < prefs.getLong(city.key + ".next", 0)) return
+        // Older builds did not record the failure reason. Short legacy cooldowns
+        // without any reading can be reset once on update (long rate limits remain).
+        if (!prefs.contains(city.key + ".attempt") && prefs.getLong(city.key + ".time", 0) == 0L &&
+            prefs.getLong(city.key + ".next", 0) in (now + 1)..(now + 15 * 60 * 1000L)) {
+            prefs.edit().remove(city.key + ".next").putLong(city.key + ".attempt", now).apply()
+        }
+        val failure = prefs.getString(city.key + ".failure", "").orEmpty()
+        val rateLimited = now < prefs.getLong("server.next", 0)
+        val due = !rateLimited && now >= prefs.getLong(city.key + ".next", 0)
+        val pending = if (rateLimited) "날씨 요청 제한" else if (due || running) "날씨 조회 중" else failure.ifBlank { "날씨 재시도 대기" }
+        showCached(city, now, failure.isNotBlank() || rateLimited, pending)
+        if (running || !due) return
         running = true
-        // Persist a backoff before requesting (also survives process restarts).
-        prefs.edit().putLong(city.key + ".next", now + 15 * 60 * 1000L).apply()
+        val priorFailures = prefs.getInt(city.key + ".failures", 0)
+        // Persist a short cooldown before requesting, even if the process exits.
+        prefs.edit().putLong(city.key + ".next", now + 60_000L).putLong(city.key + ".attempt", now).apply()
         worker.execute {
-            var retry = 15 * 60 * 1000L
-            val reading = runCatching {
+            var httpCode = 0
+            var detail = ""
+            val reading = try {
                 val url = "https://api.open-meteo.com/v1/forecast".toHttpUrl().newBuilder()
                     .addQueryParameter("latitude", city.lat)
                     .addQueryParameter("longitude", city.lon)
@@ -245,33 +275,52 @@ internal class WeatherController(
                     .addQueryParameter("temperature_unit", "celsius")
                     .addQueryParameter("timezone", "auto").build()
                 client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                    if (response.code == 429) retry = 3 * 60 * 60 * 1000L
-                    check(response.isSuccessful)
-                    val source = response.body?.source() ?: error("Missing weather")
-                    // Weather response is small; bound download and JSON parsing.
-                    check(!source.request(65537L))
-                    val current = JSONObject(source.readUtf8()).getJSONObject("current")
-                    val temp = current.getDouble("temperature_2m")
-                    val code = current.getInt("weather_code")
-                    check(temp.isFinite() && temp in -100.0..70.0 && code in 0..99)
-                    temp.roundToInt() to code
+                    httpCode = response.code
+                    if (!response.isSuccessful) {
+                        detail = weatherHttpStatus(httpCode)
+                        null
+                    } else {
+                        val source = response.body?.source() ?: error("Missing weather")
+                        check(!source.request(65537L))
+                        val current = JSONObject(source.readUtf8()).getJSONObject("current")
+                        val temp = current.getDouble("temperature_2m")
+                        val code = current.getInt("weather_code")
+                        check(temp.isFinite() && temp in -100.0..70.0 && code in 0..99)
+                        temp.roundToInt() to code
+                    }
                 }
-            }.getOrNull()
+            } catch (e: Exception) {
+                detail = when (e) {
+                    is UnknownHostException -> "인터넷/DNS 확인"
+                    is SocketTimeoutException -> "날씨 연결 시간 초과"
+                    is IOException -> "날씨 연결 실패"
+                    else -> "날씨 응답 오류"
+                }
+                null
+            }
+            if (reading == null) android.util.Log.w("DeskPanelWeather", "Weather request failed: $detail")
             handler.post {
                 running = false
                 if (closed) return@post
                 val finished = System.currentTimeMillis()
+                if (httpCode == 429) prefs.edit().putLong("server.next", finished + weatherRetryMillis(1,429)).apply()
                 if (city.key == "auto" && (prefs.getString("auto.area", "") != city.area ||
                     mode() != "auto" || !permitted())) {
                     if (active) refresh()
                     return@post
                 }
                 val edit = prefs.edit()
-                if (reading != null) {
+                val retry = if (reading != null) {
                     edit.putInt(city.key + ".temp", reading.first)
                         .putInt(city.key + ".code", reading.second)
                         .putLong(city.key + ".time", finished)
-                    retry = 30 * 60 * 1000L
+                        .remove(city.key + ".failure").remove(city.key + ".failures").remove(city.key + ".http")
+                    30 * 60 * 1000L
+                } else {
+                    val failures = (priorFailures.coerceIn(0, 20) + 1)
+                    edit.putString(city.key + ".failure", detail.ifBlank { "날씨 연결 실패" })
+                        .putInt(city.key + ".failures", failures).putInt(city.key + ".http", httpCode)
+                    weatherRetryMillis(failures, httpCode)
                 }
                 edit.putLong(city.key + ".next", finished + retry).apply()
                 if (active) refresh()
@@ -301,3 +350,17 @@ internal fun weatherCondition(code: Int): String = when (code) {
     in 95..99 -> "뇌우"
     else -> "날씨 정보"
 }
+
+// Keep untouched/explicitly disabled settings distinct, and never request location
+// before a person opts in to automatic weather.
+internal fun weatherMode(value: String?, city: String?): String = when (value) {
+    "auto", "manual", "off" -> value ?: "unset"
+    else -> if (city.isNullOrEmpty()) "unset" else "auto"
+}
+
+internal fun weatherHttpStatus(code: Int): String =
+    if (code == 429) "날씨 요청 제한" else "날씨 서버 오류 ($code)"
+
+internal fun weatherRetryMillis(failures: Int, httpCode: Int): Long =
+    if (httpCode == 429) 3 * 60 * 60 * 1000L
+    else minOf(15 * 60 * 1000L, 60_000L * (1L shl (failures.coerceIn(1, 5) - 1)))

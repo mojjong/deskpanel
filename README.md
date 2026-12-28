@@ -4,23 +4,31 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰으로 확인하고, 프로그램 실행·단축키·전원 제어를 수행하세요. 펫, 하이브리드, 컨트롤 화면과 USB/Wi-Fi/Tailscale 연결을 지원합니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.30-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.30)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.31-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.31)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpanel/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpanel/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.30**
+현재 공개 베타: **v0.5.0-beta.31**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.30/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.30/DeskPanel.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.31/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.31/DeskPanel.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpanel/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpanel/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
+
+## beta.31 · 통합 프로필 백업 및 이전 PC 설정 복구
+
+- PC Studio의 백업은 선택한 프로필의 버튼 배치·참조하는 프로그램/단축키 정의·자동/수동 아이콘을 함께 저장합니다. 기존 JSON(배치만 포함)도 계속 복원할 수 있습니다.
+- 이전 `%APPDATA%\DeskPetAgent`의 로컬 등록 동작을 새 설정에 병합합니다. 새 기기 권한과 새 설정을 덮어쓰지 않으며, 옛 기기의 레이아웃은 `%APPDATA%\DeskPanelStudio\legacy-profiles`에 통합 백업으로 보관합니다. **복원**에서 파일을 선택하고 저장 및 동기화하세요. 이전 파일은 삭제하지 않습니다.
+- 다른 PC에서 가져온 프로필은 로컬 실행 경로, 단축키, 옵션을 재검증하고 새 동작을 추가하기 전 확인합니다. ID 충돌은 별도 ID에 매핑하며, 누락된 프로그램은 경고하고 자동 실행하지 않습니다.
+- 백업은 실행 경로 등 개인 환경 정보가 포함되므로 공개 공유하지 마세요. 기기 제어 권한, 페어링 토큰은 백업/이전하지 않습니다.
+- 날씨는 최초 설정 버튼과 네트워크/HTTP 오류 안내를 표시하고, 요청 제한을 지키며 실패 시 자동 재시도합니다. 위치는 사용자가 선택할 때만 요청합니다.
 
 ## beta.30 · DeskPanel 브랜드 통일
 
@@ -103,7 +111,7 @@ Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰으로 확인하�
 - 버튼 클릭으로 속성을 편집하고, 드래그로 자리 교환. 최대 5개 등록 동작, PNG/GIF 아이콘 및 배경색 설정. Windows App Paths에 등록된 프로그램 검색과 EXE 직접 선택을 지원합니다.
 - **버튼 적용 → 저장 및 동기화**를 누르면 연결된 앱이 약 4초 간격으로 변경을 동기화합니다. 앱에서 편집한 설정도 PC에 저장됩니다. 앱은 PC가 꺼져도 마지막 구성을 보존합니다.
 - 페이지(최대 12개), 프로필, JSON 백업/복원 지원. PC와 앱에서 동시에 수정하면 PC 설정을 적용하고 앱 변경을 충돌 백업에 보관합니다. PC 편집 중이라면 저장할 때 덮어쓰기 확인을 표시합니다.
-- 개인 레이아웃은 PC의 데이터 폴더 `layouts/`에 기기별로 저장되며 페어링 토큰 및 실행 경로는 백업에 포함되지 않습니다. 전체 설정은 512KB 이하, 버튼 아이콘은 64KB/160×160 이하, GIF는 30프레임/15fps 이하입니다.
+- 개인 레이아웃은 PC의 데이터 폴더 `layouts/`에 기기별로 저장되며 통합 백업에는 참조 프로그램 실행 경로가 포함되지만 페어링 토큰과 기기 승인 정보는 포함되지 않습니다. 전체 설정은 512KB 이하, 버튼 아이콘은 64KB/160×160 이하, GIF는 30프레임/15fps 이하입니다.
 - 무료 구성에서는 두 화면의 기본 미디어 6개와 사용자 슬롯 2개를 공유하며, PRO 테스트에서는 모드별 자유 배치가 가능합니다. 베타에는 실제 결제 검증이 없습니다.
 
 ### 프로그램 아이콘 자동 적용 (beta.22)

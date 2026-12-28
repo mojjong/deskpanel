@@ -7,10 +7,11 @@ import threading
 import queue
 from pathlib import Path
 import tkinter as tk
-from tkinter import ttk, filedialog, colorchooser, messagebox, simpledialog
+from tkinter import ttk, filedialog, colorchooser, messagebox, simpledialog, scrolledtext
 from deskpanel_layout import default_layout, default_button, normalize_layout, normalize_button
 from deskpanel_control import parse_shortcut, POWER, CONFIRM_POWER
 from deskpanel_programs import desktop_folder, discover_shortcuts, windows_choose_file
+from deskpanel_profiles import make_backup, plan_restore, read_json, write_json, commit_actions, referenced
 
 # Text symbols are supported by Windows and Android without an icon font download.
 ICONS=(("기본 / 프로그램 자동",""),("재생","▶"),("일시정지","Ⅱ"),("정지","■"),("이전","⏮"),("다음","⏭"),("음악","♫"),
@@ -112,6 +113,42 @@ def set_slot(page,mode,index,value):
 def swap_slots(page,mode,first,second):
     a,b=slot_value(page,mode,first),slot_value(page,mode,second)
     set_slot(page,mode,first,b);set_slot(page,mode,second,a)
+
+def review_import(parent, additions):
+    """Show exact executable paths, arguments and shortcut keys before registration."""
+    if not additions:
+        return True
+    result=False
+    win=tk.Toplevel(parent)
+    win.title("프로필 동작 복원 확인")
+    win.transient(parent.winfo_toplevel())
+    win.geometry("720x380")
+    ttk.Label(win,text=f"새 사용자 동작 {len(additions)}개를 등록합니다. 실행 파일과 옵션을 확인하세요.",
+              wraplength=660).pack(anchor="w",padx=12,pady=10)
+    view=scrolledtext.ScrolledText(win,wrap="word",height=12)
+    view.pack(fill="both",expand=True,padx=12,pady=4)
+    from deskpanel_control import KEYS
+    rev={v:k for k,v in KEYS.items()}
+    for a in additions:
+        view.insert("end",a["label"]+"\n")
+        if a["kind"]=="app":
+            view.insert("end","  실행 파일: "+a["path"]+"\n  옵션: "+(a.get("arguments") or "(없음)")+"\n  시작 위치: "+(a.get("cwd") or "(기본)")+"\n")
+        else:
+            view.insert("end","  단축키: "+"+".join(rev[k] for k in a["keys"])+"\n")
+        view.insert("end","\n")
+    view.configure(state="disabled")
+    def finish(value):
+        nonlocal result
+        result=value
+        win.destroy()
+    footer=ttk.Frame(win);footer.pack(fill="x",padx=12,pady=10)
+    ttk.Button(footer,text="취소",command=lambda:finish(False)).pack(side="right",padx=5)
+    ttk.Button(footer,text="확인 및 등록",command=lambda:finish(True)).pack(side="right")
+    win.protocol("WM_DELETE_WINDOW",lambda:finish(False))
+    win.grab_set()
+    parent.wait_window(win)
+    return result
+
 
 def build_editor(parent,layouts,control,devices,show_control):
     outer=tk.Frame(parent,bg=BG)
@@ -399,18 +436,38 @@ def build_editor(parent,layouts,control,devices,show_control):
         if len(data["pages"])>1 and messagebox.askyesno("삭제","현재 페이지를 삭제할까요?",parent=outer):
             data["pages"].pop(page_index);page_index=0;mark();refresh_pages();draw()
     def backup():
-        p=filedialog.asksaveasfilename(parent=outer,defaultextension=".json",filetypes=[("JSON","*.json")])
-        if p:
-            try:Path(p).write_text(json.dumps(normalize_layout(data),ensure_ascii=False,indent=2),encoding="utf-8")
-            except (OSError,ValueError) as e:messagebox.showerror("백업",str(e),parent=outer)
-    def restore():
-        nonlocal data,page_index,selected
-        p=filedialog.askopenfilename(parent=outer,filetypes=[("JSON","*.json")])
+        p=filedialog.asksaveasfilename(parent=outer,defaultextension=".json",filetypes=[("DeskPanel 프로필","*.json")])
         if p:
             try:
-                if Path(p).stat().st_size>2*1024*1024:raise ValueError("백업 파일 너무 큼")
-                data=normalize_layout(json.loads(Path(p).read_text(encoding="utf-8")));page_index=0;selected=0;mark();refresh_pages();draw()
-            except (OSError,ValueError) as e:messagebox.showerror("복원",str(e),parent=outer)
+                with control.lock:
+                    snapshot=copy.deepcopy(control.config["actions"])
+                bundle=make_backup(data,snapshot)
+                write_json(p,bundle)
+                missing=referenced(bundle["layout"])-set(control.actions())
+                if missing:
+                    messagebox.showwarning("백업","통합 백업 완료 · 등록되지 않은 동작 "+str(len(missing))+"개는 다시 지정해야 합니다.",parent=outer)
+                else:
+                    messagebox.showinfo("백업","버튼 배치와 프로그램·단축키·아이콘 통합 백업 완료. 페어링 및 기기 권한은 포함되지 않습니다.",parent=outer)
+            except (OSError,ValueError,TypeError) as e:messagebox.showerror("백업",str(e),parent=outer)
+    def restore():
+        nonlocal data,page_index,selected
+        old_folder=control.path.parent/"legacy-profiles"
+        kwargs={"initialdir":str(old_folder)} if old_folder.is_dir() else {}
+        p=filedialog.askopenfilename(parent=outer,filetypes=[("DeskPanel 프로필","*.json")],**kwargs)
+        if not p:return
+        try:
+            plan=plan_restore(read_json(p),control)
+            if not confirm_discard():return
+            if not review_import(outer,plan.additions):return
+            commit_actions(control,plan.additions)
+            data=plan.layout;page_index=0;selected=0;mark();refresh_actions();refresh_pages();draw()
+            if plan.additions:
+                threading.Thread(target=control.fill_icons,daemon=True,name="restored-icons").start()
+            if plan.warnings:
+                messagebox.showwarning("복원","\n".join(plan.warnings)+"\n\n복원된 배치는 저장 및 동기화를 눌러 적용하세요.",parent=outer)
+            else:
+                messagebox.showinfo("복원","프로필 복원 완료. 저장 및 동기화를 눌러 적용하세요. 새 기기는 제어 권한 승인이 필요합니다.",parent=outer)
+        except (OSError,ValueError,TypeError,KeyError) as e:messagebox.showerror("복원",str(e),parent=outer)
     def save():
         nonlocal data,revision,dirty
         if mode.get()!="pet" and saved_form!=form_signature():

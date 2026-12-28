@@ -854,6 +854,13 @@ def main(diagnostic_output=False):
         pairing = Pairing()
         pair_code = pairing.issue()
     control = ControlService(data_dir)
+    if args.data_dir is None:
+        from deskpanel_profiles import migrate_legacy
+        legacy = data_dir.with_name("DeskPetAgent" if os.name == "nt" else "deskpet-agent")
+        try:
+            migrate_legacy(data_dir, legacy, control, logger=lambda line: print(line, flush=True))
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            print("이전 PC 설정 이전 실패 · 기존 파일 유지:", str(exc), flush=True)
     layouts = LayoutStore(data_dir)
     threading.Thread(target=control.fill_icons,daemon=True,name="program-icons").start()
     stop = threading.Event()

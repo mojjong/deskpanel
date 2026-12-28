@@ -37,6 +37,20 @@ def main():
         popup=page.locator("#deckPowerConfirm")
         assert key.nth(0).locator('svg[data-deck-glyph="power"]').count()==1
         assert key.nth(1).locator('svg[data-deck-glyph="restart"]').count()==1
+        # Both confirmation dialogs: equal size; affirmative action on the left.
+        for width,height in [(844,390),(640,310),(1280,800)]:
+            page.set_viewport_size({"width":width,"height":height})
+            for pos,label in [(0,"종료"),(1,"재시작")]:
+                key.nth(pos).click()
+                yes=popup.get_by_role("button",name=label,exact=True)
+                no=popup.get_by_role("button",name="취소",exact=True)
+                a,bx=yes.bounding_box(),no.bounding_box()
+                assert a and bx and abs(a["width"]-bx["width"])<=1 and abs(a["height"]-bx["height"])<=1
+                assert a["height"]>=48 and a["x"]+a["width"]<=bx["x"] and abs(a["y"]-bx["y"])<=1
+                assert no.evaluate("(e)=>document.activeElement===e"),"cancel remains the safe default"
+                no.click()
+                assert not calls()
+        page.set_viewport_size({"width":844,"height":390})
         key.nth(0).click();assert popup.is_visible() and not calls()
         popup.get_by_role("button",name="취소").click();assert not popup.count() and not calls()
         key.nth(0).click();page.keyboard.press("Escape");assert not popup.count() and not calls()

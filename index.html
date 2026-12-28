@@ -889,8 +889,8 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
 .deck-power-card{width:min(440px,94%);padding:clamp(14px,3vh,25px);background:#14272d;border:1px solid #52615e;border-radius:12px;color:#e3f5ef;font:clamp(14px,3.5vh,19px) var(--sans)}
 .deck-power-card h3{margin:0 0 12px;font-size:1.3em;color:#ffb4a9}
 .deck-power-card p{line-height:1.5;margin:0 0 20px}
-.deck-power-actions{display:flex;gap:12px;justify-content:flex-end}
-.deck-power-actions button{font:inherit;min-height:44px;padding:8px 20px;border:1px solid #526c69;border-radius:7px;background:#223940;color:#f0fff9}
+.deck-power-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.deck-power-actions button{font:inherit;box-sizing:border-box;width:100%;min-width:0;min-height:48px;padding:8px 6px;text-align:center;border:1px solid #526c69;border-radius:7px;background:#223940;color:#f0fff9}
 .deck-power-actions .danger{background:#742c2e;border-color:#ac6262;color:#fff}
 .deck-editor{position:absolute;inset:0;z-index:50;background:#0d191ef5;color:#d7eee7;padding:12px;overflow:auto;font:13px var(--sans)}
 .deck-editor h3{margin:0 0 8px;font-size:16px}
@@ -4290,7 +4290,7 @@ body.night .deck-key img[data-auto=true]{display:block;filter:brightness(.52) sa
     function onKey(e){if(e.key==='Escape'){e.preventDefault();close(false);}else if(e.key==='Tab'){e.preventDefault();(document.activeElement===yes?no:yes).focus();}}
     function onHidden(){if(document.hidden)close(false);}
     var no=button('취소',function(){close(false);}),yes=button(action==='power_shutdown'?'종료':'재시작',function(){close(true);});
-    yes.className='danger';row.appendChild(no);row.appendChild(yes);card.appendChild(row);overlay.appendChild(card);el.screen.appendChild(overlay);
+    yes.className='danger';row.appendChild(yes);row.appendChild(no);card.appendChild(row);overlay.appendChild(card);el.screen.appendChild(overlay);
     powerCancel=function(){close(false);};overlay.addEventListener('click',function(e){if(e.target===overlay)close(false);});
     document.addEventListener('keydown',onKey);document.addEventListener('visibilitychange',onHidden);no.focus();
     timer=setTimeout(function(){close(false);},30000);

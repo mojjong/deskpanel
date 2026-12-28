@@ -35,7 +35,8 @@ class UpdateTests(unittest.TestCase):
         m["sha256"]="c"*64
         with self.assertRaises(Exception): verify_manifest(e,pin)
     def test_metadata_only(self):
-        tag="v0.5.0-beta.33"
+        major,minor,patch_no,beta=version(updater.VERSION)
+        tag=f"v{major}.{minor}.{patch_no+1}-beta.1"
         root=f"https://github.com/mojjong/deskpanel/releases/download/{tag}/"
         rel={"tag_name":tag,"assets":[{"name":n,"state":"uploaded","browser_download_url":root+n} for n in ("DeskPanelStudio.exe","DeskPanelStudio.update.json")]}
         manifest={"version":tag,"name":"DeskPanelStudio.exe","size":123,"sha256":"a"*64}

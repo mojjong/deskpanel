@@ -4,23 +4,32 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰으로 확인하고, 프로그램 실행·단축키·전원 제어를 수행하세요. 펫, 하이브리드, 컨트롤 화면과 USB/Wi-Fi/Tailscale 연결을 지원합니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.45-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.45)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.46-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.46)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpanel/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpanel/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.45**
+현재 공개 베타: **v0.5.0-beta.46**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.45/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.45/DeskPanel.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.46/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.46/DeskPanel.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpanel/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpanel/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
+
+## beta.46 · 사용자 프로그램 프리셋 편집 및 가상 데스크톱 전환
+
+- PC Studio → 버튼 편집 → 프리셋 추가 → **+ 프로그램 추가**에서 원하는 프로그램의 이름과 실행 파일(.exe)을 지정하세요.
+- 버튼 이름과 단축키를 직접 입력하거나 키 입력으로 캡처하여 1~15개 버튼을 등록하고, 수정·삭제·순서 변경할 수 있습니다. 앞 9개는 하이브리드 모드에도 적용되고 남은 슬롯은 빈 버튼입니다.
+- 프리셋을 저장하면 다른 기기에서도 같은 사용자 프로그램을 선택해 새 페이지로 추가할 수 있습니다. 단축키는 지정된 프로그램이 활성화되어 있을 때만 실행됩니다.
+- 기본 실행 동작에 이전 데스크톱(Win+Ctrl+←)과 다음 데스크톱(Win+Ctrl+→)을 추가했습니다. 기존 Windows 키 사용자 등록 제한은 유지합니다.
+- 기존 beta.45의 사용자 페이지 복사본은 **저장된 페이지**로 유지합니다. 프로그램 프리셋을 편집해도 이미 만든 페이지는 변경되지 않습니다.
+- 프리셋 선택 및 편집 창의 미리보기 목록을 스크롤 가능하게 하고, 하단 추가/저장/취소 버튼을 고정하여 잘림을 방지합니다.
 
 ## beta.45 · 사용자 프리셋
 

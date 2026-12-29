@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from deskpanel_control import ControlService, parse_shortcut, POWER
+from deskpanel_control import ControlService, parse_shortcut, POWER, BASE, EXTRA, execute, send_keys
 from unittest.mock import patch
 with TemporaryDirectory() as tmp:
     calls=[]
@@ -12,7 +12,7 @@ with TemporaryDirectory() as tmp:
     req={"id":"a","actions":["mute"]}
     assert s.run(d,req)[0]==403 and not calls
     s.set_approved(["approved"],False)
-    assert s.status(d)["allowed"] and len(s.status(d)["actions"])==12
+    assert s.status(d)["allowed"] and len(s.status(d)["actions"])==len(BASE)+len(EXTRA)+len(POWER)
     assert not s.status({"id":"other"})["allowed"]
     assert s.run(d,{"id":"a","actions":["shell","mute"]})[0]==400 and not calls
     assert s.run(d,{"id":"a","actions":["mute"],"cmd":"calc"})[0]==400
@@ -25,7 +25,7 @@ with TemporaryDirectory() as tmp:
     assert s2.status(d)["allowed"] and any(a["pro"] for a in s2.status(d)["actions"])
     s2.set_approved([],False)
     assert s2.run(d,req)[0]==403
-    for bad in ("WIN+R","ALT+F4","CTRL+INVALID","CTRL+S+T","CTRL+ALT+DELETE","CTRL+SHIFT+ESC","ALT","CTRL+CTRL+S"):
+    for bad in ("WIN+CTRL+LEFT","WIN+CTRL+RIGHT","WIN+R","ALT+F4","CTRL+INVALID","CTRL+S+T","CTRL+ALT+DELETE","CTRL+SHIFT+ESC","ALT","CTRL+CTRL+S"):
         try: parse_shortcut(bad)
         except ValueError: pass
         else: raise AssertionError(bad)
@@ -41,6 +41,34 @@ with TemporaryDirectory() as tmp:
         row=clean_action({"id":"custom_0000000000000001","kind":"keys","label":"test","keys":parse_shortcut(shortcut)})
         assert row["keys"]==parse_shortcut(shortcut)
 print("PASS control approval, whitelist, macro limits, replay/rate limit, persisted settings")
+
+# Fixed virtual desktop shortcuts are available without a custom registration,
+# never bypass device approval, and send only the specified key sequence.
+from unittest.mock import MagicMock
+with TemporaryDirectory() as tmp:
+    calls=[]
+    s=ControlService(tmp,runner=calls.append,available=lambda:True)
+    d={"id":"approved"}
+    for i,(aid,direction) in enumerate((("desktop_left",0x25),("desktop_right",0x27))):
+        request={"id":aid,"actions":[aid]}
+        assert s.run(d,request)[0]==403
+        s.set_approved([d["id"]],False)
+        row=next(a for a in s.status(d)["actions"] if a["id"]==aid)
+        assert row["kind"]=="keys" and not row["pro"] and not row["preset"]
+        with patch("deskpanel_control.time.monotonic",return_value=100+i):
+            assert s.run(d,request)[0]==200
+        assert calls[-1]["keys"]==[0x5B,0x11,direction]
+        with patch("deskpanel_control.normal_windows",return_value=True),patch("deskpanel_control.send_keys") as keys:
+            execute(calls[-1]);keys.assert_called_once_with([0x5B,0x11,direction])
+        api=MagicMock()
+        with patch("deskpanel_control.ctypes.windll",api,create=True):
+            send_keys(calls[-1]["keys"])
+        assert [c.args for c in api.user32.keybd_event.call_args_list]==[
+            (0x5B,0,1,0),(0x11,0,0,0),(direction,0,1,0),
+            (direction,0,3,0),(0x11,0,2,0),(0x5B,0,3,0)]
+        s.set_approved([],False)
+    assert not s.config["actions"]
+print("PASS fixed virtual desktop switching, key release and device authorization")
 
 with TemporaryDirectory() as tmp:
     calls=[]

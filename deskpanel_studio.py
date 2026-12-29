@@ -140,6 +140,109 @@ def capture_shortcut(parent):
     center_dialog(win,parent);win.wait_visibility() if not win.winfo_ismapped() else None;win.grab_set();field.focus_force();parent.wait_window(win)
     return result[0] if result else None
 
+def size_preset_dialog(win,parent,minimum_height,scroll_list):
+    """Keep the fixed action rows visible; only the scrollable list may shrink."""
+    win.update_idletasks()
+    left,top,right,bottom=work_area(parent)
+    width=min(max(win.winfo_reqwidth(),480),max(200,right-left-32))
+    available=max(160,bottom-top-64)
+    height=min(max(win.winfo_reqheight()+16,minimum_height),available)
+    # Preserve the complete fixed form/footer even when the list is shortened.
+    fixed=win.winfo_reqheight()-scroll_list.winfo_reqheight()+64
+    win.minsize(min(width,win.winfo_reqwidth()),min(height,max(minimum_height,fixed)))
+    win.geometry(f"{width}x{height}")
+    win.update_idletasks()
+    center_dialog(win,parent)
+
+
+def edit_program_preset(parent,store,key=None,record=None):
+    """Build a reusable program recipe, independently from the current tablet page."""
+    record=record or {"name":"","process":"","buttons":[]}
+    rows=copy.deepcopy(record["buttons"]);result=[]
+    win=popup(parent);win.title("사용자 프로그램 프리셋");win.transient(parent)
+    win.columnconfigure(0,weight=1);win.rowconfigure(2,weight=1)
+    name=tk.StringVar(win,value=record["name"]);process=tk.StringVar(win,value=record["process"])
+    button_name=tk.StringVar(win);shortcut=tk.StringVar(win)
+    fields=ttk.Frame(win);fields.grid(row=0,column=0,sticky="ew",padx=12,pady=(12,6));fields.columnconfigure(1,weight=1)
+    ttk.Label(fields,text="프로그램 이름").grid(row=0,column=0,sticky="w",pady=3)
+    ttk.Entry(fields,textvariable=name,width=30).grid(row=0,column=1,columnspan=2,sticky="ew",padx=(8,0))
+    ttk.Label(fields,text="실행 파일").grid(row=1,column=0,sticky="w",pady=3)
+    ttk.Entry(fields,textvariable=process).grid(row=1,column=1,sticky="ew",padx=8)
+    def browse():
+        path=filedialog.askopenfilename(parent=win,title="프로그램 EXE 선택",filetypes=[("실행 파일","*.exe")])
+        if path:
+            process.set(Path(path).name)
+            if not name.get().strip():name.set(Path(path).stem)
+        win.grab_set()
+    ttk.Button(fields,text="찾아보기",command=browse).grid(row=1,column=2)
+    ttk.Label(win,text="등록한 실행 파일이 활성 상태일 때만 단축키가 실행됩니다.",wraplength=445).grid(row=1,column=0,sticky="w",padx=12)
+    frame=ttk.Frame(win);frame.grid(row=2,column=0,sticky="nsew",padx=12,pady=6);frame.columnconfigure(0,weight=1);frame.rowconfigure(0,weight=1)
+    listing=tk.Listbox(frame,height=7,exportselection=False);listing.grid(row=0,column=0,sticky="nsew")
+    scroll=ttk.Scrollbar(frame,orient="vertical",command=listing.yview);scroll.grid(row=0,column=1,sticky="ns");listing.configure(yscrollcommand=scroll.set)
+    def current():return listing.curselection()[0] if listing.curselection() else None
+    def render(index=None):
+        listing.delete(0,"end")
+        for i,row in enumerate(rows):listing.insert("end",f'{i+1}. {row["label"]}   ·   {row["shortcut"]}')
+        if index is not None:listing.selection_set(index);listing.see(index)
+        count.set(f"버튼 {len(rows)}/15 · 앞 9개는 하이브리드에도 적용")
+    def select(_=None):
+        index=current()
+        if index is not None:button_name.set(rows[index]["label"]);shortcut.set(rows[index]["shortcut"])
+    listing.bind("<<ListboxSelect>>",select)
+    inputs=ttk.Frame(win);inputs.grid(row=3,column=0,sticky="ew",padx=12,pady=2);inputs.columnconfigure(1,weight=1)
+    ttk.Label(inputs,text="버튼 이름").grid(row=0,column=0,sticky="w",pady=3)
+    ttk.Entry(inputs,textvariable=button_name).grid(row=0,column=1,columnspan=2,sticky="ew",padx=(8,0))
+    ttk.Label(inputs,text="단축키").grid(row=1,column=0,sticky="w",pady=3)
+    ttk.Entry(inputs,textvariable=shortcut).grid(row=1,column=1,sticky="ew",padx=8)
+    def capture():
+        try:
+            value=capture_shortcut(win)
+            if value:shortcut.set(value)
+        finally:
+            if win.winfo_exists():win.grab_set()
+    ttk.Button(inputs,text="키 입력",command=capture).grid(row=1,column=2)
+    def change(replace=False):
+        try:
+            index=current()
+            if replace and index is None:return messagebox.showwarning("버튼","수정할 버튼을 선택하세요.",parent=win)
+            if not replace and len(rows)>=15:raise ValueError("버튼은 최대 15개입니다.")
+            # Validate the button without requiring the program name to be entered first.
+            clean=store.clean_program("검증","sample.exe",[{"label":button_name.get(),"shortcut":shortcut.get()}])["buttons"][0]
+            if replace:rows[index]=clean
+            else:rows.append(clean)
+            render(index if replace else len(rows)-1)
+            button_name.set("");shortcut.set("")
+        except ValueError as e:messagebox.showerror("버튼",str(e),parent=win)
+    def delete():
+        index=current()
+        if index is not None:
+            rows.pop(index);render();button_name.set("");shortcut.set("")
+    def move(delta):
+        index=current()
+        if index is None or not 0<=index+delta<len(rows):return
+        rows[index],rows[index+delta]=rows[index+delta],rows[index];render(index+delta);select()
+    commands=ttk.Frame(win);commands.grid(row=4,column=0,sticky="ew",padx=12,pady=4)
+    for i,(title,fn) in enumerate((("버튼 추가",change),("버튼 수정",lambda:change(True)),("삭제",delete),("↑",lambda:move(-1)),("↓",lambda:move(1)))):
+        commands.columnconfigure(i,weight=1)
+        ttk.Button(commands,text=title,command=fn).grid(row=0,column=i,sticky="ew",padx=2)
+    count=tk.StringVar(win);ttk.Label(win,textvariable=count).grid(row=5,column=0,sticky="w",padx=12,pady=(0,4))
+    def save():
+        try:
+            if button_name.get().strip() or shortcut.get().strip():
+                # Do not silently discard a new/changed button that has not been applied.
+                idx=current()
+                if idx is None or button_name.get().strip()!=rows[idx]["label"] or shortcut.get().strip()!=rows[idx]["shortcut"]:
+                    return messagebox.showwarning("버튼","입력한 버튼을 추가하거나 수정한 뒤 저장하세요.",parent=win)
+            result.append(store.save_program(name.get(),process.get(),rows,key));win.destroy()
+        except (ValueError,OSError) as e:messagebox.showerror("프리셋",str(e),parent=win)
+    footer=ttk.Frame(win);footer.grid(row=6,column=0,sticky="ew",padx=12,pady=(4,12));footer.columnconfigure(0,weight=1);footer.columnconfigure(1,weight=1)
+    ttk.Button(footer,text="프리셋 저장",command=save).grid(row=0,column=0,sticky="ew",padx=3,ipady=4)
+    ttk.Button(footer,text="취소",command=win.destroy).grid(row=0,column=1,sticky="ew",padx=3,ipady=4)
+    render();size_preset_dialog(win,parent,440,listing);win.grab_set();parent.wait_window(win)
+    if parent.winfo_exists():parent.grab_set()
+    return result[0] if result else None
+
+
 def choose_program(parent,initialdir=None):
     folder=initialdir or desktop_folder()
     if os.name=="nt":
@@ -975,78 +1078,63 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
         store=UserPresetStore(control.path.parent)
         try:user_rows=store.list()
         except (OSError,ValueError) as e:return messagebox.showerror("프리셋",str(e),parent=outer)
-        win=popup(outer);win.title("버튼 프리셋");win.transient(outer.winfo_toplevel());win.grab_set()
-        items={};fg=foreground();choice=tk.StringVar();process=tk.StringVar()
-        ttk.Label(win,text="기본 프리셋 또는 나만의 프리셋을 새 페이지로 추가합니다.").pack(padx=12,pady=8)
-        picker=ttk.Combobox(win,textvariable=choice,state="readonly",width=42);picker.pack(fill="x",padx=12)
-        exe=ttk.Combobox(win,textvariable=process,state="readonly");exe.pack(fill="x",padx=12,pady=5)
-        preview=tk.StringVar()
-        ttk.Label(win,textvariable=preview,wraplength=400).pack(padx=12,pady=8)
-        manage=ttk.Frame(win);manage.pack(fill="x",padx=12,pady=(0,5))
+        win=popup(outer);win.title("버튼 프리셋");win.transient(outer.winfo_toplevel())
+        win.columnconfigure(0,weight=1);win.rowconfigure(4,weight=1)
+        items={};fg=foreground();choice=tk.StringVar(win);process=tk.StringVar(win)
+        ttk.Label(win,text="프로그램 프리셋 선택").grid(row=0,column=0,sticky="w",padx=12,pady=(12,5))
+        picker=ttk.Combobox(win,textvariable=choice,state="readonly",width=42);picker.grid(row=1,column=0,sticky="ew",padx=12)
+        exe=ttk.Combobox(win,textvariable=process,state="readonly");exe.grid(row=2,column=0,sticky="ew",padx=12,pady=5)
+        manage=ttk.Frame(win);manage.grid(row=3,column=0,sticky="ew",padx=12,pady=5)
+        body=ttk.Frame(win);body.grid(row=4,column=0,sticky="nsew",padx=12,pady=5);body.columnconfigure(0,weight=1);body.rowconfigure(0,weight=1)
+        preview=tk.Listbox(body,height=8,exportselection=False);preview.grid(row=0,column=0,sticky="nsew")
+        scrollbar=ttk.Scrollbar(body,orient="vertical",command=preview.yview);scrollbar.grid(row=0,column=1,sticky="ns");preview.configure(yscrollcommand=scrollbar.set)
         def selected_item():return items.get(choice.get(),("", ""))
         def update_preview(_=None):
-            kind,key=selected_item()
+            kind,key=selected_item();preview.delete(0,"end")
             if kind=="builtin":
                 _,targets,rows=PRESETS[key]
                 exe.configure(values=list(targets),state="readonly" if targets else "disabled")
                 process.set(fg if fg in targets else targets[0] if targets else "")
-                preview.set(" · ".join(r[0] for r in rows))
-            elif kind=="user":
-                page=user_rows[key]["page"]
-                exe.configure(values=[],state="disabled");process.set(page["profile"])
-                def labels(mode,count):
-                    return " · ".join(v.get("label","") for v in (slot_value(page,mode,i) for i in range(count)) if not v.get("empty"))
-                preview.set("하이브리드: "+(labels("hybrid",9) or "비어 있음")+"\n컨트롤: "+(labels("control",15) or "비어 있음"))
-            for button in (rename_btn,replace_btn,delete_btn):
-                button.configure(state="normal" if kind=="user" else "disabled")
+                for label,_,action in rows:preview.insert("end",label+"   ·   "+action if action==action.upper() else label)
+            elif kind=="program":
+                row=user_rows[key];exe.configure(values=[],state="disabled");process.set(row["process"])
+                for button in row["buttons"]:preview.insert("end",button["label"]+"   ·   "+button["shortcut"])
+            elif kind=="snapshot":
+                page=user_rows[key]["page"];exe.configure(values=[],state="disabled");process.set(page["profile"])
+                for mode_id,count,title in (("hybrid",9,"하이브리드"),("control",15,"컨트롤")):
+                    preview.insert("end",title)
+                    for v in (slot_value(page,mode_id,i) for i in range(count)):
+                        if not v.get("empty"):preview.insert("end","  "+v.get("label",""))
+            edit_btn.configure(state="normal" if kind in ("program","snapshot") else "disabled")
+            delete_btn.configure(state="normal" if kind in ("program","snapshot") else "disabled")
         def refresh(preferred=None):
             nonlocal user_rows
-            user_rows=store.list()
-            items.clear()
+            user_rows=store.list();items.clear()
             items.update(("기본 · "+v[0],("builtin",k)) for k,v in PRESETS.items())
-            items.update(("사용자 · "+v["name"],("user",k)) for k,v in user_rows.items())
-            picker.configure(values=list(items))
-            choice.set(next((name for name,value in items.items() if value==preferred),next(iter(items))))
-            update_preview()
-        def current_snapshot():
-            if mode.get()!="pet" and saved_form!=form_signature():
-                if not apply_button():return None
-            return copy.deepcopy(getpage())
-        def save_current():
+            items.update((("사용자 · " if "process" in v else "저장된 페이지 · ")+v["name"],("program" if "process" in v else "snapshot",k)) for k,v in user_rows.items())
+            picker.configure(values=list(items));choice.set(next((name for name,value in items.items() if value==preferred),next(iter(items))));update_preview()
+        def new_program():
+            key=edit_program_preset(win,store)
+            if key:refresh(("program",key))
+        def edit_selected():
+            kind,key=selected_item()
             try:
-                n=askstring("새 사용자 프리셋","프리셋 이름 (1~24자)",initialvalue=getpage()["name"],parent=win)
-                if n is None:return
-                page=current_snapshot()
-                if page is None:return
-                key=store.save(n,page);refresh(("user",key))
-                note.set("사용자 프리셋 저장됨 · 다른 기기에서도 사용 가능")
-                messagebox.showinfo("프리셋","현재 페이지의 두 화면 배치가 사용자 프리셋으로 저장되었습니다.",parent=win)
-            except (OSError,ValueError) as e:messagebox.showerror("프리셋",str(e),parent=win)
-        def rename_preset():
-            _,key=selected_item()
-            try:
-                r=user_rows[key]
-                n=askstring("프리셋 이름 변경","프리셋 이름 (1~24자)",initialvalue=r["name"],parent=win)
-                if n is None:return
-                store.save(n,r["page"],key);refresh(("user",key))
-            except (OSError,ValueError) as e:messagebox.showerror("프리셋",str(e),parent=win)
-        def replace_preset():
-            _,key=selected_item()
-            if not messagebox.askyesno("프리셋 갱신","선택한 프리셋을 현재 편집 페이지의 배치로 교체할까요? 이미 추가한 페이지는 변경되지 않습니다.",parent=win):return
-            try:
-                page=current_snapshot()
-                if page is None:return
-                store.save(user_rows[key]["name"],page,key);refresh(("user",key))
+                row=user_rows[key]
+                if kind=="program":
+                    if edit_program_preset(win,store,key,row):refresh(("program",key))
+                elif kind=="snapshot":
+                    n=askstring("저장된 페이지 이름","이름",initialvalue=row["name"],parent=win)
+                    if n is not None:store.save(n,row["page"],key);refresh(("snapshot",key))
             except (OSError,ValueError) as e:messagebox.showerror("프리셋",str(e),parent=win)
         def delete_preset():
             _,key=selected_item()
-            if not messagebox.askyesno("프리셋 삭제","사용자 프리셋을 삭제할까요? 이미 추가한 페이지는 유지됩니다.",parent=win):return
+            if not messagebox.askyesno("프리셋 삭제","선택한 프리셋을 삭제할까요? 이미 추가한 페이지는 유지됩니다.",parent=win):return
             try:store.delete(key);refresh()
             except (OSError,ValueError) as e:messagebox.showerror("프리셋",str(e),parent=win)
-        ttk.Button(manage,text="현재 페이지 저장",command=save_current).pack(side="left")
-        rename_btn=ttk.Button(manage,text="이름 변경",command=rename_preset);rename_btn.pack(side="left",padx=3)
-        replace_btn=ttk.Button(manage,text="현재 페이지로 갱신",command=replace_preset);replace_btn.pack(side="left",padx=3)
-        delete_btn=ttk.Button(manage,text="삭제",command=delete_preset);delete_btn.pack(side="left")
+        for i in range(3):manage.columnconfigure(i,weight=1)
+        ttk.Button(manage,text="+ 프로그램 추가",command=new_program).grid(row=0,column=0,sticky="ew",padx=2,ipady=3)
+        edit_btn=ttk.Button(manage,text="프리셋 편집",command=edit_selected);edit_btn.grid(row=0,column=1,sticky="ew",padx=2,ipady=3)
+        delete_btn=ttk.Button(manage,text="삭제",command=delete_preset);delete_btn.grid(row=0,column=2,sticky="ew",padx=2,ipady=3)
         picker.bind("<<ComboboxSelected>>",update_preview)
         refresh(("builtin",next((k for k,v in PRESETS.items() if fg in v[1]),next(iter(PRESETS)))))
         def add():
@@ -1062,10 +1150,10 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
                     control.set_approved(control.config["approved"],True)
                 win.destroy();mark();refresh_actions();refresh_pages();draw()
             except (OSError,ValueError) as e:messagebox.showerror("프리셋",str(e),parent=win)
-        footer_row=ttk.Frame(win);footer_row.pack(pady=8)
-        ttk.Button(footer_row,text="새 페이지 추가",command=add).pack(side="left",padx=4)
-        ttk.Button(footer_row,text="취소",command=win.destroy).pack(side="left",padx=4)
-        center_dialog(win,outer)
+        footer=ttk.Frame(win);footer.grid(row=5,column=0,sticky="ew",padx=12,pady=(6,12));footer.columnconfigure(0,weight=1);footer.columnconfigure(1,weight=1)
+        ttk.Button(footer,text="새 페이지 추가",command=add).grid(row=0,column=0,sticky="ew",padx=3,ipady=5)
+        ttk.Button(footer,text="취소",command=win.destroy).grid(row=0,column=1,sticky="ew",padx=3,ipady=5)
+        size_preset_dialog(win,outer,360,preview);win.grab_set()
     def register_local(kind):
         nonlocal image,icon_mode
         path=(filedialog.askdirectory(parent=outer,mustexist=True) if kind=="folder" else filedialog.askopenfilename(parent=outer,filetypes=[("문서 및 이미지"," ".join("*"+e for e in sorted(DOCUMENT_EXTENSIONS)))]))

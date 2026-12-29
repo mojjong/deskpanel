@@ -83,6 +83,34 @@ with TemporaryDirectory() as tmp:
     assert not ctl.config["approved"]
 print("PASS user presets: persistent snapshots, independent copies, update, delete and missing-action check")
 
+# Program recipes do not depend on an existing page or action ID. They
+# materialize foreground-guarded actions only when applied to a page.
+with TemporaryDirectory() as tmp:
+    ctl=ControlService(tmp);store=UserPresetStore(tmp)
+    key=store.save_program("Photo editor","PHOTO.EXE",[{"label":"저장","shortcut":"shift+ctrl+s"},{"label":"찾기","shortcut":"CTRL+F"}])
+    assert not ctl.config["actions"]
+    row=UserPresetStore(tmp).list()[key]
+    assert row["process"]=="photo.exe" and row["buttons"][0]["shortcut"]=="CTRL+SHIFT+S"
+    page=UserPresetStore(tmp).create_page(key,ctl)
+    assert page["profile"]=="photo.exe" and len(page["buttons"])==15 and len(page["hybrid"])==9
+    assert page["buttons"][2]=={"empty":True} and page["hybrid"][2]=={"empty":True}
+    aid=page["buttons"][0]["ids"][0]
+    assert ctl.actions()[aid]["target_process"]=="photo.exe"
+    assert store.create_page(key,ctl)==page and len(ctl.config["actions"])==2
+    ctl.remove(aid)
+    assert store.create_page(key,ctl)["buttons"][0]["ids"][0]!=aid
+    store.save_program("Photo editor","photo.exe",[{"label":"찾기","shortcut":"CTRL+F"}],key)
+    assert len(store.list()[key]["buttons"])==1 and page["buttons"][0]["label"]=="저장"
+    for exe,values in (("bad/path.exe",row["buttons"]),("photo.exe",[{"label":"차단","shortcut":"ALT+F4"}]),("photo.exe",[]),("photo.exe",row["buttons"]*8)):
+        try:store.save_program("invalid",exe,values)
+        except ValueError:pass
+        else:raise AssertionError("invalid program preset")
+    legacy=store.save("이전 저장 페이지",page)
+    assert "page" in UserPresetStore(tmp).list()[legacy]
+    store.delete(key)
+    assert legacy in store.list() and not ctl.config["approved"]
+print("PASS program presets: local recipes, foreground guard, independent pages, legacy compatibility")
+
 if os.name=="nt":
     import tkinter as tk
     from tkinter import ttk
@@ -255,21 +283,46 @@ if os.name=="nt":
             assert webaction["kind"]=="website" and webaction["browser"]=="whale" and webaction["open_mode"]=="window"
             assert webaction["icon_data"]==icon
             assert not control.approved({"id":did})
-            # Save a real edited page as a user preset, then insert it as an
-            # independent page through the same picker as built-in presets.
+            # Create a custom program from scratch in the actual popup,
+            # without copying the currently selected page.
             b("프리셋 추가").invoke();root.update()
             win=next(w for w in children(outer) if isinstance(w,tk.Toplevel) and w.title()=="버튼 프리셋")
             def preset_button(text):return next(w for w in children(win) if isinstance(w,ttk.Button) and w.cget("text")==text)
-            with patch("deskpanel_studio.askstring",return_value="내 웹 프리셋"),patch("deskpanel_studio.messagebox.showinfo"):
-                preset_button("현재 페이지 저장").invoke();root.update()
-            pp=next(w for w in children(win) if isinstance(w,ttk.Combobox) and "사용자 · 내 웹 프리셋" in w["values"])
-            assert pp.get()=="사용자 · 내 웹 프리셋"
-            assert str(preset_button("삭제").cget("state"))=="normal"
-            preset_button("새 페이지 추가").invoke();root.update()
+            def fit(window,button):
+                window.update_idletasks()
+                assert button.winfo_ismapped() and button.winfo_height()>=button.winfo_reqheight()
+                assert button.winfo_rooty()+button.winfo_height()<=window.winfo_rooty()+window.winfo_height()
+            fit(win,preset_button("새 페이지 추가"));fit(win,preset_button("취소"))
+            editor_errors=[]
+            def interact_recipe():
+                dialog=next((w for w in children(win) if isinstance(w,tk.Toplevel) and w.title()=="사용자 프로그램 프리셋"),None)
+                try:
+                    assert dialog is not None
+                    def recipe_btn(t):return next(w for w in children(dialog) if isinstance(w,ttk.Button) and w.cget("text")==t)
+                    fields=[w for w in children(dialog) if type(w)==ttk.Entry]
+                    assert len(fields)==4
+                    for f,v in zip(fields,("내 프로그램","myprogram.exe","저장","CTRL+S")):f.insert(0,v)
+                    recipe_btn("버튼 추가").invoke()
+                    fields[2].insert(0,"검색");fields[3].insert(0,"CTRL+F");recipe_btn("버튼 추가").invoke()
+                    fit(dialog,recipe_btn("프리셋 저장"));fit(dialog,recipe_btn("취소"))
+                    recipe_btn("프리셋 저장").invoke()
+                except BaseException as exc:
+                    editor_errors.append(exc)
+                    if dialog and dialog.winfo_exists():dialog.destroy()
+            root.after(250,interact_recipe)
+            preset_button("+ 프로그램 추가").invoke();root.update()
+            assert not editor_errors,editor_errors
+            pp=next(w for w in children(win) if isinstance(w,ttk.Combobox) and "사용자 · 내 프로그램" in w["values"])
+            assert pp.get()=="사용자 · 내 프로그램"
+            assert str(preset_button("프리셋 편집").cget("state"))=="normal"
+            with patch("deskpanel_studio.messagebox.askyesno",return_value=False):
+                preset_button("새 페이지 추가").invoke();root.update()
             b("저장 및 동기화").invoke();root.update()
             pages=layouts.get(did)["layout"]["pages"]
-            assert len(pages)==2 and pages[1]["name"]=="내 웹 프리셋"
-            assert pages[1]["hybrid"]==pages[0]["hybrid"]
+            assert len(pages)==2 and pages[1]["name"]=="내 프로그램" and pages[1]["profile"]=="myprogram.exe"
+            assert pages[1]["hybrid"][0]["label"]=="저장" and pages[1]["hybrid"][1]["label"]=="검색"
+            assert control.actions()[pages[1]["hybrid"][0]["ids"][0]]["target_process"]=="myprogram.exe"
+            assert pages[0]["hybrid"][0]["ids"]==[webid]
             outer.destroy()
         print("PASS actual Tk color preview, preset selection, persistent save and integrated profile backup/restore")
     finally:root.destroy()

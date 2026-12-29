@@ -52,13 +52,15 @@ print("PASS default profile backward compatibility, validation and persistence")
 
 # Bundled catalog parity, license notices, validation and profile round-trip.
 import json,re
-from deskpanel_button_icons import CATALOG,MASKS,LICENSE, name_icon, action_icon, auto_image, search_icons, icon_image
+from deskpanel_button_icons import CATALOG,MASKS,LICENSE,BUILTINS, name_icon, action_icon, auto_image, search_icons, icon_image
 from deskpanel_layout import normalize_button
 from deskpanel_profiles import make_backup
 root=Path(__file__).resolve().parents[1]
 html=(root/"index.html").read_text(encoding="utf-8")
 web=json.loads(re.search(r"var BUTTON_ICON_DATA=(.*?);\n",html).group(1))
 assert len(CATALOG)==len(MASKS)==192 and set(CATALOG)==set(web["icons"])
+assert web["builtins"]==BUILTINS
+assert BUILTINS["desktop_left"]=="arrow-left" and BUILTINS["desktop_right"]=="arrow-right"
 assert json.loads(re.search(r"var BUTTON_ICON_LICENSE=(.*?);\n",html).group(1))==LICENSE==(root/"LICENSE-icons.txt").read_text(encoding="utf-8")
 for key,(label,category) in CATALOG.items():
     assert web["icons"][key][:2]==[label,category]

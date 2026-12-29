@@ -4,7 +4,7 @@ import os
 import re
 import uuid
 from pathlib import Path
-from deskpanel_control import BASE, EXTRA, parse_shortcut
+from deskpanel_control import BASE, EXTRA, KEY_NAMES, parse_shortcut
 
 # Each row is (display label, glyph, approved key combination or builtin action).
 PRESETS={
@@ -18,13 +18,18 @@ PRESETS={
 }
 
 def process_name(value):
-    if not isinstance(value,str) or not re.fullmatch(r"[a-zA-Z0-9_. -]{1,96}\.exe",value):raise ValueError("프로세스 이름(.exe)을 선택하세요.")
+    if not isinstance(value,str) or not re.fullmatch(r"[\w. -]{1,96}\.exe",value,re.IGNORECASE):raise ValueError("프로세스 이름(.exe)을 선택하세요.")
     return value.lower()
 
 def create_preset(control,key,process=""):
     name,targets,rows=PRESETS[key]
     profile=process_name(process) if targets else ""
     if targets and profile not in targets:raise ValueError("이 프리셋의 프로그램을 선택하세요.")
+    display=name if not targets or len(targets)==1 else name+" ("+profile.removesuffix(".exe")+")"
+    return create_preset_page(control,display,profile,rows)
+
+def create_preset_page(control,name,profile,rows):
+    """Materialize only approved shortcut definitions, with foreground binding."""
     with control.lock:
         old=control.config["actions"][:];new=old[:];buttons=[]
         for label,icon,action in rows:
@@ -42,14 +47,14 @@ def create_preset(control,key,process=""):
             control.config["actions"]=new
             try:control.save()
             except Exception:control.config["actions"]=old;raise
-    return {"name":name if not targets or len(targets)==1 else name+" ("+profile.removesuffix(".exe")+")","profile":profile,"buttons":buttons+[{"empty":True} for _ in range(15-len(buttons))],"hybrid":buttons[:9]}
+    return {"name":name,"profile":profile,"buttons":buttons+[{"empty":True} for _ in range(15-len(buttons))],"hybrid":buttons[:9]+[{"empty":True} for _ in range(max(0,9-len(buttons)))]}
 
 
 MAX_USER_PRESETS = 30
 
 
 class UserPresetStore:
-    """Reusable page snapshots local to this PC; never creates or executes actions."""
+    """Local program shortcut recipes and backward-compatible saved page snapshots."""
 
     def __init__(self, data_dir):
         self.path = Path(data_dir) / "user-presets.json"
@@ -70,6 +75,28 @@ class UserPresetStore:
             raise ValueError("프리셋 이름은 1~24자로 입력하세요.")
         return name
 
+    @classmethod
+    def clean_program(cls, name, process, buttons):
+        name=cls.clean_name(name)
+        if not isinstance(process,str):
+            raise ValueError("실행 파일 이름을 입력하세요.")
+        process=process_name(process.strip())
+        if not isinstance(buttons,list) or not 1<=len(buttons)<=15:
+            raise ValueError("버튼은 1~15개까지 등록할 수 있습니다.")
+        clean=[]
+        for row in buttons:
+            if not isinstance(row,dict):
+                raise ValueError("버튼 형식 오류")
+            label=row.get("label")
+            shortcut=row.get("shortcut")
+            if not isinstance(label,str) or not 1<=len(label.strip())<=35 or not label.strip().isprintable():
+                raise ValueError("버튼 이름은 1~35자로 입력하세요.")
+            if not isinstance(shortcut,str) or len(shortcut)>100:
+                raise ValueError("단축키를 입력하세요.")
+            keys=parse_shortcut(shortcut)
+            clean.append({"label":label.strip(),"shortcut":"+".join(KEY_NAMES[k] for k in keys)})
+        return {"name":name,"process":process,"buttons":clean}
+
     def list(self):
         from deskpanel_layout import MAX_LAYOUT_BYTES
         try:
@@ -86,6 +113,9 @@ class UserPresetStore:
         for key, row in rows.items():
             if not re.fullmatch(r"[0-9a-f]{32}", key) or not isinstance(row, dict):
                 raise ValueError("프리셋 저장 파일 형식 오류")
+            if "process" in row:
+                result[key]=self.clean_program(row.get("name"),row.get("process"),row.get("buttons"))
+                continue
             page = self.clean_page(row.get("page"))
             name = self.clean_name(row.get("name"))
             page["name"] = name
@@ -105,6 +135,13 @@ class UserPresetStore:
         name = self.clean_name(name)
         page = self.clean_page(page)
         page["name"] = name
+        return self._save_row({"name":name,"page":page},key)
+
+    def save_program(self,name,process,buttons,key=None):
+        return self._save_row(self.clean_program(name,process,buttons),key)
+
+    def _save_row(self,row,key):
+        name=row["name"]
         rows = self.list()
         if key is not None and key not in rows:
             raise ValueError("프리셋을 찾을 수 없습니다.")
@@ -114,7 +151,7 @@ class UserPresetStore:
             if len(rows) >= MAX_USER_PRESETS:
                 raise ValueError("사용자 프리셋은 최대 30개입니다.")
             key = uuid.uuid4().hex
-        rows[key] = {"name": name, "page": page}
+        rows[key] = row
         self._write(rows)
         return key
 
@@ -129,6 +166,9 @@ class UserPresetStore:
         row = self.list().get(key)
         if row is None:
             raise ValueError("프리셋을 찾을 수 없습니다.")
+        if "process" in row:
+            return create_preset_page(control,row["name"],row["process"],
+                                      [(b["label"],"◇",b["shortcut"]) for b in row["buttons"]])
         page = row["page"]
         ids = {aid for button in page["buttons"] + page["hybrid"]
                if button and not button.get("empty")

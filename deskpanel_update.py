@@ -22,7 +22,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 try:
     from deskpanel_build_info import VERSION, SIGNER_SHA256
 except ImportError:
-    VERSION, SIGNER_SHA256 = "0.5.0-beta.45", ""
+    VERSION, SIGNER_SHA256 = "0.5.0-beta.46", ""
 
 REPO = "mojjong/deskpanel"
 API = f"https://api.github.com/repos/{REPO}/releases?per_page=30"

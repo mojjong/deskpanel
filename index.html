@@ -967,6 +967,13 @@ body.native-app .screen>.live[data-view=pet][data-panel=pc] #nativeWeather stron
 .screen .live[data-view=pet][data-panel=pc] #pcStatus .gpu-detail{min-height:29px}
 .screen .live[data-view=pet][data-panel=pc] #pcBoardName{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
 .screen .live[data-view=pet][data-panel=pc] #pcStrip{flex:0 0 auto}
+/* Keep both adapters visible on short phones even when their names are long. */
+@media(max-height:360px) and (orientation:landscape){
+  .screen .live[data-view=pet][data-panel=pc] #pcStatus .pc-grid.has-multi-gpu{grid-template-rows:minmax(0,1fr) minmax(32px,.36fr)}
+  .screen .live[data-view=pet][data-panel=pc] #pcStatus .gpu-detail{min-height:20px;grid-template-rows:auto 3px;gap:1px 4px}
+  .screen .live[data-view=pet][data-panel=pc] #pcStatus .gpu-detail .hardware-label{flex-direction:row;align-items:center;gap:3px}
+  .screen .live[data-view=pet][data-panel=pc] #pcStatus .gpu-detail .hardware-model:not([hidden]){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:auto;font-size:clamp(8px,2.25vh,10px)}
+}
 /* Match CPU's smaller unit glyphs without shrinking the full values. */
 .gpu-usage small{font-size:.42em;font-weight:600;color:var(--text-2);margin-left:1px}
 .gpu-temp small{font-size:.62em;font-weight:600;margin-left:1px}

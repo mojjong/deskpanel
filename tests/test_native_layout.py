@@ -228,11 +228,13 @@ def main():
                     assert details.is_visible() and "M323R2GA3BB0-CQK" in details.inner_text() and "ASUS" in details.inner_text()
                     details.get_by_role("button",name="닫기").click()
                     assert details.count()==0
-                assert page.evaluate("""() => {
+                size=page.evaluate("""() => {
                     const gpu=document.querySelector('#multiGpuRows').getBoundingClientRect(), ram=document.querySelector('#pcCardRam').getBoundingClientRect(), panel=document.querySelector('.panel').getBoundingClientRect();
                     const rows=[...document.querySelectorAll('.gpu-detail')].map(e=>e.getBoundingClientRect());
-                    return rows.length===2&&rows[0].bottom<=rows[1].top+1&&rows[1].bottom<=gpu.bottom+4&&ram.bottom<=panel.bottom+2;
-                }"""), (w,h,mode)
+                    return {rows:rows.map(r=>({top:r.top,bottom:r.bottom,height:r.height})),gpu:{top:gpu.top,bottom:gpu.bottom,height:gpu.height},ramBottom:ram.bottom,panelBottom:panel.bottom};
+                }""")
+                rows=size["rows"]
+                assert len(rows)==2 and rows[0]["bottom"]<=rows[1]["top"]+1 and rows[1]["bottom"]<=size["gpu"]["bottom"]+4 and size["ramBottom"]<=size["panelBottom"]+2, (w,h,mode,size)
                 if mode=="hybrid":
                     assert page.evaluate("""() => {
                         const cpu=document.querySelector('#pcCardCpu'),cpuBar=document.querySelector('#pcCardCpu .pc-meter').getBoundingClientRect(),cr=cpu.getBoundingClientRect();

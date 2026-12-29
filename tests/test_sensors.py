@@ -113,6 +113,62 @@ class GpuTests(unittest.TestCase):
             with self.assertRaises(ValueError):sampler.set_gpu_display([])
             sampler.set_gpu_display(None)
             self.assertIsNone(load_display_selection(path))
+    def test_amd_wddm_merge(self):
+        from deskpanel_gpu import fill_amd_temperatures
+        amd={"id":"/gpu-amd/0","vendor":"amd","name":"AMD Radeon(TM) Graphics","usage_pct":63,"temp_c":None}
+        nv={"id":"nvidia:0","vendor":"nvidia","name":"NVIDIA GeForce MX","usage_pct":0,"temp_c":54}
+        wddm={"names":["AMD Radeon Graphics"],"temp_c":55}
+        merged=fill_amd_temperatures([amd,nv],[wddm])
+        self.assertEqual(merged,[dict(amd,temp_c=55.0,temp_source="wddm"),nv])
+        self.assertIsNone(amd["temp_c"])
+        self.assertEqual(fill_amd_temperatures([dict(amd,temp_c=52)],[wddm])[0]["temp_c"],52)
+        for candidates in ([],[wddm,wddm],[dict(wddm,temp_c=None)],[dict(wddm,temp_c=0)],[dict(wddm,temp_c=126)],
+                           [dict(wddm,names=["AMD Radeon RX 7600"])]):
+            self.assertIsNone(fill_amd_temperatures([amd],candidates)[0]["temp_c"])
+        self.assertIsNone(fill_amd_temperatures([amd,dict(amd,id="another")],[wddm])[0]["temp_c"])
+
+    def test_amd_wddm_native_abi_and_handle_cleanup(self):
+        import ctypes as C
+        import deskpanel_gpu as g
+        self.assertEqual(C.sizeof(g._PerfData),64)
+        self.assertEqual(g._PerfData.temperature.offset,56)
+        self.assertEqual(C.sizeof(g._Adapter),20)
+        self.assertEqual(C.sizeof(g._DeviceIds),28)
+        self.assertEqual([g._temperature_deci_c(x) for x in (0,550,1251)],[None,55.0,None])
+        api=MagicMock()
+        def enum(ptr):
+            req=C.cast(ptr,C.POINTER(g._EnumAdapters)).contents
+            req.count=3
+            for i in range(3):
+                req.adapters[i].handle=i+1
+                req.adapters[i].luid_low=i+1
+            return 0
+        def query(ptr):
+            q=C.cast(ptr,C.POINTER(g._Query)).contents
+            if q.kind==30:
+                C.c_uint32.from_address(q.data).value=1
+            elif q.kind==31:
+                g._DeviceIds.from_address(q.data).vendor_id=0x1002 if q.handle!=2 else 0x10de
+            elif q.kind==8:
+                name="AMD Radeon Graphics".encode("utf-16-le")
+                C.memmove(q.data,name,len(name))
+            elif q.kind==62:
+                if q.handle==3:return -1
+                g._PerfData.from_address(q.data).temperature=550
+            else:return -1
+            return 0
+        closed=[]
+        api.D3DKMTEnumAdapters2.side_effect=enum
+        api.D3DKMTQueryAdapterInfo.side_effect=query
+        api.D3DKMTCloseAdapter.side_effect=lambda ptr:closed.append(C.cast(ptr,C.POINTER(g._Close)).contents.handle) or 0
+        self.assertEqual(g._query_wddm_amd(api),[{"names":["AMD Radeon Graphics"],"temp_c":55.0},{"names":["AMD Radeon Graphics"],"temp_c":None}])
+        self.assertEqual(closed,[1,2,3])
+
+    @unittest.skipUnless(os.name=="nt","Windows WDDM integration")
+    def test_wddm_native_query(self):
+        from deskpanel_gpu import read_wddm_amd
+        self.assertIsInstance(read_wddm_amd(),list)
+
     @unittest.skipUnless(os.name=="nt","Windows helper integration")
     def test_packaged_gpu_protocol(self):
         import subprocess

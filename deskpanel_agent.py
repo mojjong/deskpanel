@@ -38,7 +38,7 @@ from urllib.parse import urlsplit, parse_qs
 
 import psutil
 from deskpanel_sensors import SensorReader, needs_driver, driver_installed, helper_paths, parse_reading
-from deskpanel_gpu import GpuReader, merge_gpus, load_display_selection, save_display_selection
+from deskpanel_gpu import GpuReader, merge_gpus, fill_amd_temperatures, read_wddm_amd, load_display_selection, save_display_selection
 from deskpanel_control import ControlService
 from deskpanel_layout import LayoutStore, MAX_LAYOUT_BYTES
 from deskpanel_desktop import LOG, init_output, WindowsInstance
@@ -662,6 +662,7 @@ class Sampler:
         self.latest = None
         self.gpus = []
         self.gpu_reader = GpuReader()
+        self.gpu_wddm_diagnostics = []
         self.gpu_settings = gpu_settings
         self.gpu_display_ids = load_display_selection(gpu_settings) if gpu_settings else None
         self.gpu_status = "unavailable" if gpu_enabled else "disabled"
@@ -735,9 +736,14 @@ class Sampler:
             nv = [g for g in embedded if g.get("vendor")=="nvidia"]
             fallback, status = (read_gpus(locate_smi()) if not nv or any(g.get("usage_pct") is None or g.get("temp_c") is None for g in nv) else ([], "ok"))
             gpus = merge_gpus(embedded, fallback)
+            wddm = []
+            if any(g.get("vendor")=="amd" and g.get("temp_c") is None for g in gpus):
+                wddm = read_wddm_amd()
+                gpus = fill_amd_temperatures(gpus, wddm)
             if gpus:status = "ok"
             with self.lock:
                 self.gpus, self.gpu_status = gpus, status
+                self.gpu_wddm_diagnostics = wddm
                 self.gpu_sampled_at = datetime.now(timezone.utc).isoformat()
             interval = 4 if status == "ok" else 15
             self.stop.wait(max(0.1, interval - (time.monotonic() - started)))

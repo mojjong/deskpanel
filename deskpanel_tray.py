@@ -146,6 +146,15 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
                 except (OSError,ValueError,KeyError,TypeError): rev="?"
                 output.insert("end",f'{d["name"]} · {d["id"]} · PC r{rev} / 앱 r{d.get("ack",-1)}\n')
             output.insert("end",f'CPU 센서: {getattr(sampler,"cpu_temp_source","unavailable")}\n')
+            for g in getattr(sampler,"gpus",[]):
+                temp=g.get("temp_c")
+                source=g.get("temp_source") or ("nvidia-smi" if g["id"].startswith("nvidia:") else "LHM")
+                info=f"{temp:.1f}°C ({source})" if temp is not None else ("미지원 / LHM·WDDM" if g.get("vendor")=="amd" else "미지원")
+                output.insert("end",f'GPU 센서: {g["name"]} · {info}\n')
+            for candidate in getattr(sampler,"gpu_wddm_diagnostics",[]):
+                names=" / ".join(candidate["names"]) or "이름 없음"
+                temp=candidate.get("temp_c")
+                output.insert("end",f'WDDM 조회: {names} · {str(temp)+"°C" if temp is not None else "온도 미제공"}\n')
             output.configure(state="disabled")
             output.see("end")
         ttk.Button(log_window,text="새로 고침",command=refresh_log).pack(pady=(0,8))

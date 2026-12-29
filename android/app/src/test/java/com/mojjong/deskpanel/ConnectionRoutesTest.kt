@@ -48,6 +48,55 @@ class ConnectionRoutesTest {
         assertEquals(usb,restored.choices(10005,emptySet(),false).first().url)
     }
 
+    @Test fun changedIpRotatesAllStaleCandidatesAndAcceptsFreshHint() {
+        val stale = JSONArray()
+        for (i in 10..20) stale.put(JSONObject().put("ip", "192.168.42.$i").put("port",8765).put("kind","usb"))
+        stale.put(JSONObject().put("ip",vpn.host).put("port",8765).put("kind","tailscale"))
+        val routes = ConnectionRoutes(usb,token,stale.toString(),true)
+        val attempted = mutableSetOf<okhttp3.HttpUrl>()
+        repeat(4) { round ->
+            routes.choices(1000L+round*5000,emptySet(),false).take(4).forEach {
+                attempted.add(it.url); routes.markAttempt(it.url,1000L+round*5000)
+            }
+        }
+        assertTrue("VPN must be tried despite many stale USB addresses", vpn in attempted)
+        assertTrue(routes.learn("192.168.43.77",8765))
+        val next = routes.choices(25000,emptySet(),false).first()
+        assertEquals("192.168.43.77",next.url.host)
+        assertFalse(routes.learn("192.168.43.77",8765))
+        val client=OkHttpClient.Builder().addInterceptor { chain ->
+            val req=chain.request()
+            assertNull(req.header("Authorization"))
+            val nonce=req.url.queryParameter("nonce")!!
+            assertEquals(ConnectionRoutes.signature(key,"deskpanel-route-request:$nonce"),req.url.queryParameter("proof"))
+            val inventory=JSONArray().put(JSONObject().put("ip",next.url.host).put("kind","usb"))
+            val payload=JSONObject().put("nonce",nonce).put("ip",next.url.host).put("port",8765)
+                .put("kind","usb").put("routes",inventory).toString()
+            val body=JSONObject().put("payload",payload).put("mac",ConnectionRoutes.signature(key,"deskpanel-route-response:$payload")).toString()
+            Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(body.toResponseBody()).build()
+        }.build()
+        val confirmed=routes.prove(next,client,25000,1000)!!
+        routes.accept(confirmed)
+        assertEquals(next.url,routes.active!!.url)
+        assertTrue(routes.serialized().contains(next.url.host))
+        assertFalse(routes.serialized().contains("192.168.42.10"))
+    }
+
+    @Test fun fullPoolStillAdmitsNewAddressAndRejectsWrongPc() {
+        val routes=ConnectionRoutes(vpn,token)
+        for (i in 1..40) routes.learn("192.168.42.$i",8765)
+        assertTrue(routes.learn("192.168.43.99",8765))
+        val newRoute=routes.choices(10000,emptySet(),false).first { it.url.host=="192.168.43.99" }
+        val reject=OkHttpClient.Builder().addInterceptor { chain ->
+            assertNull(chain.request().header("Authorization"))
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(401).message("Unauthorized").body("".toResponseBody()).build()
+        }.build()
+        assertNull(routes.prove(newRoute,reject,10000,800,allowLegacy=false))
+        assertEquals("route_unverified",routes.lastProofError)
+        assertNull(routes.active)
+        assertFalse(routes.serialized().contains(newRoute.url.host))
+    }
+
     @Test fun forgedAndLegacyResponses() {
         val routes=ConnectionRoutes(vpn,token)
         routes.learn(usb.host,8765)

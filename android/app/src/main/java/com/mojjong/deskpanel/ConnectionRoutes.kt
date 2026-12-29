@@ -27,6 +27,9 @@ internal class ConnectionRoutes(val origin: HttpUrl, token: String, saved: Strin
     private val candidates = linkedMapOf<HttpUrl, PcRoute>()
     private val attempted = mutableMapOf<HttpUrl, Long>()
     private val trusted = mutableSetOf<HttpUrl>()
+    private val freshHints = mutableSetOf<HttpUrl>()
+    @Volatile var lastProofError = "route_unreachable"
+        private set
     @Volatile var active: PcRoute? = null
         private set
     @Volatile var verified = alreadyVerified
@@ -39,9 +42,10 @@ internal class ConnectionRoutes(val origin: HttpUrl, token: String, saved: Strin
             for (i in 0 until minOf(array.length(), 12)) {
                 val item = array.getJSONObject(i)
                 learn(item.getString("ip"), item.getInt("port"), item.getString("kind"))
-                "http://${item.getString("ip")}:${item.getInt("port")}/".toHttpUrlOrNull()?.let { trusted.add(it) }
+                "http://${item.getString("ip")}:${item.getInt("port")}/".toHttpUrlOrNull()?.let { if (it in candidates) trusted.add(it) }
             }
         }
+        freshHints.clear() // persisted addresses are not fresh network announcements
     }
 
     companion object {
@@ -62,44 +66,60 @@ internal class ConnectionRoutes(val origin: HttpUrl, token: String, saved: Strin
         }
     }
 
-    @Synchronized fun learn(ip: String, port: Int, kind: String = kindOf(ip)) {
-        if (origin.scheme != "http" || kindOf(ip) == "other" || port !in 1..65535 || kind !in listOf("usb", "lan", "tailscale", "other")) return
-        val url = "http://$ip:$port/".toHttpUrlOrNull() ?: return
-        // Untrusted presence packets cannot overwrite a known route's classification.
-        if (url !in candidates) {
-            if (candidates.size >= 16) candidates.keys.firstOrNull { it != origin && it !in trusted && it != active?.url }?.let { candidates.remove(it); attempted.remove(it) }
-            if (candidates.size < 16) candidates[url] = PcRoute(url, kind)
-        }
+    // Bounded candidate pool. A newly discovered address can always displace a stale one.
+    private fun roomFor(url: HttpUrl) {
+        if (url in candidates || candidates.size < 24) return
+        val victim = candidates.values.filter { it.url != origin && it.url != active?.url }
+            .minWithOrNull(compareBy<PcRoute> { it.url in trusted }.thenBy { it.checked }.thenBy { attempted[it.url] ?: Long.MIN_VALUE })
+        victim?.let { candidates.remove(it.url); attempted.remove(it.url); trusted.remove(it.url); freshHints.remove(it.url) }
+    }
+
+    @Synchronized fun learn(ip: String, port: Int, kind: String = kindOf(ip)): Boolean {
+        if (origin.scheme != "http" || kindOf(ip) == "other" || port !in 1..65535 || kind !in listOf("usb", "lan", "tailscale", "other")) return false
+        val url = "http://$ip:$port/".toHttpUrlOrNull() ?: return false
+        // UDP is only an address hint; a fresh HMAC proof is mandatory before sending a bearer.
+        if (url in candidates) return false
+        roomFor(url)
+        candidates[url] = PcRoute(url, kind)
+        freshHints.add(url)
+        return true
     }
 
     @Synchronized fun serialized(): String = JSONArray().apply {
-        candidates.values.filter { it.url in trusted && kindOf(it.url.host) != "other" }.take(12).forEach {
-            put(JSONObject().put("ip", it.url.host).put("port", it.url.port).put("kind", it.kind))
-        }
+        candidates.values.filter { it.url in trusted && kindOf(it.url.host) != "other" }
+            .sortedWith(compareByDescending<PcRoute> { it.url == active?.url }.thenBy { it.priority }.thenByDescending { it.checked })
+            .take(12).forEach {
+                put(JSONObject().put("ip", it.url.host).put("port", it.url.port).put("kind", it.kind))
+            }
     }.toString()
 
     @Synchronized fun choices(now: Long, exclude: Set<HttpUrl>, upgrade: Boolean): List<PcRoute> {
         val current = active
-        return candidates.values.filter {
+        val eligible = candidates.values.filter {
             it.url !in exclude && (!upgrade || now - (attempted[it.url] ?: -100000) >= 5000) &&
                 (!upgrade || current == null || it.priority < current.priority ||
-                    // USB may initially look like a LAN beacon until the signed challenge.
                     (it.checked == 0L && current.priority > 0 && it.url != current.url))
-        }.sortedWith(compareBy<PcRoute> { it.priority }.thenByDescending { it.checked > 0 })
+        }
+        // Offline: rotate through the entire pool instead of retrying the four oldest USB/LAN
+        // addresses forever. Fresh discovery hints get one early, authenticated attempt.
+        return if (upgrade) eligible.sortedWith(compareBy<PcRoute> { it.priority }.thenBy { attempted[it.url] ?: Long.MIN_VALUE }.thenByDescending { it.checked })
+        else eligible.sortedWith(compareByDescending<PcRoute> { it.url in freshHints }
+            .thenBy { attempted[it.url] ?: Long.MIN_VALUE }.thenBy { it.priority }.thenByDescending { it.checked })
     }
 
-    @Synchronized fun markAttempt(url: HttpUrl, now: Long) { attempted[url] = now }
+    @Synchronized fun markAttempt(url: HttpUrl, now: Long) { attempted[url] = now; freshHints.remove(url) }
     @Synchronized fun invalidate() {
         active = null
         attempted.clear()
     }
-    @Synchronized fun accept(route: PcRoute) { active = route; candidates[route.url] = route }
-    @Synchronized fun failed(route: PcRoute) { if (active == route) active = null }
+    @Synchronized fun accept(route: PcRoute) { active = route; roomFor(route.url); candidates[route.url] = route }
+    @Synchronized fun failed(route: PcRoute) { if (active?.url == route.url) active = null }
 
     // A 404 on the original endpoint is the only old-agent fallback, and only until the first
     // successful beta.27 proof. A revoked or wrong-device route never receives the bearer.
-    fun prove(candidate: PcRoute, http: OkHttpClient, now: Long, timeout: Long): PcRoute? {
+    fun prove(candidate: PcRoute, http: OkHttpClient, now: Long, timeout: Long, allowLegacy: Boolean = true): PcRoute? {
         markAttempt(candidate.url, now)
+        lastProofError = "route_unreachable"
         val nonce = hex(ByteArray(16).also(random::nextBytes))
         val proof = signature(key, "deskpanel-route-request:$nonce")
         val req = Request.Builder().url(candidate.url.newBuilder().addPathSegments("api/v1/route")
@@ -109,9 +129,10 @@ internal class ConnectionRoutes(val origin: HttpUrl, token: String, saved: Strin
             val call = http.newCall(req)
             call.timeout().timeout(timeout, TimeUnit.MILLISECONDS)
             call.execute().use { res ->
-                if (res.code == 404 && candidate.url == origin && !verified)
+                if (res.code == 404 && allowLegacy && candidate.url == origin && !verified)
                     return PcRoute(origin, kindOf(origin.host), now)
-                if (res.code != 200) return null
+                if (res.code != 200) { if (res.code == 401) lastProofError = "route_unverified"; return null }
+                lastProofError = "route_unverified"
                 val source = res.body?.source() ?: return null
                 if (source.request(16385)) return null
                 val json = JSONObject(source.readUtf8())
@@ -126,22 +147,27 @@ internal class ConnectionRoutes(val origin: HttpUrl, token: String, saved: Strin
                 val routes = data.optJSONArray("routes") ?: JSONArray()
                 synchronized(this) {
                     verified = true
-                    candidates.keys.filter { it != origin && it != candidate.url && it !in trusted }.forEach { candidates.remove(it); attempted.remove(it) }
+                    // A signed inventory identifies the current addresses; keep old candidates
+                    // only as low-cost untrusted fallbacks, never as persisted current routes.
+                    val vpnFallbacks = candidates.values.filter { it.url in trusted && it.kind == "tailscale" }.sortedByDescending { it.checked }.take(2)
+                    trusted.clear()
+                    vpnFallbacks.forEach { trusted.add(it.url) }
                     for (i in 0 until minOf(routes.length(), 12)) {
                         val row = routes.optJSONObject(i) ?: continue
                         val ip = row.optString("ip")
                         val type = row.optString("kind")
                         if (origin.scheme != "http" || kindOf(ip) == "other" || type !in listOf("usb","lan","tailscale")) continue
                         val url = "http://$ip:${candidate.url.port}/".toHttpUrlOrNull() ?: continue
-                        if (candidates.size < 16 || url in candidates) {
-                            val previous = candidates[url]
-                            candidates[url] = PcRoute(url, type, previous?.checked ?: 0)
-                            trusted.add(url)
-                        }
+                        roomFor(url)
+                        val previous = candidates[url]
+                        candidates[url] = PcRoute(url, type, previous?.checked ?: 0)
+                        trusted.add(url)
                     }
                     val route = PcRoute(candidate.url, kind, now)
+                    roomFor(route.url)
                     candidates[route.url] = route
                     trusted.add(route.url)
+                    lastProofError = ""
                     route
                 }
             }

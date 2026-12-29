@@ -89,10 +89,16 @@ internal class PcProfileStore(private val prefs: SharedPreferences) {
         return write(Catalog(if (catalog.active == id) rows.firstOrNull()?.id.orEmpty() else catalog.active, rows))
     }
 
-    fun saveRoutes(id: String, routes: String) {
+    // Only callers that have authenticated a route may update the existing profile.
+    // Keep the stable profile ID, token and any user-chosen name.
+    fun saveRoutes(id: String, routes: String, origin: HttpUrl? = null): Boolean {
         val catalog = read()
-        val row = catalog.rows.firstOrNull { it.id == id } ?: return
-        if (row.verified && row.routes == routes) return
-        write(catalog.copy(rows = catalog.rows.map { if (it.id == id) it.copy(routes = routes, verified = true) else it }))
+        val row = catalog.rows.firstOrNull { it.id == id } ?: return false
+        val nextOrigin = origin ?: row.origin
+        val nextName = if (row.name == row.origin.host) nextOrigin.host else row.name
+        if (row.verified && row.routes == routes && row.origin == nextOrigin) return true
+        return write(catalog.copy(rows = catalog.rows.map {
+            if (it.id == id) it.copy(routes = routes, verified = true, origin = nextOrigin, name = nextName) else it
+        }))
     }
 }

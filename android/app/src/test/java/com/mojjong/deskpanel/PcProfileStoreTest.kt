@@ -69,6 +69,29 @@ class PcProfileStoreTest {
         assertEquals(1, restarted.all().size)
     }
 
+    @Test fun verifiedAddressChangeKeepsProfileIdentityAndCredentials() {
+        val prefs=preferences(emptyMap())
+        val store=PcProfileStore(prefs)
+        assertTrue(store.add("http://192.168.42.10:8765/".toHttpUrl(),"token-one"))
+        val first=store.active()!!.id
+        assertTrue(store.rename(first,"Desk PC"))
+        assertTrue(store.add("http://192.168.0.20:8765/".toHttpUrl(),"token-two"))
+        val second=store.active()!!.id
+        assertTrue(store.select(first))
+        val changed="http://192.168.43.77:8765/".toHttpUrl()
+        assertTrue(store.saveRoutes(first,"new-signed-routes",changed))
+        val reopened=PcProfileStore(prefs)
+        assertEquals(first,reopened.active()!!.id)
+        assertEquals("Desk PC",reopened.active()!!.name)
+        assertEquals("token-one",reopened.active()!!.token)
+        assertEquals(changed,reopened.active()!!.origin)
+        assertTrue(reopened.active()!!.verified)
+        assertEquals("new-signed-routes",reopened.active()!!.routes)
+        assertTrue(reopened.select(second))
+        assertEquals("token-two",reopened.active()!!.token)
+        assertEquals("http://192.168.0.20:8765/".toHttpUrl(),reopened.active()!!.origin)
+    }
+
     @Test fun sameAddressDoesNotOverwriteExistingCredential() {
         val store = PcProfileStore(preferences(emptyMap()))
         val origin = "http://192.168.0.10:8765/".toHttpUrl()

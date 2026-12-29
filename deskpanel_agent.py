@@ -43,7 +43,7 @@ from deskpanel_gpu import GpuReader, merge_gpus, fill_amd_temperatures, read_wdd
 from deskpanel_control import ControlService
 from deskpanel_layout import LayoutStore, MAX_LAYOUT_BYTES
 from deskpanel_desktop import LOG, init_output, WindowsInstance
-from deskpanel_routes import RouteAnnouncer, route_proof, USB, route_kind
+from deskpanel_routes import RouteAnnouncer, route_proof, USB, route_kind, allowed_ip, remembered_peers
 
 # LibreHardwareMonitor Remote Web Server: bind it to 127.0.0.1:8085 (loopback only, no auth on that port).
 DEFAULT_LHM_URL = "http://127.0.0.1:8085/data.json"
@@ -132,18 +132,24 @@ def device_model(header):
         return "".join(c for c in base64.urlsafe_b64decode(header).decode("utf-8") if c.isprintable()).strip()[:64]
     except (ValueError, UnicodeError): return ""
 
-def touch_device(data_dir, device, model=""):
+def touch_device(data_dir, device, model="", peer=""):
     now=time.time()
     with _devices_lock:
         # Check revocation again before a metadata write; never recreate a revoked record.
         _device_live[device["id"]]=now
-        if not ((model and model!=device.get("model")) or now-device.get("last_seen",0)>=60):
+        known=device.get("route_peers",[])
+        new_peer=allowed_ip(peer) and (not isinstance(known,list) or peer not in known)
+        if not ((model and model!=device.get("model")) or now-device.get("last_seen",0)>=60 or new_peer):
             return
         records=load_devices(data_dir)
         for row in records:
             if row["id"]==device["id"] and row["token_hash"]==device["token_hash"]:
                 row["last_seen"]=now
                 if model: row["model"]=model
+                if allowed_ip(peer):
+                    prior=row.get("route_peers",[])
+                    if not isinstance(prior,list):prior=[]
+                    row["route_peers"]=([peer]+[ip for ip in prior if allowed_ip(ip) and ip!=peer])[:6]
                 try: save_devices(data_dir,records)
                 except OSError: pass
                 break
@@ -152,7 +158,7 @@ def device_records(data_dir):
     with _devices_lock:
         rows=[]
         for d in load_devices(data_dir):
-            row={k:v for k,v in d.items() if k!="token_hash"}
+            row={k:v for k,v in d.items() if k not in ("token_hash","route_peers")}
             seen=_device_live.get(d["id"],0)
             row["live"]=time.time()-seen<15
             row["last_seen"]=max(seen,d.get("last_seen",0))
@@ -997,7 +1003,7 @@ def main(diagnostic_output=False):
                     else:
                         device=find_device_by_token(data_dir,presented)
                         if device:
-                            touch_device(data_dir,device,device_model(self.headers.get("X-DeskPanel-Model","")))
+                            touch_device(data_dir,device,device_model(self.headers.get("X-DeskPanel-Model","")),self.client_address[0])
                             authorized=True
                 if not authorized:
                     return self.reply(401, b'{"error":"unauthorized"}', "application/json")
@@ -1051,7 +1057,7 @@ def main(diagnostic_output=False):
     server = ThreadingHTTPServer((args.bind, args.port), Handler)
     server.daemon_threads = True
     port = server.server_address[1]
-    announcer = RouteAnnouncer(stop, args.bind, port)
+    announcer = RouteAnnouncer(stop, args.bind, port, peers=lambda:remembered_peers(load_devices(data_dir)))
     if not args.no_auth and not legacy_token and args.bind != "127.0.0.1":
         announcer.start()
     threading.Thread(target=sampler.run, daemon=True).start()

@@ -22,6 +22,7 @@ MAC = re.compile(r"[0-9a-f]{64}")
 
 
 def allowed_ip(value):
+    if not isinstance(value,str):return False
     try:
         ip = ipaddress.IPv4Address(value)
         return ip in TS or any(ip in n for n in LAN)
@@ -120,7 +121,17 @@ class RouteDiagnostics:
             self.logger(f"LIVE {device} · {kind.upper()} · PC {local} ← 기기 {remote}")
 
 
-def collect_routes(adapters, bind="0.0.0.0"):
+def remembered_peers(records):
+    """Only recent private/VPN addresses of still-paired devices, never token material."""
+    result=[]
+    for record in records:
+        for ip in record.get("route_peers", []) if isinstance(record.get("route_peers"),list) else []:
+            if allowed_ip(ip) and ip not in result:result.append(ip)
+            if len(result)>=24:return result
+    return result
+
+
+def collect_routes(adapters, bind="0.0.0.0", peers=()):
     routes, destinations = [], []
     stats = psutil.net_if_stats()
     for name, addrs in psutil.net_if_addrs().items():
@@ -135,11 +146,19 @@ def collect_routes(adapters, bind="0.0.0.0"):
             kind = "usb" if USB.search(desc) else "tailscale" if "tailscale" in desc.lower() or ipaddress.IPv4Address(ip) in TS else "lan"
             routes.append({"ip": ip, "kind": kind})
             if kind == "tailscale":
+                # Tailscale does not carry LAN broadcast; a previously authenticated
+                # device endpoint can receive an untrusted, credential-free unicast hint.
+                for peer in peers:
+                    if allowed_ip(peer) and ipaddress.IPv4Address(peer) in TS and peer!=ip:
+                        destinations.append((ip,peer))
                 continue
             try:
                 network = ipaddress.IPv4Network(f"{ip}/{entry.netmask}", strict=False)
                 if network.prefixlen < 31:
                     destinations.append((ip, str(network.broadcast_address)))
+                for peer in peers:
+                    if allowed_ip(peer) and ipaddress.IPv4Address(peer) in network and peer!=ip:
+                        destinations.append((ip,peer))
                 if kind == "usb":
                     for gw in meta.get("gateway") or []:
                         if allowed_ip(gw) and ipaddress.IPv4Address(gw) in network and gw != ip:
@@ -147,12 +166,13 @@ def collect_routes(adapters, bind="0.0.0.0"):
             except (ValueError, TypeError):
                 pass
     routes.sort(key=lambda r: ({"usb": 0, "lan": 1, "tailscale": 2}[r["kind"]], r["ip"]))
-    return routes[:12], list(dict.fromkeys(destinations))[:16]
+    return routes[:12], list(dict.fromkeys(destinations))[:32]
 
 
 class RouteAnnouncer:
-    def __init__(self, stop, bind, port):
+    def __init__(self, stop, bind, port, peers=lambda:[]):
         self.stop, self.bind, self.port = stop, bind, port
+        self.peers=peers
         self.routes = []
         self.diagnostics = RouteDiagnostics()
         self.thread = threading.Thread(target=self.run, daemon=True, name="deskpanel-route-discovery")
@@ -177,7 +197,7 @@ class RouteAnnouncer:
                     if query_failed:log_line("Windows 어댑터 조회 복구")
                     query_failed=False
             try:
-                self.routes, destinations = collect_routes(adapters, self.bind)
+                self.routes, destinations = collect_routes(adapters, self.bind, self.peers())
                 inventory=tuple((r["ip"],r["kind"],adapters.get(r["ip"],{}).get("name",""),
                                  tuple(adapters.get(r["ip"],{}).get("gateway",[]))) for r in self.routes)
                 if inventory!=previous:

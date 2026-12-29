@@ -17,10 +17,11 @@ with TemporaryDirectory() as tmp:
     model=a.device_model(base64.urlsafe_b64encode("Samsung SM-G991N".encode()).decode())
     assert model=="Samsung SM-G991N" and a.device_model("%%")==""
     with patch.object(a.time,"time",return_value=1000):
-        a.touch_device(tmp,d,model)
+        a.touch_device(tmp,d,model,"100.69.40.81")
+        assert a.remembered_peers(a.load_devices(tmp))==["100.69.40.81"]
         rows=a.device_records(tmp)
         assert rows[0]["id"]==d["id"] and rows[0]["live"] and rows[0]["name"]==model
-        assert rows[1]["live"] is False and "token_hash" not in rows[0]
+        assert rows[1]["live"] is False and "token_hash" not in rows[0] and "route_peers" not in rows[0]
         assert a.rename_device(tmp,d["id"],"Desk phone")
         assert a.device_records(tmp)[0]["name"]=="Desk phone"
         assert a.find_device_by_token(tmp,t)["model"]==model
@@ -44,6 +45,7 @@ with TemporaryDirectory() as tmp:
     assert control.run(d,{"id":"test","actions":[aid]})[0]==403 and not calls
     assert a.revoke_device(tmp,d["id"])
     assert a.find_device_by_token(tmp,t) is None and a.find_device_by_token(tmp,ot)
+    assert not a.remembered_peers(a.load_devices(tmp))
     assert layouts.get(d["id"])["revision"]==1
     # Stale in-flight requests may not resurrect a deleted pairing.
     a.touch_device(tmp,d,model)

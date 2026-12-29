@@ -4,23 +4,31 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰으로 확인하고, 프로그램 실행·단축키·전원 제어를 수행하세요. 펫, 하이브리드, 컨트롤 화면과 USB/Wi-Fi/Tailscale 연결을 지원합니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.51-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.51)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.52-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.52)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpanel/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpanel/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.51**
+현재 공개 베타: **v0.5.0-beta.52**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.51/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.51/DeskPanel.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.52/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.52/DeskPanel.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpanel/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpanel/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
+
+## beta.52 · PC IP 변경 후 자동 연결 복구
+
+- 저장된 USB/Wi-Fi/Tailscale 주소가 오래되었을 때 후보 전체를 순환하여 재탐색하고, 새 주소를 우선 검증합니다.
+- 기존 페어링 키로 확인된 최신 연결 주소를 동일 PC 프로필에 저장하며 버튼 설정과 기기 ID를 유지합니다.
+- PC는 USB 게이트웨이·LAN 브로드캐스트 외에도 최근 인증된 기기의 동일 서브넷 또는 Tailscale 주소에 연결 힌트를 보냅니다. 힌트에 토큰은 포함하지 않습니다.
+- 자동 탐색이 네트워크 정책으로 제한된 경우 Android의 PC 전환 / 등록 → 프로필 관리 → 연결 주소 갱신에서 같은 PC의 새 주소를 기존 키로 검증할 수 있습니다.
+- 새 주소는 반드시 기존 키로 검증한 후 연결합니다. 연결 오류 안내는 주소 탐색과 인증 실패를 구분합니다.
 
 ## beta.51 · 버튼 편집기 및 Studio 디자인 통일
 

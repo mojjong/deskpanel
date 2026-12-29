@@ -24,6 +24,13 @@ class RouteTests(unittest.TestCase):
             self.assertIn(("10.157.228.70","10.157.228.17"),dest)
             self.assertNotIn("100.100.12.5",[x[0] for x in dest])
             self.assertEqual(r.collect_routes({}, "127.0.0.1"),([],[]))
+            peers=r.remembered_peers([{"route_peers":["100.69.40.81","10.157.228.17","8.8.8.8","192.168.99.99","100.69.40.81",123]}])
+            self.assertEqual(peers,["100.69.40.81","10.157.228.17","192.168.99.99"])
+            _,dest=r.collect_routes(meta,peers=peers)
+            self.assertIn(("100.100.12.5","100.69.40.81"),dest)
+            self.assertIn(("10.157.228.70","10.157.228.17"),dest)
+            self.assertNotIn("192.168.99.99",[x[1] for x in dest])
+            self.assertNotIn("8.8.8.8",[x[1] for x in dest])
     def test_utf8_metadata_and_logs(self):
         row={"name":"이더넷 2","desc":"Remote NDIS based Internet Sharing Device","ips":"10.157.228.70","gateway":"10.157.228.17"}
         data=json.dumps(row,ensure_ascii=False)

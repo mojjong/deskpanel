@@ -156,7 +156,10 @@ class MainActivity : Activity() {
         .retryOnConnectionFailure(false)
         .build()
 
-    private val routeListener = RouteListener { ip, port -> connection?.routes?.learn(ip, port) }
+    private val routeListener = RouteListener { ip, port ->
+        val current = connection
+        if (current != null && current.routes.learn(ip, port) && current.routes.active == null) requestKick()
+    }
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = networkChanged()
         override fun onLost(network: Network) = networkChanged()
@@ -414,30 +417,82 @@ class MainActivity : Activity() {
         val dialog = AlertDialog.Builder(this).setTitle("PC 연결 프로필")
             .setItems(labels.toTypedArray()) { _, which ->
                 val selected = list[which]
-                if (selected.id == current) updatePage("live")
+                if (selected.id == current) { connection?.routes?.invalidate(); updatePage("live") }
                 else synchronized(profileLock) {
                     if (profiles.select(selected.id)) reloadConnection(profiles.active()) else storageError()
                 }
             }
             .setPositiveButton("새 PC 등록") { _, _ -> showSetup() }
             .setNegativeButton("닫기", null)
-        if (current.isNotEmpty()) dialog.setNeutralButton("이름 변경") { _, _ ->
+        if (current.isNotEmpty()) dialog.setNeutralButton("프로필 관리") { _, _ ->
             val selected = list.firstOrNull { it.id == current } ?: return@setNeutralButton
-            val input = EditText(this).apply { setSingleLine(true); setText(selected.name); selectAll() }
-            AlertDialog.Builder(this).setTitle("PC 이름 변경").setView(input)
-                .setNegativeButton("취소", null)
-                .setPositiveButton("저장") { _, _ ->
-                    val name = input.text.toString().trim().take(64)
-                    if (name.isNotBlank()) synchronized(profileLock) {
-                        if (profiles.rename(current, name)) updatePage()
-                        else storageError()
+            AlertDialog.Builder(this).setTitle(selected.name)
+                .setItems(arrayOf("연결 주소 갱신 (재페어링 없음)", "이름 변경")) { _, which ->
+                    if (which == 0) showRefreshAddress()
+                    else {
+                        val input = EditText(this).apply { setSingleLine(true); setText(selected.name); selectAll() }
+                        AlertDialog.Builder(this).setTitle("PC 이름 변경").setView(input)
+                            .setNegativeButton("취소", null)
+                            .setPositiveButton("저장") { _, _ ->
+                                val name = input.text.toString().trim().take(64)
+                                if (name.isNotBlank()) synchronized(profileLock) {
+                                    if (profiles.rename(current, name)) updatePage()
+                                    else storageError()
+                                }
+                            }.show()
                     }
-                }.show()
+                }.setNegativeButton("닫기", null).show()
         }
         dialog.show()
     }
 
-    private fun networkChanged() { connection?.routes?.invalidate(); requestKick() }
+    private fun showRefreshAddress() {
+        val current = connection ?: return
+        val activeOrigin = synchronized(profileLock) { profiles.active()?.origin } ?: current.origin
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine(true); setText(activeOrigin.toString()); selectAll()
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("기존 PC 연결 주소 갱신")
+            .setMessage("현재 PC에 표시된 USB / Wi-Fi / Tailscale 주소를 입력하세요. 기존 페어링 키와 버튼 설정으로 동일 PC인지 확인합니다.")
+            .setView(input).setNegativeButton("취소", null).setPositiveButton("확인", null).create()
+        dialog.show()
+        val button = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        button.setOnClickListener {
+            val address = try {
+                val pair = PairingAddress.parse(input.text.toString())
+                require(pair.code == null) { "페어링 코드 없이 PC 주소만 입력하세요." }
+                require(ConnectionRoutes.kindOf(pair.origin.host) != "other" || pair.origin == activeOrigin) { "PC에 표시된 로컬 또는 Tailscale IP 주소를 입력하세요." }
+                pair.origin
+            } catch (e: IllegalArgumentException) { input.error = e.message; return@setOnClickListener }
+            button.isEnabled = false
+            // Isolate tentative checks from the live route manager. No bearer is sent to the
+            // newly entered address until it proves possession of the existing paired secret.
+            worker.execute {
+                val verifier = ConnectionRoutes(activeOrigin, current.token, current.routes.serialized(), true)
+                val route = verifier.prove(PcRoute(address, ConnectionRoutes.kindOf(address.host)), http,
+                    android.os.SystemClock.elapsedRealtime(), 3000, allowLegacy = false)
+                runOnUiThread {
+                    if (!dialog.isShowing || isFinishing || isDestroyed || connection !== current) return@runOnUiThread
+                    button.isEnabled = true
+                    if (route == null) {
+                        input.error = if (verifier.lastProofError == "route_unverified") "이 주소에서 기존 PC 인증을 확인할 수 없습니다." else "PC 주소와 네트워크 연결을 확인하세요."
+                    } else synchronized(profileLock) {
+                        verifier.accept(route)
+                        if (profiles.saveRoutes(current.profile.id, verifier.serialized(), route.url)) {
+                            dialog.dismiss(); reloadConnection(profiles.active())
+                        } else storageError()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun networkChanged() {
+        connection?.routes?.invalidate()
+        runOnUiThread { if (resumed && !isDestroyed) routeListener.start() }
+        requestKick()
+    }
 
     private fun requestKick() = runOnUiThread {
         if (pageReady && !isFinishing && !isDestroyed)
@@ -446,8 +501,9 @@ class MainActivity : Activity() {
 
     private fun updatePage(mode: String = "") {
         if (!pageReady || isFinishing || isDestroyed) return
-        val origin = JSONObject.quote(connection?.origin?.toString().orEmpty())
-        val name = JSONObject.quote(synchronized(profileLock) { profiles.active()?.name.orEmpty() })
+        val profile = synchronized(profileLock) { profiles.active() }
+        val origin = JSONObject.quote((connection?.routes?.active?.url ?: profile?.origin)?.toString().orEmpty())
+        val name = JSONObject.quote(profile?.name.orEmpty())
         web.evaluateJavascript("window.deskpanelNativeConnection && window.deskpanelNativeConnection($origin, ${JSONObject.quote(mode)}, $name)", null)
     }
 
@@ -598,7 +654,8 @@ class MainActivity : Activity() {
         val started = android.os.SystemClock.elapsedRealtime()
         fun now() = android.os.SystemClock.elapsedRealtime()
         fun remaining() = 5000L - (now() - started)
-        var error = "pc_connection_refused"
+        var error = "route_unreachable"
+        var proofSucceeded = routes.active != null
         var recovered = ""
         val excluded = mutableSetOf<HttpUrl>()
         // Try one higher-priority route every five seconds, while retaining a live fallback.
@@ -606,8 +663,10 @@ class MainActivity : Activity() {
         // re-verified and network changes drop the selection immediately.
         fun probe(c: PcRoute): PcRoute? {
             if (remaining() < 350 || connection !== current) return null
-            val result = routes.prove(c, http, now(), minOf(800L, remaining()))
-            if (routes.verified && connection === current) {
+            val result = routes.prove(c, http, now(), minOf(1000L, remaining()))
+            if (result != null) proofSucceeded = true
+            else if (!proofSucceeded && routes.lastProofError == "route_unverified") error = "route_unverified"
+            if (result != null && routes.verified && connection === current) {
                 synchronized(profileLock) {
                     if (connection === current) profiles.saveRoutes(current.profile.id, routes.serialized())
                 }
@@ -634,6 +693,12 @@ class MainActivity : Activity() {
                         if (prior?.url != route.url || prior?.kind != route.kind)
                             android.util.Log.i("DeskPanelNet", "LIVE ${route.kind.uppercase()} PC ${route.url.host}:${route.url.port}")
                         routes.accept(route)
+                        if (routes.verified && prior?.url != route.url) {
+                            synchronized(profileLock) {
+                                if (connection === current) profiles.saveRoutes(current.profile.id, routes.serialized(), route.url)
+                            }
+                            runOnUiThread { if (connection === current) updatePage() }
+                        }
                         val headers = mutableMapOf("Cache-Control" to "no-store", "X-DeskPanel-Transport" to route.kind)
                         if (recovered.isNotEmpty()) headers["X-DeskPanel-Recovered"] = recovered
                         return WebResourceResponse("application/json", "UTF-8", 200, "PC response", headers, ByteArrayInputStream(bytes))
@@ -750,6 +815,7 @@ class MainActivity : Activity() {
         resumed = true
         startBattery()
         publishBattery()
+        connection?.routes?.invalidate()
         routeListener.start()
         if (pageReady) weather.start()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

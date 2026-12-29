@@ -70,29 +70,26 @@ def main():
                     for (const id of ['pcCpuVal','pcGpuVal']) document.getElementById(id).innerHTML='100<small>%</small>';
                     for (const id of ['pcCpuTempVal','pcGpuTempVal']) document.getElementById(id).innerHTML='100<small>°C</small>';
                     let r=s=>{let e=document.querySelector(s);if(!e)return null;let a=e.getBoundingClientRect();return {font:parseFloat(getComputedStyle(e).fontSize),left:a.left,top:a.top,right:a.right,bottom:a.bottom,height:a.height,width:a.width,display:getComputedStyle(e).display}};
-                    return {header:r('.mode-head'),footer:r('.bezel-bottom'),screen:r('.screen'),clock:r('.clock'),hm:r('#clkHM'),ss:r('#clkSS'),date:r('.date-row'),clockWrap:r('.clock-wrap'),weather:r('#nativeWeather'),pc:r('#pcStatus'),summary:r('#pcStrip'),menu:r('#cornerBtn'),cpu:r('#pcCardCpu'),gpu:r('#pcCardGpu'),ram:r('#pcCardRam'),usage:r('#pcCpuVal'),temp:r('#pcCpuTempVal'),weatherTemp:r('#nativeWeather strong'),weatherIcon:r('#nativeWeather .weather-icon')};
+                    return {header:r('.mode-head'),footer:r('.bezel-bottom'),screen:r('.screen'),panel:r('.panel'),clock:r('.clock'),hm:r('#clkHM'),ss:r('#clkSS'),date:r('.date-row'),clockWrap:r('.clock-wrap'),weather:r('#nativeWeather'),pc:r('#pcStatus'),summary:r('#pcStrip'),menu:r('#cornerBtn'),cpu:r('#pcCardCpu'),gpu:r('#pcCardGpu'),ram:r('#pcCardRam'),usage:r('#pcCpuVal'),temp:r('#pcCpuTempVal'),weatherTemp:r('#nativeWeather strong'),weatherIcon:r('#nativeWeather .weather-icon')};
                 }""")
                 assert data['footer']['display']=='none', data
                 assert data['menu']['display']!='none', data
-                assert data['hm']['font']>=2.6*data['usage']['font'], data
-                assert data['ss']['right']<=data['clock']['right']+1, data
-                assert 0<=data['pc']['top']-data['clockWrap']['bottom']<=12, data
-                assert 0<=data['summary']['top']-data['pc']['bottom']<=12, data
+                assert data['clock']['display']=='none' and data['date']['width']==0, data
+                assert data['pc']['top']>=data['panel']['top']-1, data
+                assert 0<=data['summary']['top']-data['pc']['bottom']<=16, data
                 assert data['summary']['bottom']<=data['screen']['bottom']+1, data
-                assert data['clock']['top']>=data['header']['bottom']-1, data
-                assert 53<=data['cpu']['height']<=97 and 53<=data['gpu']['height']<=97, data
+                assert data['pc']['top']>=data['header']['bottom']-1, data
+                assert data['cpu']['height']>=53 and data['gpu']['height']>=53, data
                 assert data['cpu']['bottom']<=data['ram']['top']+1, data
                 assert data['usage']['right']<=data['temp']['left']+1 and data['temp']['right']<=data['cpu']['right']+1, data
                 assert data['cpu']['top']<=data['usage']['top'] and data['usage']['bottom']<=data['cpu']['bottom'], data
                 if weather:
-                    assert data['weather']['display']!='none', data
-                    assert data['date']['right']<=data['weather']['left']+1, data
-                    assert data['weatherTemp']['font']>=1.35*data['usage']['font'], data
+                    assert data['weather']['display']!='none' and data['weather']['height']>0, data
                     assert data['weatherIcon'] is not None and data['weatherIcon']['width']>=18, data
-                    assert data['weatherIcon']['right']<=data['weatherTemp']['left']+1, data
-                    assert data['weather']['top']>=data['clock']['bottom']-1, data
                     assert data['weather']['bottom']<=data['pc']['top']+1, data
-                print(f"PASS {w}x{h} weather={weather} clock-PC gap={data['pc']['top']-data['clockWrap']['bottom']:.1f}px CPU card={data['cpu']['height']:.1f}px")
+                else:
+                    assert data['clockWrap']['display']=='none', data
+                print(f"PASS {w}x{h} weather={weather} clock-free PC dashboard CPU card={data['cpu']['height']:.1f}px")
             # Hybrid fills the panel, preserves readable clock, and fits all cards in landscape.
             page.evaluate("window.deskpanel.setView('hybrid')")
             for weather in (False,True):
@@ -158,6 +155,7 @@ def main():
             assert colors[0]!=colors[1], colors
             print(f'PASS {w}x{h} RAM fill at 46%/90%, normal/warning colors {colors}')
             # Noon/midnight, saved choice, and AM/PM fit inside the clock at all tested sizes.
+            page.evaluate("window.deskpanel.setView('hybrid')")
             for hour, expected in ((0,'AM'),(12,'PM'),(23,'PM')):
                 page.clock.set_fixed_time(datetime(2026,12,26,hour,34,56,tzinfo=timezone.utc))
                 page.evaluate("window.deskpanel.openDrawer()")
@@ -205,12 +203,13 @@ def main():
         from test_connection_resilience import MOCK
         for w,h in [(844,390),(740,310),(1280,720),(1280,800),(1600,1000)]:
             page=browser.new_page(viewport={"width":w,"height":h},timezone_id="UTC")
-            page.add_init_script(MOCK.replace("gpus:[]","gpus:window.__gpuRows||[],gpu_display_ids:window.__gpuSelection||null"))
+            page.add_init_script(MOCK.replace("gpus:[]","gpus:window.__gpuRows||[],gpu_display_ids:window.__gpuSelection||null,hardware:window.__hardware||{}"))
             page.add_init_script("window.DeskPanelNative={configure(){},configureWeather(){},checkUpdate(){},unpair(){}}")
             page.clock.install()
             page.goto((ROOT/"index.html").as_uri())
             page.add_script_tag(path=str(NATIVE))
             page.evaluate("""window.__gpuRows=[{id:'/gpu-amd/0',vendor:'amd',name:'AMD Radeon',usage_pct:63,temp_c:55},{id:'/gpu-nvidia/0',vendor:'nvidia',name:'NVIDIA GeForce MX',usage_pct:0,temp_c:54}];
+                window.__hardware={cpu:[{manufacturer:'AMD',model:'AMD Ryzen 7 7800X3D'}],memory:[{manufacturer:'Samsung',model:'M323R2GA3BB0-CQK'},{manufacturer:'Samsung',model:'M323R2GA3BB0-CQK'}],boards:[{manufacturer:'ASUS',model:'TUF GAMING B650-PLUS'}]};
                 window.deskpanel.setSource('live');window.deskpanel.setView('hybrid')""")
             page.clock.run_for(4000)
             assert page.locator(".gpu-detail .gpu-usage").all_text_contents()==["63%","0%"]
@@ -219,6 +218,16 @@ def main():
             for mode in ("hybrid","pet"):
                 page.evaluate("m=>window.deskpanel.setView(m)",mode);page.clock.run_for(100)
                 assert page.locator("#multiGpuRows").is_visible()
+                if mode == "pet":
+                    assert page.locator("#pcCpuModel").text_content()=="AMD Ryzen 7 7800X3D"
+                    assert page.locator("#pcRamModel").text_content()=="Samsung M323R2GA3BB0-CQK ×2"
+                    assert page.locator("#pcBoardName").text_content()=="ASUS TUF GAMING B650-PLUS"
+                    assert page.locator(".gpu-detail .hardware-model").all_text_contents()==["AMD Radeon","NVIDIA GeForce MX"]
+                    page.locator("#pcBoardCell").click()
+                    details=page.locator("#hardwareDetails")
+                    assert details.is_visible() and "M323R2GA3BB0-CQK" in details.inner_text() and "ASUS" in details.inner_text()
+                    details.get_by_role("button",name="닫기").click()
+                    assert details.count()==0
                 assert page.evaluate("""() => {
                     const gpu=document.querySelector('#multiGpuRows').getBoundingClientRect(), ram=document.querySelector('#pcCardRam').getBoundingClientRect(), panel=document.querySelector('.panel').getBoundingClientRect();
                     const rows=[...document.querySelectorAll('.gpu-detail')].map(e=>e.getBoundingClientRect());

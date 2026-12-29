@@ -4,23 +4,29 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰으로 확인하고, 프로그램 실행·단축키·전원 제어를 수행하세요. 펫, 하이브리드, 컨트롤 화면과 USB/Wi-Fi/Tailscale 연결을 지원합니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.49-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.49)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.50-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.50)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpanel/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpanel/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.49**
+현재 공개 베타: **v0.5.0-beta.50**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.49/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.49/DeskPanel.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.50/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.50/DeskPanel.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpanel/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpanel/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
+
+## beta.50 · 하드웨어 정보와 PC 대시보드 개선
+
+- Windows CIM에서 CPU, GPU, RAM 모듈 및 메인보드의 제조사와 모델 정보를 수집해 PC 및 Android 대시보드에 표시합니다.
+- Android PC 모드의 시계·날짜를 제거하고 하드웨어 정보를 확장합니다. 하이브리드 시계 및 설정된 날씨는 유지합니다.
+- Windows 앱 하단 공통 안내와 종료/숨기기 버튼을 제거합니다. 창 닫기와 트레이 메뉴 동작, 버튼 편집 화면의 기존 배치는 유지합니다.
 
 ## beta.49 · 기기 배터리 및 하단 페이지 표시
 

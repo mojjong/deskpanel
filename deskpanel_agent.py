@@ -38,6 +38,7 @@ from urllib.parse import urlsplit, parse_qs
 
 import psutil
 from deskpanel_sensors import SensorReader, needs_driver, driver_installed, helper_paths, parse_reading
+from deskpanel_hardware import read_hardware
 from deskpanel_gpu import GpuReader, merge_gpus, fill_amd_temperatures, read_wddm_amd, load_display_selection, save_display_selection
 from deskpanel_control import ControlService
 from deskpanel_layout import LayoutStore, MAX_LAYOUT_BYTES
@@ -661,6 +662,7 @@ class Sampler:
         self.lock = threading.Lock()
         self.latest = None
         self.gpus = []
+        self.hardware = {}
         self.gpu_reader = GpuReader()
         self.gpu_wddm_diagnostics = []
         self.gpu_settings = gpu_settings
@@ -682,6 +684,17 @@ class Sampler:
         self.sensor_status = 'not_bundled'
         self.last_driver_installed = driver_installed()
         self.session_id = secrets.token_hex(8)
+
+    def hardware_loop(self):
+        # Inventory is static: read asynchronously on startup, never delay live samples.
+        for _ in range(2):
+            inventory = read_hardware()
+            if inventory:
+                with self.lock:
+                    self.hardware = inventory
+                return
+            if self.stop.wait(30):
+                return
 
     def read_cpu_temp(self):
         if not self.cpu_temp_enabled:
@@ -772,6 +785,7 @@ class Sampler:
                     "cpu_temp_source": self.cpu_temp_source,
                     "memory": {"usage_pct": ram},
                     "gpus": self.gpus,
+                    "hardware": self.hardware,
                     "gpu_display_ids": self.gpu_display_ids,
                     "gpu_status": self.gpu_status,
                     "gpu_sampled_at": self.gpu_sampled_at,
@@ -1041,6 +1055,7 @@ def main(diagnostic_output=False):
     if not args.no_auth and not legacy_token and args.bind != "127.0.0.1":
         announcer.start()
     threading.Thread(target=sampler.run, daemon=True).start()
+    threading.Thread(target=sampler.hardware_loop, daemon=True).start()
     if sampler.gpu_enabled:
         threading.Thread(target=sampler.gpu_loop, daemon=True).start()
     if sampler.cpu_temp_enabled:

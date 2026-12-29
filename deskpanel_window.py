@@ -18,6 +18,27 @@ def fmt(value, unit=""):
     return f"{value:.0f}{unit}"
 
 
+def inventory_label(parts):
+    """Display manufacturer + model, group identical physical modules."""
+    counts = {}
+    for part in parts or []:
+        maker = str(part.get("manufacturer") or "").strip()
+        model = str(part.get("model") or "").strip()
+        if not maker and not model:
+            continue
+        name = model if maker and maker.casefold() in model.casefold() else " ".join(x for x in (maker, model) if x)
+        if not model:
+            name += " · 모델 미확인"
+        counts[name] = counts.get(name, 0) + 1
+    return " / ".join(name + (f" ×{n}" if n > 1 else "") for name, n in counts.items()) or "미확인"
+
+
+def gpu_inventory(gpus, fallback):
+    makers = {"amd": "AMD", "nvidia": "NVIDIA", "intel": "Intel"}
+    return [{"manufacturer": makers.get(g.get("vendor"), ""), "model": g.get("name", "")}
+            for g in gpus] if gpus else fallback
+
+
 def build_dashboard(root, version, image, *, show_pair, check_update, toggle_auto,
                     toggle_startup, setup_permission, setup_driver, remove_permission,
                     show_logs, show_control, quit_agent, hide, can_update, can_startup, layouts=None, control=None, devices=lambda:[], setup_firewall=None, show_gpu_settings=None):
@@ -54,7 +75,7 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
     status.pack(side="right")
 
     workspace=tk.Frame(root,bg=BG)
-    workspace.grid(row=1,column=0,sticky="nsew",padx=16)
+    workspace.grid(row=1,column=0,sticky="nsew",padx=16,pady=(0,12))
     workspace.columnconfigure(1,weight=1);workspace.rowconfigure(0,weight=1)
     nav=tk.Frame(workspace,bg=PANEL,highlightthickness=1,highlightbackground=EDGE,width=145)
     nav.grid(row=0,column=0,sticky="ns",padx=(0,12));nav.grid_propagate(False)
@@ -77,22 +98,31 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
     menu("PC 제어 권한","control",show_control)
     menu("진단 로그","logs",show_logs)
     for c in range(3): body.columnconfigure(c,weight=1,uniform="metrics")
-    body.rowconfigure(1,weight=1)
+    body.rowconfigure(2,weight=1)
     metric=[]
     for col,name in enumerate(("CPU","GPU","RAM")):
         frame=tk.Frame(body,bg=PANEL,highlightthickness=1,highlightbackground=EDGE)
         frame.grid(row=0,column=col,sticky="nsew",padx=((0,5) if col==0 else (5,0) if col==2 else (5,5)),pady=(0,12))
         label(frame,name,11,MUTED,bold=True).pack(anchor="w",padx=14,pady=(10,0))
+        model=label(frame,"미확인",10,TEXT,wraplength=185,justify="left",anchor="w")
+        model.pack(fill="x",padx=14,pady=(3,1))
+        frame.bind("<Configure>",lambda e,l=model:l.configure(wraplength=max(80,e.width-30)))
         value=label(frame,"—",27,bold=True);value.pack(anchor="w",padx=14)
         strip=tk.Canvas(frame,bg=PANEL,height=5,highlightthickness=0)
         strip.pack(fill="x",padx=14,pady=(3,5))
         sub=label(frame,"측정 대기",10,MUTED);sub.pack(anchor="w",padx=14,pady=(0,9))
-        metric.append((value,sub,strip))
+        metric.append((value,sub,strip,model))
 
+    board=tk.Frame(body,bg=PANEL,highlightthickness=1,highlightbackground=EDGE)
+    board.grid(row=1,column=0,columnspan=3,sticky="ew",pady=(0,12))
+    label(board,"메인보드",11,MUTED,bold=True).pack(side="left",padx=(14,12),pady=9)
+    board_model=label(board,"미확인",11,TEXT,anchor="w",justify="left")
+    board_model.pack(side="left",fill="x",expand=True,padx=(0,14),pady=9)
+    board.bind("<Configure>",lambda e:board_model.configure(wraplength=max(120,e.width-125)))
     left=tk.Frame(body,bg=PANEL,highlightthickness=1,highlightbackground=EDGE)
-    left.grid(row=1,column=0,columnspan=2,sticky="nsew",padx=(0,5))
+    left.grid(row=2,column=0,columnspan=2,sticky="nsew",padx=(0,5))
     right=tk.Frame(body,bg=PANEL,highlightthickness=1,highlightbackground=EDGE)
-    right.grid(row=1,column=2,sticky="nsew",padx=(5,0))
+    right.grid(row=2,column=2,sticky="nsew",padx=(5,0))
     label(left,"PC 연결",13,bold=True).pack(anchor="w",padx=15,pady=(12,3))
     address=label(left,"",11,ACCENT,justify="left",anchor="w")
     address.pack(fill="x",padx=15,pady=(3,0))
@@ -133,10 +163,6 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
     else:
         nav_buttons["editor"].configure(state="disabled")
     switch("dashboard")
-    bottom=tk.Frame(root,bg=BG);bottom.grid(row=2,column=0,sticky="ew",padx=22,pady=12)
-    label(bottom,"창을 닫아도 트레이에서 계속 실행됩니다.",10,MUTED,BG).pack(side="left")
-    button(bottom,"트레이로 숨기기",hide).pack(side="right")
-    button(bottom,"종료",quit_agent).pack(side="right",padx=(0,7))
 
     def update(snapshot, *, connection, paired, auto, startup, sensor, busy, latest=""):
         nonlocal preview_snapshot
@@ -158,7 +184,11 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
             return max(values,default=None)
         vals=(cpu.get("usage_pct"),maximum("usage_pct"),ram.get("usage_pct"))
         temps=(cpu.get("temp_c"),maximum("temp_c"),None)
-        for i,(value,desc,strip) in enumerate(metric):
+        inventory=data.get("hardware") or {}
+        identities=(inventory.get("cpu"),gpu_inventory(gpus,inventory.get("gpus")),inventory.get("memory"))
+        board_model.configure(text=inventory_label(inventory.get("boards")))
+        for i,(value,desc,strip,model) in enumerate(metric):
+            model.configure(text=inventory_label(identities[i]))
             pct=vals[i];temp=temps[i]
             color="#ff817c" if (temp is not None and temp>=85) or (pct is not None and pct>=90) else "#ffd080" if (temp is not None and temp>=75) or (pct is not None and pct>=75) else ACCENT
             value.configure(text=fmt(pct,"%"),fg=TEXT if pct is None else color)

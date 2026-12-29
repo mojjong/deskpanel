@@ -923,6 +923,50 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
   .screen .live[data-view=hybrid] #pcStatus .pc-grid.has-multi-gpu .pc-meter{height:3px!important}
   .screen .live[data-view=hybrid] #pcStatus #multiGpuRows .pc-meter{height:3px!important}
 }
+/* Readable hardware identities, without adding rows to the compact metric grid. */
+.hardware-label{display:flex;align-items:baseline;gap:4px;min-width:0;text-align:left;width:100%;letter-spacing:.03em}
+.hardware-label .hardware-kind{flex:none;white-space:nowrap}
+.hardware-model{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;letter-spacing:0;font-size:clamp(8px,2.25vh,13px);color:var(--text-2)}
+.hardware-model[hidden]{display:none!important}
+.gpu-vendor-compact{display:none}
+.screen .live[data-view=hybrid] .gpu-vendor-compact{display:inline}
+#pcCardRam.has-model{grid-template-columns:minmax(0,1.65fr) minmax(18px,1fr) auto}
+#pcStrip .strip{grid-template-columns:minmax(0,.7fr) minmax(0,1.9fr) minmax(0,.75fr)!important}
+#pcBoardCell{text-align:left;cursor:pointer}
+#pcBoardName{font-size:clamp(9px,2.5vh,15px);line-height:1.15;white-space:nowrap;font-weight:600;letter-spacing:0}
+.gpu-detail .hardware-label{font-size:inherit;letter-spacing:0;color:inherit}
+.gpu-detail .hardware-model{font-size:clamp(8px,2vh,12px)}
+/* A narrow hybrid panel prioritizes numeric readings; labels still open full details. */
+.screen .live[data-view=hybrid] #pcCardRam.has-model{grid-template-columns:minmax(0,1fr) auto}
+.screen .live[data-view=hybrid] .hardware-model{display:none}
+@media(min-height:500px) and (min-width:900px){
+  .screen .live[data-view=hybrid] .hardware-label{flex-direction:column;align-items:flex-start;gap:2px}
+  .screen .live[data-view=hybrid] .hardware-model:not([hidden]){display:block;width:100%}
+  .screen .live[data-view=hybrid] .gpu-vendor-compact{display:none}
+}
+.hardware-detail-list{overflow:auto;flex:1;min-height:0;margin-top:8px;font-size:clamp(11px,2.6vh,16px)}
+.hardware-detail-list section{padding:7px 2px;border-bottom:1px solid var(--line)}
+.hardware-detail-list h4{margin:0 0 4px;color:#92dec8;font-size:inherit}
+.hardware-detail-list p{margin:2px 0;overflow-wrap:anywhere}
+.hardware-detail-list small{display:block;color:var(--text-2)}
+/* PC monitoring dashboard uses its available height for hardware instead of time.
+   The hybrid clock and the daily/pet clock remain unchanged. */
+.screen .live[data-view=pet][data-panel=pc] .panel{justify-content:flex-start;gap:clamp(5px,1.3vh,12px);padding:clamp(7px,1.8vh,18px) clamp(9px,1.8vw,25px)}
+.screen .live[data-view=pet][data-panel=pc] .clock-wrap,
+.screen .live[data-view=pet][data-panel=pc] .clock-wrap .clock,
+.screen .live[data-view=pet][data-panel=pc] .clock-wrap .date-row{display:none!important}
+body.native-app .screen>.live[data-view=pet][data-panel=pc] .clock-wrap:not(.weather-off){display:flex!important;flex:0 0 auto;align-items:stretch;gap:0}
+body.native-app .screen>.live[data-view=pet][data-panel=pc] #nativeWeather{width:100%;max-width:none!important;grid-template-columns:minmax(0,1fr) auto;padding:0}
+body.native-app .screen>.live[data-view=pet][data-panel=pc] #nativeWeather strong{font-size:clamp(19px,min(4vw,8vh),38px)!important}
+.screen .live[data-view=pet][data-panel=pc] #pcStatus{flex:1 1 0;min-height:0;display:flex;flex-direction:column;padding-top:0;border-top:0}
+.screen .live[data-view=pet][data-panel=pc] #pcStatus .pc-grid{flex:1 1 0;min-height:0;grid-template-rows:minmax(0,1fr) minmax(0,.52fr);gap:clamp(4px,1.1vh,10px)}
+.screen .live[data-view=pet][data-panel=pc] #pcStatus .pc-card{height:auto;min-height:0;padding:clamp(5px,1.6vh,14px) clamp(6px,1vw,12px);gap:clamp(3px,1vh,9px)}
+.screen .live[data-view=pet][data-panel=pc] #pcStatus .hardware-label{flex-direction:column;align-items:flex-start;gap:2px}
+.screen .live[data-view=pet][data-panel=pc] #pcStatus .hardware-model:not([hidden]){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;line-height:1.12;font-size:clamp(10px,2.9vh,17px);width:100%}
+.screen .live[data-view=pet][data-panel=pc] #pcStatus .gpu-detail .hardware-model{font-size:clamp(9px,2.3vh,14px)}
+.screen .live[data-view=pet][data-panel=pc] #pcStatus .gpu-detail{min-height:29px}
+.screen .live[data-view=pet][data-panel=pc] #pcBoardName{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.screen .live[data-view=pet][data-panel=pc] #pcStrip{flex:0 0 auto}
 /* Match CPU's smaller unit glyphs without shrinking the full values. */
 .gpu-usage small{font-size:.42em;font-weight:600;color:var(--text-2);margin-left:1px}
 .gpu-temp small{font-size:.62em;font-weight:600;margin-left:1px}
@@ -1003,7 +1047,7 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
           <div class="sec-head"><span>PC MONITOR</span><span class="conn-chip" id="connChip" data-conn="sim"><i></i><span id="connLabel">SIM</span></span></div>
           <div class="pc-grid">
             <article class="pc-card" id="pcCardCpu" data-pc="cpu">
-              <div class="pc-card-label">CPU</div>
+              <button type="button" class="pc-card-label hardware-label" id="pcCpuLabel"><span class="hardware-kind">CPU</span><span class="hardware-model" id="pcCpuModel" hidden></span></button>
               <div class="pc-card-vals">
                 <span class="pc-usage" id="pcCpuVal">24<small>%</small></span>
                 <span class="pc-temp" id="pcCpuTempVal">49<small>°C</small></span>
@@ -1011,7 +1055,7 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
               <div class="pc-meter"><i id="pcCpuFill"></i></div>
             </article>
             <article class="pc-card" id="pcCardGpu" data-pc="gpu">
-              <div class="pc-card-label" id="pcGpuLabel">GPU</div>
+              <button type="button" class="pc-card-label hardware-label" id="pcGpuLabel"><span class="hardware-kind"><span id="pcGpuLabelText">GPU</span><span class="gpu-vendor-compact" id="pcGpuCompactVendor"></span></span><span class="hardware-model" id="pcGpuModel" hidden></span></button>
               <div class="pc-card-vals">
                 <span class="pc-usage" id="pcGpuVal">10<small>%</small></span>
                 <span class="pc-temp" id="pcGpuTempVal">52<small>°C</small></span>
@@ -1020,7 +1064,7 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
               <div id="multiGpuRows" hidden aria-label="GPU별 사용률 및 온도"></div>
             </article>
             <div class="pc-ram-row" id="pcCardRam" data-pc="ram">
-              <span class="pc-card-label">RAM</span>
+              <button type="button" class="pc-card-label hardware-label" id="pcRamLabel"><span class="hardware-kind">RAM</span><span class="hardware-model" id="pcRamModel" hidden></span></button>
               <div class="pc-meter"><i id="pcRamFill"></i></div>
               <span class="pc-ram-val" id="pcRamVal">46%</span>
             </div>
@@ -1052,10 +1096,10 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
               <span class="strip-label">유휴 (IDLE)</span>
               <span class="strip-val"><b id="pcIdle">0초</b></span>
             </div>
-            <div class="strip-cell work">
-              <span class="strip-label">그래픽카드</span>
-              <span class="strip-val"><b id="pcGpuName">시뮬레이터</b></span>
-            </div>
+            <button type="button" class="strip-cell work" id="pcBoardCell">
+              <span class="strip-label">메인보드</span>
+              <span class="strip-val"><b id="pcBoardName">미확인</b></span>
+            </button>
             <div class="strip-cell">
               <span class="strip-label">업데이트</span>
               <span class="strip-val"><b id="pcUpdate">실시간</b></span>
@@ -1462,7 +1506,7 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
     modeSwitch: byId('modeSwitch'), dailyStatus: byId('dailyStatus'), pcStatus: byId('pcStatus'),
     dailyStrip: byId('dailyStrip'), pcStrip: byId('pcStrip'),
     connChip: byId('connChip'), connLabel: byId('connLabel'),
-    pcIdle: byId('pcIdle'), pcGpuName: byId('pcGpuName'), pcUpdate: byId('pcUpdate'), pcStamp: byId('pcStamp'),
+    pcIdle: byId('pcIdle'), pcBoardName: byId('pcBoardName'), pcUpdate: byId('pcUpdate'), pcStamp: byId('pcStamp'),
     srcSeg: byId('srcSeg'), simPane: byId('simPane'), livePane: byId('livePane'),
     simCpu: byId('simCpu'), simCpuOut: byId('simCpuOut'), simGpu: byId('simGpu'), simGpuOut: byId('simGpuOut'),
     simRam: byId('simRam'), simRamOut: byId('simRamOut'), simTemp: byId('simTemp'), simTempOut: byId('simTempOut'),
@@ -1552,6 +1596,37 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
   }
 
   function finiteNum(v){ return (typeof v === 'number' && isFinite(v)) ? v : null; }
+  function hardwareText(v){return typeof v==='string'?v.trim().slice(0,160):'';}
+  function normHardware(raw){
+    var groups={cpu:[],memory:[],boards:[],gpus:[]};
+    Object.keys(groups).forEach(function(k){
+      if(!raw||!Array.isArray(raw[k]))return;
+      groups[k]=raw[k].slice(0,16).map(function(p){return {manufacturer:hardwareText(p&&p.manufacturer),model:hardwareText(p&&p.model)};}).filter(function(p){return p.manufacturer||p.model;});
+    });
+    return groups;
+  }
+  function gpuPart(g){
+    return {manufacturer:{amd:'AMD',nvidia:'NVIDIA',intel:'Intel'}[g.vendor]||'',model:g.name==='GPU'?'':g.name};
+  }
+  function fullGpuParts(m,hw){
+    var parts=m&&Array.isArray(m.gpuAll)?m.gpuAll.map(gpuPart):[];
+    function key(name){return String(name||'').toLowerCase().replace(/\((?:tm|r)\)|[™®]/g,'').replace(/[^a-z0-9]/g,'');}
+    (hw.gpus||[]).forEach(function(p){
+      if(!p.model||!parts.some(function(g){return key(g.model)===key(p.model);}))parts.push(p);
+    });
+    return parts;
+  }
+  function partName(p){
+    var maker=p.manufacturer,model=p.model;
+    if(!model)return maker?maker+' · 모델 미확인':'미확인';
+    if(!maker)return model;
+    return model.toLowerCase().indexOf(maker.toLowerCase())>=0?model:maker+' '+model;
+  }
+  function inventorySummary(parts){
+    var counts=new Map();
+    (parts||[]).forEach(function(p){var name=partName(p);counts.set(name,(counts.get(name)||0)+1);});
+    return Array.from(counts,function(pair){return pair[0]+(pair[1]>1?' ×'+pair[1]:'');}).join(' / ');
+  }
   function normMetrics(m){
     var gpus = (m && Array.isArray(m.gpus)) ? m.gpus : [];
     var gu = null, gt = null, gn = null, i, g, u, t;
@@ -1584,7 +1659,7 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
       gpuTemp: gt,
       idle: (m && m.activity) ? finiteNum(m.activity.idle_s) : null,
       gpuName: display.length?display.map(function(g){return g.name;}).join(" / "):gn,
-      gpuDisplay:display, gpuCount:gpuRows.length,
+      gpuDisplay:display, gpuAll:gpuRows, gpuCount:gpuRows.length, hardware:normHardware(m&&m.hardware),
       gpuStatus: (m && typeof m.gpu_status === 'string') ? m.gpu_status : '',
       cpuTempSource: (m && typeof m.cpu_temp_source === 'string') ? m.cpu_temp_source : '',
       seq: m ? m.seq : null,
@@ -1728,6 +1803,35 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
     var vendor={amd:'AMD',nvidia:'NVIDIA',intel:'Intel'}[g.vendor]||'';
     return 'GPU '+g.index+(vendor?' · '+vendor:'');
   }
+  function setHardwareModel(id,parts,sim){
+    var el=byId(id);if(!el)return;
+    var name=inventorySummary(parts);
+    var value=sim?'':name||'미확인';
+    if(el.textContent!==value)el.textContent=value;
+    el.hidden=!value;
+    el.parentElement.title=value?value+' · 상세 정보':'하드웨어 상세 정보';
+  }
+  function hardwareDetails(){
+    if(byId('hardwareDetails'))return;
+    var m=S.pc.source==='live'&&PC.state!=='offline'?PC.metrics:null;
+    var hw=m&&m.hardware||normHardware(null),gpu=fullGpuParts(m,hw);
+    var overlay=node('div','deck-license-overlay');overlay.id='hardwareDetails';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','PC 하드웨어 정보');
+    var card=node('div','deck-license-card'),head=node('div','deck-license-head'),body=node('div','hardware-detail-list');
+    var previous=document.activeElement;
+    function close(){overlay.remove();if(previous&&previous.isConnected)previous.focus();}
+    head.appendChild(node('h3','','PC 하드웨어 정보'));var closeBtn=button('닫기',close);head.appendChild(closeBtn);card.appendChild(head);
+    [['CPU',hw.cpu],['GPU',gpu],['RAM',hw.memory],['메인보드',hw.boards]].forEach(function(entry){
+      var row=node('section');row.appendChild(node('h4','',entry[0]));
+      if(!entry[1].length)row.appendChild(node('p','',S.pc.source==='sim'?'시뮬레이터 · 실제 기기 정보 없음':'미확인'));
+      entry[1].forEach(function(p){
+        var line=node('p','',p.model||'모델 미확인');
+        line.appendChild(node('small','','제조사: '+(p.manufacturer||'미확인')));row.appendChild(line);
+      });body.appendChild(row);
+    });
+    card.appendChild(body);overlay.appendChild(card);overlay.addEventListener('click',function(e){if(e.target===overlay)close();});
+    overlay.addEventListener('keydown',function(e){if(e.key==='Escape'){e.preventDefault();close();}else if(e.key==='Tab'){e.preventDefault();closeBtn.focus();}});
+    el.screen.appendChild(overlay);closeBtn.focus();
+  }
   function renderGpu(m,sim){
     var card=byId('pcCardGpu'),host=byId('multiGpuRows'),grid=card.parentElement;
     var rows=m&&Array.isArray(m.gpuDisplay)?m.gpuDisplay:[];
@@ -1740,8 +1844,9 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
     host.hidden=!multi;
     if(!multi){
       var g=rows[0];
-      byId('pcGpuLabel').textContent=g&&m&&m.gpuCount>1?gpuShortLabel(g):'GPU';
-      byId('pcGpuLabel').title=g?g.name:'';
+      byId('pcGpuLabelText').textContent=g&&m&&m.gpuCount>1?'GPU '+g.index:'GPU';
+      byId('pcGpuCompactVendor').textContent=g&&gpuPart(g).manufacturer?' · '+gpuPart(g).manufacturer:'';
+      setHardwareModel('pcGpuModel',g?[gpuPart(g)]:m&&m.hardware&&m.hardware.gpus,sim);
       setPcCard('pcCardGpu','pcGpuVal','pcGpuTempVal','pcGpuFill',g?g.usage:m?m.gpu:null,g?g.temp:m?m.gpuTemp:null,80);
       return;
     }
@@ -1751,8 +1856,11 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
     if(key!==gpuDetailKey){
       host.textContent='';gpuDetailNodes=[];
       rows.forEach(function(g){
-        var row=node('div','gpu-detail'),label=node('span','gpu-label',gpuShortLabel(g)),u=node('span','gpu-usage'),t=node('span','gpu-temp'),meter=node('div','pc-meter'),fill=node('i','');
-        label.title=g.name;row.setAttribute('aria-label',g.name);meter.appendChild(fill);
+        var row=node('div','gpu-detail'),label=button('',hardwareDetails),u=node('span','gpu-usage'),t=node('span','gpu-temp'),meter=node('div','pc-meter'),fill=node('i','');
+        label.className='gpu-label hardware-label';
+        var kind=node('span','hardware-kind','GPU '+g.index);kind.appendChild(node('span','gpu-vendor-compact',gpuPart(g).manufacturer?' · '+gpuPart(g).manufacturer:''));label.appendChild(kind);
+        label.appendChild(node('span','hardware-model',partName(gpuPart(g))));
+        label.title=partName(gpuPart(g))+' · 상세 정보';row.setAttribute('aria-label',g.name);meter.appendChild(fill);
         row.appendChild(label);row.appendChild(u);row.appendChild(t);row.appendChild(meter);host.appendChild(row);
         gpuDetailNodes.push({row:row,u:u,t:t,fill:fill});
       });
@@ -1779,6 +1887,10 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
       el.connChip.setAttribute('data-conn', conn);
       el.connLabel.textContent = label;
     }
+    var hw=m&&m.hardware||normHardware(null);
+    setHardwareModel('pcCpuModel',hw.cpu,sim);
+    setHardwareModel('pcRamModel',hw.memory,sim);
+    byId('pcCardRam').classList.toggle('has-model',!sim);
     setPcCard('pcCardCpu', 'pcCpuVal', 'pcCpuTempVal', 'pcCpuFill', m ? m.cpu : null, m ? m.cpuTemp : null, 80);
     renderGpu(m,sim);
     var ramRow = document.getElementById('pcCardRam'), ramVal = document.getElementById('pcRamVal'), ramFill = document.getElementById('pcRamFill');
@@ -1791,7 +1903,7 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
       ramRow.classList.toggle('hot', false);
     }
     if (el.pcIdle) el.pcIdle.textContent = m ? fmtIdlePc(m.idle) : '--';
-    if (el.pcGpuName) el.pcGpuName.textContent = off ? '--' : (sim ? '시뮬레이터' : (m && m.gpuName ? m.gpuName : (m && m.gpuStatus === 'disabled' ? 'GPU 끔' : '감지 안 됨')));
+    if(el.pcBoardName){var board=sim?'시뮬레이터':inventorySummary(hw.boards)||'미확인';if(el.pcBoardName.textContent!==board)el.pcBoardName.textContent=board;byId('pcBoardCell').title=board+' · 상세 정보';}
     if (el.pcUpdate){
       var up = '대기';
       if (sim) up = '실시간';
@@ -2020,6 +2132,7 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
 
   function renderPanelMode(){
     var pc = S.pc.panel === 'pc';
+    el.live.setAttribute('data-panel',pc?'pc':'daily');
     el.dailyStatus.hidden = pc;
     el.dailyStrip.hidden = pc;
     el.pcStatus.hidden = !pc;
@@ -3848,6 +3961,7 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
     saveSettings(); lastSec = -1; tickClock();
   });
   el.cornerBtn.addEventListener('click', openDrawer);
+  ['pcCpuLabel','pcGpuLabel','pcRamLabel','pcBoardCell'].forEach(function(id){byId(id).addEventListener('click',hardwareDetails);});
   el.keyMenu.addEventListener('click', function(){ if (el.drawer.hidden) openDrawer(); else closeDrawer(); });
   el.drawerClose.addEventListener('click', closeDrawer);
   byId('iconLicense').addEventListener('click',function(){
@@ -4705,7 +4819,7 @@ SOFTWARE.
   // small debug / automation handle
   window.deskpanel = {
     setView: setView,
-    cancelPowerConfirmation:function(){var notice=byId("deckLicenseNotice");if(notice){notice.remove();return true;}if(!powerCancel)return false;powerCancel();return true;},
+    cancelPowerConfirmation:function(){var notice=byId("hardwareDetails")||byId("deckLicenseNotice");if(notice){notice.remove();return true;}if(!powerCancel)return false;powerCancel();return true;},
     action: doAction,
     setStage: function(s){ setStage(s); renderStageSeg(); },
     setNight: function(mode){ nightParam = null; S.nightMode = mode; saveSettings(); applyNight(); syncDrawer(); },

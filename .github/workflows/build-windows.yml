@@ -52,6 +52,8 @@ jobs:
         run: python tests/test_sensor_setup_windows.py
       - name: Test sensor fallback and opt-in policy
         run: python tests/test_sensors.py
+      - name: Test static hardware inventory and unavailable fields
+        run: python tests/test_hardware.py
       - name: Embed version and pinned public certificate fingerprint
         env:
           DESKPANEL_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}

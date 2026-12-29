@@ -191,7 +191,7 @@
   var button = document.createElement('button');
   button.type = 'button';
   button.className = 'mini-btn';
-  button.textContent = 'PC 연결 설정';
+  button.textContent = 'PC 전환 / 등록';
   button.style.minHeight = '36px';
   button.style.padding = '6px 12px';
   button.style.flexShrink = '0';
@@ -202,7 +202,7 @@
   var fields = document.querySelector('#livePane .fields');
   if (fields) fields.style.display = 'none';
   var hint = document.querySelector('#livePane .shift-line .txt');
-  if (hint) hint.textContent = 'PC 연결 설정에서 QR 주소 입력 · 토큰은 앱에만 저장';
+  if (hint) hint.textContent = 'PC마다 한 번만 QR 페어링 · 등록 후 PC 전환 가능';
   var wake = document.getElementById('chkWake');
   if (wake) {
     wake.parentNode.style.display = 'none';
@@ -256,9 +256,9 @@
   if (unpair) unpair.addEventListener('click', function (e) {
     e.preventDefault(); e.stopImmediatePropagation(); DeskPanelNative.unpair();
   }, true);
-  window.deskpanelNativeConnection = function (address, mode) {
+  window.deskpanelNativeConnection = function (address, mode, name) {
     window.__deckNativeOrigin=address||'';
-    label.textContent = address || '연결된 PC 없음';
+    label.textContent = address ? (name ? name + ' · ' + address : address) : '연결된 PC 없음';
     if (mode === 'live') { window.deskpanel.setSource('live'); window.deskpanel.closeDrawer(); }
     else if (mode === 'sim') window.deskpanel.setSource('sim');
     else window.deskpanel.kick();

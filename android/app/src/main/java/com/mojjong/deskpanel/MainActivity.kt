@@ -28,7 +28,6 @@ import android.widget.TextView
 import androidx.webkit.WebViewAssetLoader
 import com.google.zxing.integration.android.IntentIntegrator
 import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -42,7 +41,17 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
-    private data class Connection(val origin: HttpUrl, val token: String, val routes: ConnectionRoutes = ConnectionRoutes(origin, token))
+    private data class Connection(
+        val profile: PcProfile,
+        val routes: ConnectionRoutes = ConnectionRoutes(profile.origin, profile.token, profile.routes, profile.verified)
+    ) {
+        val origin get() = profile.origin
+        val token get() = profile.token
+    }
+    private val profileLock = Any()
+    private val profiles by lazy { PcProfileStore(prefs) }
+    private var reloadMode = ""
+    private val currentProfileId get() = connection?.profile?.id.orEmpty()
     @Volatile private var connection: Connection? = null
     private val modelName get() = listOf(Build.MANUFACTURER, Build.MODEL).filter { it.isNotBlank() }.distinct().joinToString(" ").take(64)
     private val modelHeader by lazy { android.util.Base64.encodeToString(modelName.toByteArray(Charsets.UTF_8), android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP) }
@@ -50,7 +59,7 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var connectivity: ConnectivityManager
     private var callbackRegistered = false
-    private var pageReady = false
+    @Volatile private var pageReady = false
     private var firstPage = true
     private var setupDialog: AlertDialog? = null
     private var setupAddress: EditText? = null
@@ -97,9 +106,10 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         pendingPairLink = if (savedInstanceState == null) pairingLink(intent) else null
-        val savedOrigin = prefs.getString("origin", null)?.toHttpUrlOrNull()
-        val savedToken = prefs.getString("token", null)
-        if (savedOrigin != null && !savedToken.isNullOrBlank()) connection = Connection(savedOrigin, savedToken, ConnectionRoutes(savedOrigin, savedToken, prefs.getString("routes", "").orEmpty(), prefs.getBoolean("route_verified", false)))
+        synchronized(profileLock) {
+            profiles.migrate()
+            connection = profiles.active()?.let { Connection(it) }
+        }
 
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -144,7 +154,8 @@ class MainActivity : Activity() {
                     if (isFinishing || isDestroyed) return@evaluateJavascript
                     pageReady = true
                     if (resumed) weather.start()
-                    updatePage()
+                    updatePage(reloadMode)
+                    reloadMode = ""
                     if (firstPage) {
                         firstPage = false
                         val link = pendingPairLink
@@ -193,10 +204,10 @@ class MainActivity : Activity() {
     private inner class NativeBridge {
         @JavascriptInterface fun control(requestId: String, payload: String) {
             if (!requestId.matches(Regex("[a-z0-9_]{1,48}")) || payload.length > 2048) return
-            val current = connection
+            val current = if (pageReady) connection else null
             val activeOrigin = current?.routes?.active?.url
             fun complete(code: Int, response: String) = runOnUiThread {
-                if (pageReady && !isFinishing && !isDestroyed) {
+                if (pageReady && connection === current && !isFinishing && !isDestroyed) {
                     web.evaluateJavascript("window.deskpanelControlResponse && window.deskpanelControlResponse(${JSONObject.quote(requestId)},$code,${JSONObject.quote(response)})", null)
                 }
             }
@@ -227,10 +238,10 @@ class MainActivity : Activity() {
                 !revision.matches(Regex("-1|[0-9]{1,12}")) ||
                 (device.isNotEmpty() && !device.matches(Regex("dev-[0-9a-f]{8}"))) ||
                 payload.toByteArray(Charsets.UTF_8).size > MAX_LAYOUT_RESPONSE) return
-            val current = connection
+            val current = if (pageReady) connection else null
             val activeOrigin = current?.routes?.active?.url
             fun complete(code: Int, response: String) = runOnUiThread {
-                if (pageReady && !isFinishing && !isDestroyed) {
+                if (pageReady && connection === current && !isFinishing && !isDestroyed) {
                     web.evaluateJavascript("window.deskpanelControlResponse && window.deskpanelControlResponse(${JSONObject.quote(requestId)},$code,${JSONObject.quote(response)})", null)
                 }
             }
@@ -260,10 +271,10 @@ class MainActivity : Activity() {
             if (!requestId.matches(Regex("[a-z0-9_]{1,48}")) ||
                 !action.matches(Regex("custom_[0-9a-f]{16}")) ||
                 !digest.matches(Regex("[0-9a-f]{64}"))) return
-            val current=connection
+            val current=if (pageReady) connection else null
             val activeOrigin = current?.routes?.active?.url
             fun complete(code: Int, response: String) = runOnUiThread {
-                if (pageReady && !isFinishing && !isDestroyed) {
+                if (pageReady && connection === current && !isFinishing && !isDestroyed) {
                     web.evaluateJavascript("window.deskpanelControlResponse && window.deskpanelControlResponse(${JSONObject.quote(requestId)},$code,${JSONObject.quote(response)})",null)
                 }
             }
@@ -299,20 +310,70 @@ class MainActivity : Activity() {
         @JavascriptInterface fun checkUpdate() = runOnUiThread {
             if (!isFinishing && !isDestroyed) updater.check(::publishUpdateVersion)
         }
-        @JavascriptInterface fun configure() = runOnUiThread { if (!isFinishing && !isDestroyed) showSetup() }
+        // Opaque local cache ID only; credentials never enter the WebView.
+        @JavascriptInterface fun profileCacheId(): String = currentProfileId.ifEmpty { "unpaired" }
+        @JavascriptInterface fun configure() = runOnUiThread {
+            if (!isFinishing && !isDestroyed && pageReady) showProfiles()
+        }
         @JavascriptInterface fun unpair() = runOnUiThread {
-            if (isFinishing || isDestroyed) return@runOnUiThread
+            if (isFinishing || isDestroyed || !pageReady) return@runOnUiThread
+            val current = connection ?: return@runOnUiThread
             AlertDialog.Builder(this@MainActivity)
-                .setTitle("PC 페어링 해제")
-                .setMessage("이 폰의 주소와 토큰만 삭제합니다. PC의 기기 등록은 별도로 해제하세요.")
+                .setTitle("현재 PC 연결 삭제")
+                .setMessage("${synchronized(profileLock) { profiles.active()?.name } ?: current.profile.name}의 앱 연결 정보만 삭제합니다. 다른 PC와 PC에 저장된 버튼 설정은 유지됩니다. 이 PC에 다시 연결하려면 페어링이 필요합니다.")
                 .setNegativeButton("취소", null)
-                .setPositiveButton("해제") { _, _ ->
-                    if (prefs.edit().clear().commit()) {
-                        connection = null
-                        updatePage("sim")
-                    } else AlertDialog.Builder(this@MainActivity).setMessage("저장 정보 삭제 실패").setPositiveButton("확인", null).show()
+                .setPositiveButton("삭제") { _, _ ->
+                    synchronized(profileLock) {
+                        if (connection === current && profiles.remove(current.profile.id)) {
+                            reloadConnection(profiles.active())
+                        } else storageError()
+                    }
                 }.show()
         }
+    }
+
+    private fun storageError() {
+        AlertDialog.Builder(this).setMessage("PC 연결 정보 저장 실패").setPositiveButton("확인", null).show()
+    }
+
+    // Reload the trusted asset so old requests, timers, foreground, and button UI
+    // cannot be reused by the new profile. Native bridges reject requests until ready.
+    private fun reloadConnection(profile: PcProfile?) {
+        pageReady = false
+        connection = profile?.let { Connection(it) }
+        reloadMode = if (profile == null) "sim" else "live"
+        web.stopLoading()
+        web.loadUrl(APP_URL)
+    }
+
+    private fun showProfiles() {
+        val list = synchronized(profileLock) { profiles.all() }
+        val current = currentProfileId
+        val labels = list.map { (if (it.id == current) "✓  " else "") + it.name + "\n" + it.origin.host + ":" + it.origin.port }
+        val dialog = AlertDialog.Builder(this).setTitle("PC 연결 프로필")
+            .setItems(labels.toTypedArray()) { _, which ->
+                val selected = list[which]
+                if (selected.id == current) updatePage("live")
+                else synchronized(profileLock) {
+                    if (profiles.select(selected.id)) reloadConnection(profiles.active()) else storageError()
+                }
+            }
+            .setPositiveButton("새 PC 등록") { _, _ -> showSetup() }
+            .setNegativeButton("닫기", null)
+        if (current.isNotEmpty()) dialog.setNeutralButton("이름 변경") { _, _ ->
+            val selected = list.firstOrNull { it.id == current } ?: return@setNeutralButton
+            val input = EditText(this).apply { setSingleLine(true); setText(selected.name); selectAll() }
+            AlertDialog.Builder(this).setTitle("PC 이름 변경").setView(input)
+                .setNegativeButton("취소", null)
+                .setPositiveButton("저장") { _, _ ->
+                    val name = input.text.toString().trim().take(64)
+                    if (name.isNotBlank()) synchronized(profileLock) {
+                        if (profiles.rename(current, name)) updatePage()
+                        else storageError()
+                    }
+                }.show()
+        }
+        dialog.show()
     }
 
     private fun networkChanged() { connection?.routes?.invalidate(); requestKick() }
@@ -325,7 +386,8 @@ class MainActivity : Activity() {
     private fun updatePage(mode: String = "") {
         if (!pageReady || isFinishing || isDestroyed) return
         val origin = JSONObject.quote(connection?.origin?.toString().orEmpty())
-        web.evaluateJavascript("window.deskpanelNativeConnection && window.deskpanelNativeConnection($origin, ${JSONObject.quote(mode)})", null)
+        val name = JSONObject.quote(synchronized(profileLock) { profiles.active()?.name.orEmpty() })
+        web.evaluateJavascript("window.deskpanelNativeConnection && window.deskpanelNativeConnection($origin, ${JSONObject.quote(mode)}, $name)", null)
     }
 
     private fun pairingLink(intent: Intent?): String? {
@@ -362,7 +424,7 @@ class MainActivity : Activity() {
             hint = "192.168.0.10:8765 또는 QR URL"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             setSingleLine(true)
-            setText(prefill ?: connection?.origin?.toString().orEmpty())
+            setText(prefill.orEmpty())
         }
         val code = EditText(this).apply {
             hint = "페어링 코드 8자리 (QR URL이면 생략)"
@@ -392,7 +454,7 @@ class MainActivity : Activity() {
         container.addView(address)
         container.addView(code)
         val dialog = AlertDialog.Builder(this).setTitle("PC 연결 설정")
-            .setView(container).setNegativeButton("취소", null).setPositiveButton("연결", null).create()
+            .setView(android.widget.ScrollView(this).apply { addView(container) }).setNegativeButton("취소", null).setPositiveButton("연결", null).create()
         setupDialog = dialog
         setupAddress = address
         setupCode = code
@@ -412,11 +474,15 @@ class MainActivity : Activity() {
                 status.text = e.message ?: "주소를 확인하세요."
                 return@setOnClickListener
             }
-            val old = connection
             val pairCode = pair.code
             if (pairCode == null) {
-                if (old?.origin == pair.origin) { dialog.dismiss(); updatePage("live") }
-                else status.text = "새 PC는 일회용 페어링 코드가 필요합니다."
+                val existing = synchronized(profileLock) { profiles.all().filter { it.origin == pair.origin } }
+                if (existing.size == 1) {
+                    synchronized(profileLock) {
+                        if (profiles.select(existing[0].id)) { dialog.dismiss(); reloadConnection(profiles.active()) }
+                        else status.text = "연결 정보 저장 실패"
+                    }
+                } else status.text = "새 PC는 일회용 페어링 코드가 필요합니다. 등록된 PC는 프로필에서 선택하세요."
                 return@setOnClickListener
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
@@ -429,11 +495,12 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     if (isFinishing || isDestroyed || !dialog.isShowing) return@runOnUiThread
                     result.onSuccess { token ->
-                        if (prefs.edit().putString("origin", pair.origin.toString()).putString("token", token).remove("routes").remove("route_verified").commit()) {
-                            connection = Connection(pair.origin, token)
-                            dialog.dismiss()
-                            updatePage("live")
-                        } else status.text = "토큰 저장 실패. PC에서 새 코드를 발급하세요."
+                        synchronized(profileLock) {
+                            if (profiles.add(pair.origin, token)) {
+                                dialog.dismiss()
+                                reloadConnection(profiles.active())
+                            } else status.text = "토큰 저장 실패. PC에서 새 코드를 발급하세요."
+                        }
                     }.onFailure { e ->
                         // Never display exception URLs or credentials.
                         status.text = if (e is PairRejected) e.message else "연결 실패 · PC 실행, 주소, 방화벽, USB 테더링/Wi-Fi/Tailscale을 확인하세요."
@@ -465,7 +532,7 @@ class MainActivity : Activity() {
     }
 
     private fun metrics(): WebResourceResponse {
-        val current = connection ?: return reply(401, """{"error":"not_paired"}""")
+        val current = (if (pageReady) connection else null) ?: return reply(401, """{"error":"not_paired"}""")
         val routes = current.routes
         val started = android.os.SystemClock.elapsedRealtime()
         fun now() = android.os.SystemClock.elapsedRealtime()
@@ -480,9 +547,9 @@ class MainActivity : Activity() {
             if (remaining() < 350 || connection !== current) return null
             val result = routes.prove(c, http, now(), minOf(800L, remaining()))
             if (routes.verified && connection === current) {
-                val serialized = routes.serialized()
-                if (!prefs.getBoolean("route_verified", false) || prefs.getString("routes", "") != serialized)
-                    prefs.edit().putBoolean("route_verified", true).putString("routes", serialized).apply()
+                synchronized(profileLock) {
+                    if (connection === current) profiles.saveRoutes(current.profile.id, routes.serialized())
+                }
             }
             return result
         }

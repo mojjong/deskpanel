@@ -4564,11 +4564,10 @@ SOFTWARE.
       var pwr=b&&b.ids&&powerAction(b.ids[0]);
       if(pwr&&dangerousPower(pwr.id))k.dataset.danger='true';
       if(pwr&&!custom&&!automatic&&b.icon_mode!=='glyph'&&b.icon_mode!=='library')renderPowerGlyph(icon,({power_restart:'restart',power_sleep:'sleep',power_lock:'lock'}[pwr.id]||'power'));
-      else if(b&&!custom&&!automatic){
-        // The selected action's automatic icon wins over a stale glyph from an old button.
-        var rendered=renderLibraryIcon(icon,buttonLibraryKey(b),b.icon_tint,b.icon_scale);
-        if(!rendered&&b.icon==='⏻'&&b.icon_mode!=='library')renderPowerGlyph(icon);
-      }
+      // Keep legacy manually styled power glyphs; only the five virtual desktop
+      // defaults override a stale automatic power glyph from an earlier action.
+      else if(b&&b.icon==='⏻'&&!custom&&!automatic&&b.icon_mode!=='library'&&(b.icon_mode==='glyph'||!/^desktop_(left|right|create|close|view)$/.test(b.ids[0])))renderPowerGlyph(icon);
+      else if(b&&!custom&&!automatic)renderLibraryIcon(icon,buttonLibraryKey(b),b.icon_tint,b.icon_scale);
       if(b&&!custom&&!automatic&&icon.querySelector('svg[data-deck-glyph]')){if(b.icon_tint)icon.style.color=b.icon_tint;var sz={small:.8,normal:1,large:1.25}[b.icon_scale]||1;var glyphSvg=icon.querySelector('svg');glyphSvg.style.width=(1.08*sz)+'em';glyphSvg.style.height=(1.08*sz)+'em';}
       k.appendChild(icon);k.appendChild(node('span','deck-name',b?b.label:''));
       k.dataset.unapproved=String(!!b&&!deckRemote.allowed&&S.pc.source==='live'&&PC.state!=='offline');

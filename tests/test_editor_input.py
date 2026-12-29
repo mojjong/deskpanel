@@ -184,7 +184,7 @@ if os.name=="nt":
             # add button; stored multi-action buttons reopen with their rows.
             minus=next(w for w in combo_rows[1].master.winfo_children() if isinstance(w,(tk.Button,ttk.Button)))
             minus.invoke();root.update()
-            assert len(visible_actions())==4 and plus.cget("state")=="normal"
+            assert len(visible_actions())==4 and str(plus.cget("state"))=="normal", (len(visible_actions()),str(plus.cget("state")))
             assert [w.get() for w in visible_actions()]==["볼륨 업","다음 곡","볼륨 다운","재생 / 정지"]
             b("저장 및 동기화").invoke();root.update()
             assert layouts.get(did)["layout"]["pages"][0]["hybrid"][0]["ids"]==["volume_up","next","volume_down","play_pause"]

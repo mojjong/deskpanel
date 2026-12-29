@@ -50,6 +50,39 @@ except ValueError:pass
 else:raise AssertionError("invalid icon mode")
 print("PASS shortcut allowlist, direct file chooser and layout color/icon validation")
 
+# Persistent, independent page snapshots preserve both layouts and only use
+# registered local actions. Reopening the store simulates a Studio restart.
+from deskpanel_presets import UserPresetStore
+with TemporaryDirectory() as tmp:
+    ctl=ControlService(tmp)
+    aid=ctl.add("단축키","keys","CTRL+S")
+    page={"name":"작업","profile":"code.exe","buttons":[{"ids":[aid],"label":"저장","color":"#123456","hold_id":"mute"}],
+          "hybrid":[{"ids":["volume_up"],"label":"볼륨","icon_mode":"library","icon_key":"download"}]}
+    store=UserPresetStore(tmp)
+    key=store.save("개발",page)
+    page["buttons"][0]["label"]="변경"
+    store=UserPresetStore(tmp)
+    restored=store.create_page(key,ctl)
+    assert restored["name"]=="개발" and restored["profile"]=="code.exe"
+    assert restored["buttons"][0]["label"]=="저장" and restored["buttons"][0]["hold_id"]=="mute"
+    assert restored["hybrid"][0]["icon_key"]=="download"
+    restored["buttons"][0]["label"]="복제본"
+    assert store.create_page(key,ctl)["buttons"][0]["label"]=="저장"
+    try:store.save("개발",page)
+    except ValueError:pass
+    else:raise AssertionError("duplicate preset")
+    store.save("개발 2",page,key)
+    assert store.create_page(key,ctl)["buttons"][0]["label"]=="변경"
+    ctl.remove(aid)
+    try:store.create_page(key,ctl)
+    except ValueError:pass
+    else:raise AssertionError("deleted action silently accepted")
+    store.delete(key)
+    assert not UserPresetStore(tmp).list()
+    assert restored["buttons"][0]["ids"]==[aid]
+    assert not ctl.config["approved"]
+print("PASS user presets: persistent snapshots, independent copies, update, delete and missing-action check")
+
 if os.name=="nt":
     import tkinter as tk
     from tkinter import ttk
@@ -222,6 +255,21 @@ if os.name=="nt":
             assert webaction["kind"]=="website" and webaction["browser"]=="whale" and webaction["open_mode"]=="window"
             assert webaction["icon_data"]==icon
             assert not control.approved({"id":did})
+            # Save a real edited page as a user preset, then insert it as an
+            # independent page through the same picker as built-in presets.
+            b("프리셋 추가").invoke();root.update()
+            win=next(w for w in children(outer) if isinstance(w,tk.Toplevel) and w.title()=="버튼 프리셋")
+            def preset_button(text):return next(w for w in children(win) if isinstance(w,ttk.Button) and w.cget("text")==text)
+            with patch("deskpanel_studio.askstring",return_value="내 웹 프리셋"),patch("deskpanel_studio.messagebox.showinfo"):
+                preset_button("현재 페이지 저장").invoke();root.update()
+            pp=next(w for w in children(win) if isinstance(w,ttk.Combobox) and "사용자 · 내 웹 프리셋" in w["values"])
+            assert pp.get()=="사용자 · 내 웹 프리셋"
+            assert str(preset_button("삭제").cget("state"))=="normal"
+            preset_button("새 페이지 추가").invoke();root.update()
+            b("저장 및 동기화").invoke();root.update()
+            pages=layouts.get(did)["layout"]["pages"]
+            assert len(pages)==2 and pages[1]["name"]=="내 웹 프리셋"
+            assert pages[1]["hybrid"]==pages[0]["hybrid"]
             outer.destroy()
         print("PASS actual Tk color preview, preset selection, persistent save and integrated profile backup/restore")
     finally:root.destroy()

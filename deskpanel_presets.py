@@ -1,6 +1,9 @@
 """Curated editable presets; no remote executable paths or unguarded app shortcuts."""
+import json
+import os
 import re
 import uuid
+from pathlib import Path
 from deskpanel_control import BASE, EXTRA, parse_shortcut
 
 # Each row is (display label, glyph, approved key combination or builtin action).
@@ -40,3 +43,98 @@ def create_preset(control,key,process=""):
             try:control.save()
             except Exception:control.config["actions"]=old;raise
     return {"name":name if not targets or len(targets)==1 else name+" ("+profile.removesuffix(".exe")+")","profile":profile,"buttons":buttons+[{"empty":True} for _ in range(15-len(buttons))],"hybrid":buttons[:9]}
+
+
+MAX_USER_PRESETS = 30
+
+
+class UserPresetStore:
+    """Reusable page snapshots local to this PC; never creates or executes actions."""
+
+    def __init__(self, data_dir):
+        self.path = Path(data_dir) / "user-presets.json"
+
+    @staticmethod
+    def clean_page(page):
+        from deskpanel_layout import normalize_layout
+        if not isinstance(page, dict):
+            raise ValueError("프리셋 페이지 형식 오류")
+        return normalize_layout({"pages": [page]})["pages"][0]
+
+    @staticmethod
+    def clean_name(name):
+        if not isinstance(name, str):
+            raise ValueError("프리셋 이름 형식 오류")
+        name = name.strip()
+        if not name or len(name) > 24 or not name.isprintable():
+            raise ValueError("프리셋 이름은 1~24자로 입력하세요.")
+        return name
+
+    def list(self):
+        from deskpanel_layout import MAX_LAYOUT_BYTES
+        try:
+            with self.path.open("rb") as f:
+                raw = f.read(MAX_USER_PRESETS * MAX_LAYOUT_BYTES + 1)
+        except FileNotFoundError:
+            return {}
+        if len(raw) > MAX_USER_PRESETS * MAX_LAYOUT_BYTES:
+            raise ValueError("프리셋 저장 파일 크기 초과")
+        rows = json.loads(raw.decode("utf-8"))
+        if not isinstance(rows, dict) or len(rows) > MAX_USER_PRESETS:
+            raise ValueError("프리셋 저장 파일 형식 오류")
+        result = {}
+        for key, row in rows.items():
+            if not re.fullmatch(r"[0-9a-f]{32}", key) or not isinstance(row, dict):
+                raise ValueError("프리셋 저장 파일 형식 오류")
+            page = self.clean_page(row.get("page"))
+            name = self.clean_name(row.get("name"))
+            page["name"] = name
+            result[key] = {"name": name, "page": page}
+        return result
+
+    def _write(self, rows):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        try:
+            tmp.write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+            os.replace(tmp, self.path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    def save(self, name, page, key=None):
+        name = self.clean_name(name)
+        page = self.clean_page(page)
+        page["name"] = name
+        rows = self.list()
+        if key is not None and key not in rows:
+            raise ValueError("프리셋을 찾을 수 없습니다.")
+        if any(k != key and r["name"].casefold() == name.casefold() for k, r in rows.items()):
+            raise ValueError("같은 이름의 사용자 프리셋이 있습니다.")
+        if key is None:
+            if len(rows) >= MAX_USER_PRESETS:
+                raise ValueError("사용자 프리셋은 최대 30개입니다.")
+            key = uuid.uuid4().hex
+        rows[key] = {"name": name, "page": page}
+        self._write(rows)
+        return key
+
+    def delete(self, key):
+        rows = self.list()
+        if key not in rows:
+            raise ValueError("프리셋을 찾을 수 없습니다.")
+        del rows[key]
+        self._write(rows)
+
+    def create_page(self, key, control):
+        row = self.list().get(key)
+        if row is None:
+            raise ValueError("프리셋을 찾을 수 없습니다.")
+        page = row["page"]
+        ids = {aid for button in page["buttons"] + page["hybrid"]
+               if button and not button.get("empty")
+               for aid in button["ids"] + ([button["hold_id"]] if button.get("hold_id") else [])}
+        with control.lock:
+            missing = ids - set(control.actions())
+        if missing:
+            raise ValueError(f"삭제된 동작 {len(missing)}개가 있습니다. 현재 페이지에서 동작을 다시 지정한 뒤 프리셋을 갱신하세요.")
+        return page

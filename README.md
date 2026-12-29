@@ -4,23 +4,30 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰으로 확인하고, 프로그램 실행·단축키·전원 제어를 수행하세요. 펫, 하이브리드, 컨트롤 화면과 USB/Wi-Fi/Tailscale 연결을 지원합니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.44-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.44)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.45-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.45)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpanel/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpanel/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.44**
+현재 공개 베타: **v0.5.0-beta.45**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.44/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.44/DeskPanel.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.45/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.45/DeskPanel.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpanel/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpanel/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
+
+## beta.45 · 사용자 프리셋
+
+- PC Studio → 버튼 편집에서 하이브리드와 컨트롤 페이지를 구성한 뒤 **프리셋 추가 → 현재 페이지 저장**을 선택해 이름을 지정하세요.
+- 기본 프리셋과 사용자 프리셋을 구분해 선택할 수 있습니다. 사용자 프리셋은 이름 변경, 현재 페이지로 갱신, 삭제할 수 있으며 새 페이지에 복사해 사용합니다.
+- 아이콘, 이미지, 색상, 다중 동작, 길게 누르기, 자동 프로필 설정을 포함한 페이지 배치를 보존합니다. 최대 30개를 PC에 저장하며, 동일 PC에 페어링된 다른 기기에서도 사용할 수 있습니다.
+- 프리셋은 기존 등록 동작을 참조합니다. 삭제된 동작은 재지정 후 갱신해야 하며, 프리셋을 삭제하거나 갱신해도 이미 추가한 페이지는 변경되지 않습니다. 사용자 프리셋 목록은 PC 로컬 설정에 보관되며 기존 기기별 프로필 백업과 별개입니다.
 
 ## beta.44 · AMD GPU 온도 보완
 

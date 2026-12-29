@@ -13,7 +13,7 @@ from deskpanel_dialog import popup, askstring, work_area, center_dialog, configu
 from deskpanel_layout import default_layout, default_button, normalize_layout, normalize_button
 from deskpanel_control import parse_shortcut, POWER, CONFIRM_POWER, foreground
 from deskpanel_programs import desktop_folder, discover_shortcuts, windows_choose_file
-from deskpanel_presets import PRESETS, create_preset
+from deskpanel_presets import PRESETS, create_preset, UserPresetStore
 from deskpanel_local_targets import DOCUMENT_EXTENSIONS, auto_close_id
 from deskpanel_websites import BROWSERS, installed_browsers, default_browser, website_fields
 from deskpanel_button_icons import CATALOG, DEFAULT_COLOR, SCALES, action_icon, auto_image as builtin_auto_image, icon_image
@@ -972,32 +972,99 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
         outer.after(150,poll)
     def choose_preset():
         nonlocal page_index,selected
-        if len(data["pages"])>=12:return messagebox.showwarning("프리셋","페이지는 최대 12개입니다.",parent=outer)
-        win=popup(outer);win.title("버튼 프리셋 추가");win.transient(outer.winfo_toplevel());win.grab_set()
-        items={v[0]:k for k,v in PRESETS.items()};fg=foreground();active=next((v[0] for v in PRESETS.values() if fg in v[1]),next(iter(items)));choice=tk.StringVar(value=active);process=tk.StringVar()
-        ttk.Label(win,text="새 페이지로 추가합니다. 기존 페이지는 유지됩니다.").pack(padx=12,pady=8)
-        picker=ttk.Combobox(win,values=list(items),textvariable=choice,state="readonly");picker.pack(fill="x",padx=12)
+        store=UserPresetStore(control.path.parent)
+        try:user_rows=store.list()
+        except (OSError,ValueError) as e:return messagebox.showerror("프리셋",str(e),parent=outer)
+        win=popup(outer);win.title("버튼 프리셋");win.transient(outer.winfo_toplevel());win.grab_set()
+        items={};fg=foreground();choice=tk.StringVar();process=tk.StringVar()
+        ttk.Label(win,text="기본 프리셋 또는 나만의 프리셋을 새 페이지로 추가합니다.").pack(padx=12,pady=8)
+        picker=ttk.Combobox(win,textvariable=choice,state="readonly",width=42);picker.pack(fill="x",padx=12)
         exe=ttk.Combobox(win,textvariable=process,state="readonly");exe.pack(fill="x",padx=12,pady=5)
         preview=tk.StringVar()
         ttk.Label(win,textvariable=preview,wraplength=400).pack(padx=12,pady=8)
+        manage=ttk.Frame(win);manage.pack(fill="x",padx=12,pady=(0,5))
+        def selected_item():return items.get(choice.get(),("", ""))
         def update_preview(_=None):
-            _,targets,rows=PRESETS[items[choice.get()]]
-            exe.configure(values=list(targets),state="readonly" if targets else "disabled")
-            process.set(fg if fg in targets else targets[0] if targets else "")
-            preview.set(" · ".join(r[0] for r in rows))
-        picker.bind("<<ComboboxSelected>>",update_preview);update_preview()
+            kind,key=selected_item()
+            if kind=="builtin":
+                _,targets,rows=PRESETS[key]
+                exe.configure(values=list(targets),state="readonly" if targets else "disabled")
+                process.set(fg if fg in targets else targets[0] if targets else "")
+                preview.set(" · ".join(r[0] for r in rows))
+            elif kind=="user":
+                page=user_rows[key]["page"]
+                exe.configure(values=[],state="disabled");process.set(page["profile"])
+                def labels(mode,count):
+                    return " · ".join(v.get("label","") for v in (slot_value(page,mode,i) for i in range(count)) if not v.get("empty"))
+                preview.set("하이브리드: "+(labels("hybrid",9) or "비어 있음")+"\n컨트롤: "+(labels("control",15) or "비어 있음"))
+            for button in (rename_btn,replace_btn,delete_btn):
+                button.configure(state="normal" if kind=="user" else "disabled")
+        def refresh(preferred=None):
+            nonlocal user_rows
+            user_rows=store.list()
+            items.clear()
+            items.update(("기본 · "+v[0],("builtin",k)) for k,v in PRESETS.items())
+            items.update(("사용자 · "+v["name"],("user",k)) for k,v in user_rows.items())
+            picker.configure(values=list(items))
+            choice.set(next((name for name,value in items.items() if value==preferred),next(iter(items))))
+            update_preview()
+        def current_snapshot():
+            if mode.get()!="pet" and saved_form!=form_signature():
+                if not apply_button():return None
+            return copy.deepcopy(getpage())
+        def save_current():
+            try:
+                n=askstring("새 사용자 프리셋","프리셋 이름 (1~24자)",initialvalue=getpage()["name"],parent=win)
+                if n is None:return
+                page=current_snapshot()
+                if page is None:return
+                key=store.save(n,page);refresh(("user",key))
+                note.set("사용자 프리셋 저장됨 · 다른 기기에서도 사용 가능")
+                messagebox.showinfo("프리셋","현재 페이지의 두 화면 배치가 사용자 프리셋으로 저장되었습니다.",parent=win)
+            except (OSError,ValueError) as e:messagebox.showerror("프리셋",str(e),parent=win)
+        def rename_preset():
+            _,key=selected_item()
+            try:
+                r=user_rows[key]
+                n=askstring("프리셋 이름 변경","프리셋 이름 (1~24자)",initialvalue=r["name"],parent=win)
+                if n is None:return
+                store.save(n,r["page"],key);refresh(("user",key))
+            except (OSError,ValueError) as e:messagebox.showerror("프리셋",str(e),parent=win)
+        def replace_preset():
+            _,key=selected_item()
+            if not messagebox.askyesno("프리셋 갱신","선택한 프리셋을 현재 편집 페이지의 배치로 교체할까요? 이미 추가한 페이지는 변경되지 않습니다.",parent=win):return
+            try:
+                page=current_snapshot()
+                if page is None:return
+                store.save(user_rows[key]["name"],page,key);refresh(("user",key))
+            except (OSError,ValueError) as e:messagebox.showerror("프리셋",str(e),parent=win)
+        def delete_preset():
+            _,key=selected_item()
+            if not messagebox.askyesno("프리셋 삭제","사용자 프리셋을 삭제할까요? 이미 추가한 페이지는 유지됩니다.",parent=win):return
+            try:store.delete(key);refresh()
+            except (OSError,ValueError) as e:messagebox.showerror("프리셋",str(e),parent=win)
+        ttk.Button(manage,text="현재 페이지 저장",command=save_current).pack(side="left")
+        rename_btn=ttk.Button(manage,text="이름 변경",command=rename_preset);rename_btn.pack(side="left",padx=3)
+        replace_btn=ttk.Button(manage,text="현재 페이지로 갱신",command=replace_preset);replace_btn.pack(side="left",padx=3)
+        delete_btn=ttk.Button(manage,text="삭제",command=delete_preset);delete_btn.pack(side="left")
+        picker.bind("<<ComboboxSelected>>",update_preview)
+        refresh(("builtin",next((k for k,v in PRESETS.items() if fg in v[1]),next(iter(PRESETS)))))
         def add():
             nonlocal page_index,selected
+            if len(data["pages"])>=12:return messagebox.showwarning("프리셋","페이지는 최대 12개입니다.",parent=win)
             try:
                 if saved_form!=form_signature() and not messagebox.askyesno("편집","현재 미적용 버튼 편집을 버릴까요?",parent=win):return
-                page=create_preset(control,items[choice.get()],process.get())
+                kind,key=selected_item()
+                page=create_preset(control,key,process.get()) if kind=="builtin" else store.create_page(key,control)
+                normalize_layout({**data,"pages":data["pages"]+[page]})
                 data["pages"].append(page);page_index=len(data["pages"])-1;selected=0
                 if page["profile"] and not control.config["foreground"] and messagebox.askyesno("자동 프로필","승인 기기에 활성 프로그램 이름을 보내 자동 전환을 활성화할까요?",parent=win):
                     control.set_approved(control.config["approved"],True)
                 win.destroy();mark();refresh_actions();refresh_pages();draw()
             except (OSError,ValueError) as e:messagebox.showerror("프리셋",str(e),parent=win)
-        ttk.Button(win,text="새 페이지 추가",command=add).pack(pady=8)
-        ttk.Button(win,text="취소",command=win.destroy).pack(pady=(0,8))
+        footer_row=ttk.Frame(win);footer_row.pack(pady=8)
+        ttk.Button(footer_row,text="새 페이지 추가",command=add).pack(side="left",padx=4)
+        ttk.Button(footer_row,text="취소",command=win.destroy).pack(side="left",padx=4)
         center_dialog(win,outer)
     def register_local(kind):
         nonlocal image,icon_mode

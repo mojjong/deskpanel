@@ -4,23 +4,30 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰으로 확인하고, 프로그램 실행·단축키·전원 제어를 수행하세요. 펫, 하이브리드, 컨트롤 화면과 USB/Wi-Fi/Tailscale 연결을 지원합니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.46-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.46)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.47-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.47)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpanel/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpanel/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.46**
+현재 공개 베타: **v0.5.0-beta.47**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.46/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.46/DeskPanel.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.47/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.47/DeskPanel.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpanel/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpanel/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
+
+## beta.47 · 가상 데스크톱 기본 동작 및 아이콘
+
+- Windows 기본 가상 데스크톱 단축키 5종을 모두 실행 동작으로 등록했습니다: 이전/다음 데스크톱, 새 데스크톱, 현재 데스크톱 닫기, 작업 보기.
+- 프리셋 추가 → 기본 · 가상 데스크톱에서 5개 버튼을 한 번에 배치할 수 있습니다. 기존 페이지는 유지합니다.
+- 5개 전용 DeskPanel 아이콘을 추가했습니다(기존 Lucide 아이콘 192종 유지). PC 미리보기와 앱은 같은 아이콘 모양을 사용하며 이전 버튼에 남은 자동 글리프보다 실제 동작 아이콘을 우선합니다. 사용자가 지정한 이미지와 수동 아이콘은 유지됩니다.
+- PC와 Android를 모두 업데이트해야 전용 아이콘과 신규 기본 실행 동작이 표시됩니다.
 
 ## beta.46 · 사용자 프로그램 프리셋 편집 및 가상 데스크톱 전환
 

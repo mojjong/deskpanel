@@ -30,6 +30,9 @@ EXTRA = {
     "capture": ("화면 캡처", "▣", (0x5B, 0x10, 0x53)),
     "desktop_left": ("이전 데스크톱", "←", (0x5B, 0x11, 0x25)),
     "desktop_right": ("다음 데스크톱", "→", (0x5B, 0x11, 0x27)),
+    "desktop_create": ("새 데스크톱", "+", (0x5B, 0x11, 0x44)),
+    "desktop_close": ("데스크톱 닫기", "×", (0x5B, 0x11, 0x73)),
+    "desktop_view": ("작업 보기", "▣", (0x5B, 0x09)),
 }
 POWER = {
     "power_shutdown": ("PC 종료", "⏻", "shutdown"),

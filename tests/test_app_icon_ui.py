@@ -84,6 +84,21 @@ def main():
         page.clock.run_for(4500)
         assert page.locator(".deck-key").nth(8).locator('svg[data-library-icon="download"]').count()==1
         # Settings depend on the mode; the icon license remains accessible.
+        # System icons must survive absent action metadata, stale power glyphs,
+        # and previous default-glyph settings without replacing deliberate custom art.
+        page.evaluate("""const slots=window.__server.layout.pages[0].buttons;
+            const names=['이전 데스크톱','다음 데스크톱','새 데스크톱','데스크톱 닫기','작업 보기'];
+            const ids=['desktop_left','desktop_right','desktop_create','desktop_close','desktop_view'];
+            ids.forEach((id,i)=>slots[i]={label:names[i],ids:[id],icon:i===0?'⏻':i===1?'→':'◇',icon_mode:i===1?'glyph':'auto'});
+            window.__server.revision++;""")
+        page.clock.run_for(4500)
+        for i,key in enumerate(("desktop-prev","desktop-next","desktop-add","desktop-close","desktop-task-view")):
+            svg=page.locator(".deck-key").nth(i).locator(f'svg[data-library-icon="{key}"]')
+            assert svg.is_visible() and svg.evaluate("(el)=>el.getBBox().width>0 && el.getBBox().height>0")
+        page.evaluate("""Object.assign(window.__server.layout.pages[0].buttons[0],{icon_mode:'library',icon_key:'star'});window.__server.revision++;""")
+        page.clock.run_for(4500)
+        assert page.locator(".deck-key").nth(0).locator('svg[data-library-icon="star"]').is_visible()
+        print("PASS five virtual desktop icons, metadata fallback, stale power glyph and explicit custom override")
         page.evaluate("window.deskpanel.openDrawer()")
         assert not page.locator("#gifCard").is_visible() and not page.locator("#fxCard").is_visible()
         assert not page.locator("#resetGifs").is_visible()

@@ -10,6 +10,7 @@ from deskpanel_control import BASE, EXTRA, KEY_NAMES, parse_shortcut
 PRESETS={
  "media":("미디어",(),[(v[0],v[1],k) for k,v in BASE.items()]),
  "system":("시스템",(),[(v[0],v[1],k) for k,v in {**BASE,**EXTRA}.items()]),
+ "desktops":("가상 데스크톱",(),[(EXTRA[k][0],EXTRA[k][1],k) for k in ("desktop_left","desktop_right","desktop_create","desktop_close","desktop_view")]),
  "excel":("Excel",("excel.exe",),[("저장","↓","CTRL+S"),("실행 취소","↶","CTRL+Z"),("다시 실행","↷","CTRL+Y"),("필터","▽","CTRL+SHIFT+L"),("셀 서식","▣","CTRL+1"),("찾기","⌕","CTRL+F"),("복사","▣","CTRL+C"),("붙여넣기","↓","CTRL+V"),("바꾸기","↻","CTRL+H")]),
  "word":("Word",("winword.exe",),[("저장","↓","CTRL+S"),("실행 취소","↶","CTRL+Z"),("굵게","B","CTRL+B"),("기울임","I","CTRL+I"),("밑줄","U","CTRL+U"),("찾기","⌕","CTRL+F"),("복사","▣","CTRL+C"),("붙여넣기","↓","CTRL+V"),("인쇄","▣","CTRL+P")]),
  "browser":("브라우저",("chrome.exe","msedge.exe","whale.exe","firefox.exe","brave.exe","vivaldi.exe"),[("새 탭","+","CTRL+T"),("탭 닫기","×","CTRL+W"),("닫은 탭 복원","↶","CTRL+SHIFT+T"),("새로고침","↻","CTRL+R"),("주소창","⌕","CTRL+L"),("찾기","⌕","CTRL+F"),("마지막 탭","→","CTRL+9"),("다운로드","↓","CTRL+J"),("기록","◷","CTRL+H")]),

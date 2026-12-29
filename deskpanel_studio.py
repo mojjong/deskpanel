@@ -950,8 +950,8 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
         if not name.get().strip() and a:name.set(a["label"])
         if not form_loading and hold_pick.get() in ("","자동 닫기","사용 안 함"):
             hold_pick.set("자동 닫기" if auto_close_id(a) else "사용 안 함")
-        if (a.get("id") in POWER or a.get("kind") in ("website","file","folder","app_close")) and icon_mode=="auto":
-            glyph.set(a["icon"])
+        if a and icon_mode=="auto":
+            glyph.set(a.get("icon","◇"))
         if not image:img_label.set("웹사이트 자동" if a.get("kind")=="website" and icon_mode=="auto" else "프로그램 자동" if a.get("icon_data") and icon_mode=="auto" else "기본")
     combos[0].bind("<<ComboboxSelected>>",primary_changed)
     def choose_color():
@@ -973,7 +973,7 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
         ids=[actions[c.get()] for c in combos if c.get() in actions]
         if not ids:messagebox.showwarning("동작","동작을 선택하세요.",parent=outer);return False
         try:
-            v=normalize_button({"label":name.get().strip() or combos[0].get().split("  [")[0],"icon":POWER[ids[0]][1] if ids[0] in POWER and icon_mode=="auto" else glyph.get(),"ids":ids,"image":image,"color":color,"icon_mode":icon_mode,"icon_key":icon_key,"icon_tint":icon_tint,"icon_scale":icon_scale,"hold_id":actions.get(hold_pick.get(),""),"hold_disabled":hold_pick.get()=="사용 안 함"})
+            v=normalize_button({"label":name.get().strip() or combos[0].get().split("  [")[0],"icon":action_rows.get(ids[0],{}).get("icon","◇") if icon_mode=="auto" else glyph.get(),"ids":ids,"image":image,"color":color,"icon_mode":icon_mode,"icon_key":icon_key,"icon_tint":icon_tint,"icon_scale":icon_scale,"hold_id":actions.get(hold_pick.get(),""),"hold_disabled":hold_pick.get()=="사용 안 함"})
             set_slot(getpage(),mode.get(),selected,v);mark();draw();return True
         except ValueError as e:messagebox.showerror("버튼",str(e),parent=outer);return False
     def empty_slot():

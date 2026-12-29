@@ -25,6 +25,9 @@ class ConvenienceTests(unittest.TestCase):
                 self.assertEqual(s.run(d,{"id":"right","actions":[aid]})[0],200)
             self.assertEqual(len(calls),1)
             self.assertEqual(calls[0]["target_process"],"excel.exe")
+            desktop=create_preset(s,"desktops")
+            expected=["desktop_left","desktop_right","desktop_create","desktop_close","desktop_view"]
+            assert [button["ids"][0] for button in desktop["hybrid"] if not button.get("empty")]==expected
             for key,(_,targets,_) in PRESETS.items():
                 svc=ControlService(Path(tmp)/key)
                 normalize_layout({"pages":[create_preset(svc,key,targets[0] if targets else "")]})

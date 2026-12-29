@@ -323,6 +323,16 @@ if os.name=="nt":
             assert pages[1]["hybrid"][0]["label"]=="저장" and pages[1]["hybrid"][1]["label"]=="검색"
             assert control.actions()[pages[1]["hybrid"][0]["ids"][0]]["target_process"]=="myprogram.exe"
             assert pages[0]["hybrid"][0]["ids"]==[webid]
+            # Verify choosing a desktop action replaces an old auto glyph and
+            # the PC preview paints the dedicated image, not a fallback symbol.
+            action_combo=next(w for w in children(outer) if isinstance(w,ttk.Combobox) and "이전 데스크톱" in w["values"] and "자동 닫기" not in w["values"])
+            action_combo.set("이전 데스크톱");action_combo.event_generate("<<ComboboxSelected>>");root.update()
+            name_field=next(w for w in children(outer) if type(w)==ttk.Entry)
+            name_field.delete(0,"end");name_field.insert(0,"이전 데스크톱")
+            b("저장 및 동기화").invoke();root.update()
+            stored=layouts.get(did)["layout"]["pages"][1]["hybrid"][0]
+            assert stored["ids"]==["desktop_left"] and stored["icon"]=="←"
+            assert any(isinstance(w,tk.Label) and w.cget("text")=="이전 데스크톱" and w.cget("image") for w in children(outer))
             outer.destroy()
         print("PASS actual Tk color preview, preset selection, persistent save and integrated profile backup/restore")
     finally:root.destroy()

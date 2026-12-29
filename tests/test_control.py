@@ -25,7 +25,7 @@ with TemporaryDirectory() as tmp:
     assert s2.status(d)["allowed"] and any(a["pro"] for a in s2.status(d)["actions"])
     s2.set_approved([],False)
     assert s2.run(d,req)[0]==403
-    for bad in ("WIN+CTRL+LEFT","WIN+CTRL+RIGHT","WIN+R","ALT+F4","CTRL+INVALID","CTRL+S+T","CTRL+ALT+DELETE","CTRL+SHIFT+ESC","ALT","CTRL+CTRL+S"):
+    for bad in ("WIN+CTRL+LEFT","WIN+CTRL+RIGHT","WIN+CTRL+D","WIN+CTRL+F4","WIN+TAB","WIN+R","ALT+F4","CTRL+INVALID","CTRL+S+T","CTRL+ALT+DELETE","CTRL+SHIFT+ESC","ALT","CTRL+CTRL+S"):
         try: parse_shortcut(bad)
         except ValueError: pass
         else: raise AssertionError(bad)
@@ -49,7 +49,7 @@ with TemporaryDirectory() as tmp:
     calls=[]
     s=ControlService(tmp,runner=calls.append,available=lambda:True)
     d={"id":"approved"}
-    for i,(aid,direction) in enumerate((("desktop_left",0x25),("desktop_right",0x27))):
+    for i,(aid,expected) in enumerate((("desktop_left",[0x5B,0x11,0x25]),("desktop_right",[0x5B,0x11,0x27]),("desktop_create",[0x5B,0x11,0x44]),("desktop_close",[0x5B,0x11,0x73]),("desktop_view",[0x5B,0x09]))):
         request={"id":aid,"actions":[aid]}
         assert s.run(d,request)[0]==403
         s.set_approved([d["id"]],False)
@@ -57,15 +57,16 @@ with TemporaryDirectory() as tmp:
         assert row["kind"]=="keys" and not row["pro"] and not row["preset"]
         with patch("deskpanel_control.time.monotonic",return_value=100+i):
             assert s.run(d,request)[0]==200
-        assert calls[-1]["keys"]==[0x5B,0x11,direction]
+        assert calls[-1]["keys"]==expected
         with patch("deskpanel_control.normal_windows",return_value=True),patch("deskpanel_control.send_keys") as keys:
-            execute(calls[-1]);keys.assert_called_once_with([0x5B,0x11,direction])
+            execute(calls[-1]);keys.assert_called_once_with(expected)
         api=MagicMock()
         with patch("deskpanel_control.ctypes.windll",api,create=True):
             send_keys(calls[-1]["keys"])
+        extended={0x5B,0x25,0x27}
         assert [c.args for c in api.user32.keybd_event.call_args_list]==[
-            (0x5B,0,1,0),(0x11,0,0,0),(direction,0,1,0),
-            (direction,0,3,0),(0x11,0,2,0),(0x5B,0,3,0)]
+            (k,0,int(k in extended),0) for k in expected]+[
+            (k,0,2|int(k in extended),0) for k in reversed(expected)]
         s.set_approved([],False)
     assert not s.config["actions"]
 print("PASS fixed virtual desktop switching, key release and device authorization")

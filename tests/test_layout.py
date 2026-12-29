@@ -58,9 +58,16 @@ from deskpanel_profiles import make_backup
 root=Path(__file__).resolve().parents[1]
 html=(root/"index.html").read_text(encoding="utf-8")
 web=json.loads(re.search(r"var BUTTON_ICON_DATA=(.*?);\n",html).group(1))
-assert len(CATALOG)==len(MASKS)==192 and set(CATALOG)==set(web["icons"])
+assert len(CATALOG)==len(MASKS)==197 and set(CATALOG)==set(web["icons"])
 assert web["builtins"]==BUILTINS
-assert BUILTINS["desktop_left"]=="arrow-left" and BUILTINS["desktop_right"]=="arrow-right"
+desktop_icons={"desktop_left":"desktop-prev","desktop_right":"desktop-next","desktop_create":"desktop-add","desktop_close":"desktop-close","desktop_view":"desktop-task-view"}
+assert all(BUILTINS[aid]==key for aid,key in desktop_icons.items())
+assert len({MASKS[key] for key in desktop_icons.values()})==5
+for aid,key in desktop_icons.items():
+    # Builtin auto art wins over stale glyphs left over from an earlier action.
+    assert action_icon({"label":"old","ids":[aid],"icon":"⏻","icon_mode":"auto"})==key
+    assert action_icon({"label":"custom","ids":[aid],"icon":"★","icon_mode":"glyph"})==""
+    assert action_icon({"ids":[aid],"icon_mode":"library","icon_key":"star"})=="star"
 assert json.loads(re.search(r"var BUTTON_ICON_LICENSE=(.*?);\n",html).group(1))==LICENSE==(root/"LICENSE-icons.txt").read_text(encoding="utf-8")
 for key,(label,category) in CATALOG.items():
     assert web["icons"][key][:2]==[label,category]
@@ -88,7 +95,7 @@ for invalid in ({"icon_key":"__proto__"},{"icon_tint":"url(x)"},{"icon_scale":{}
     try:normalize_button({**button,**invalid})
     except ValueError:pass
     else:raise AssertionError(invalid)
-print("PASS 192 bundled icons, license parity, search/name rules, PNG priority, custom color/size persistence and backup")
+print("PASS 197 bundled icons, license parity, search/name rules, PNG priority, custom color/size persistence and backup")
 
 from deskpanel_dialog import centered_bounds
 assert centered_bounds((0,0,1920,1040),720,400)==(600,320,720,400)

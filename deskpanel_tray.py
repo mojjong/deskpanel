@@ -30,7 +30,7 @@ def set_console(show):
 
 def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None, sampler=None, *, hidden=False, instance=None, connection_urls=(), paired_count=lambda:0, control=None, devices=lambda:[], layouts=None, rename_device=lambda did,name:False, revoke_device=lambda did:False, routes=lambda:[]):
     import tkinter as tk
-    from deskpanel_dialog import popup, askstring, configure_theme, messagebox, center_dialog
+    from deskpanel_dialog import RoundedCombobox, popup, askstring, configure_theme, messagebox, center_dialog
     from tkinter import ttk
     import pystray
     from PIL import ImageTk
@@ -134,7 +134,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         log_window=popup(root)
         log_window.title("DeskPanel · 진단 로그")
         log_window.geometry("720x400")
-        output=tk.Text(log_window,bg=BG,fg=TEXT,font=("Consolas",10),wrap="word")
+        output=tk.Text(log_window.body,bg=BG,fg=TEXT,font=("Consolas",10),wrap="word")
         output.pack(fill="both",expand=True,padx=8,pady=8)
         def refresh_log():
             output.configure(state="normal")
@@ -157,7 +157,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
                 output.insert("end",f'WDDM 조회: {names} · {str(temp)+"°C" if temp is not None else "온도 미제공"}\n')
             output.configure(state="disabled")
             output.see("end")
-        ttk.Button(log_window,text="새로 고침",command=refresh_log).pack(pady=(0,8))
+        ttk.Button(log_window.body,text="새로 고침",command=refresh_log).pack(pady=(0,8))
         refresh_log();center_dialog(log_window,root)
 
     def show_control():
@@ -169,9 +169,9 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         win=popup(root);control_window=win
         win.title("DeskPanel · PC 제어 권한")
         win.geometry("710x630");win.transient(root)
-        ttk.Label(win,text="원격 제어 허용 기기",font=("Segoe UI",13,"bold")).pack(anchor="w",padx=14,pady=(14,4))
-        ttk.Label(win,text="신뢰하는 기기만 선택하세요. LAN HTTP는 암호화되지 않습니다.",wraplength=510).pack(anchor="w",padx=14)
-        peers=tk.Listbox(win,selectmode="multiple",height=5,exportselection=False)
+        ttk.Label(win.body,text="원격 제어 허용 기기",font=("Segoe UI",13,"bold")).pack(anchor="w",padx=14,pady=(14,4))
+        ttk.Label(win.body,text="신뢰하는 기기만 선택하세요. LAN HTTP는 암호화되지 않습니다.",wraplength=510).pack(anchor="w",padx=14)
+        peers=tk.Listbox(win.body,selectmode="multiple",height=5,exportselection=False)
         peers.pack(fill="x",padx=14,pady=8)
         records=[]
         def refresh_peers(preserve=False):
@@ -209,7 +209,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
                 control.set_approved([i for i in control.config["approved"] if i!=d["id"]],control.config["foreground"])
                 refresh_peers(True)
             except OSError as e:messagebox.showerror("페어링 해제",str(e),parent=win)
-        manage=ttk.Frame(win);manage.pack(fill="x",padx=14)
+        manage=ttk.Frame(win.body);manage.pack(fill="x",padx=14)
         ttk.Button(manage,text="새로고침",command=lambda:refresh_peers(True)).pack(side="left")
         ttk.Button(manage,text="이름 변경",command=rename_peer).pack(side="left",padx=5)
         ttk.Button(manage,text="선택 기기 페어링 해제",command=remove_peer).pack(side="left")
@@ -218,17 +218,17 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
                 refresh_peers(True);win.after(3000,live_refresh)
         win.after(3000,live_refresh)
         fg=tk.BooleanVar(value=control.config["foreground"])
-        ttk.Checkbutton(win,text="승인 기기에 현재 프로그램 이름 보내기 (자동 프로필용)",variable=fg).pack(anchor="w",padx=12)
+        ttk.Checkbutton(win.body,text="승인 기기에 현재 프로그램 이름 보내기 (자동 프로필용)",variable=fg).pack(anchor="w",padx=12)
         def save_control():
             try:
                 control.set_approved([records[i]["id"] for i in peers.curselection() if any(d["id"]==records[i]["id"] for d in devices())],fg.get())
                 refresh_peers()
                 messagebox.showinfo("PC 제어","권한 저장 완료",parent=win)
             except Exception as e: messagebox.showerror("PC 제어",str(e),parent=win)
-        ttk.Button(win,text="기기 승인 저장",style="Accent.TButton",command=save_control).pack(anchor="w",padx=14,pady=7)
-        ttk.Separator(win).pack(fill="x",padx=14,pady=4)
-        ttk.Label(win,text="PC에서 승인한 사용자 동작",font=("Segoe UI",12,"bold")).pack(anchor="w",padx=14,pady=5)
-        acts=tk.Listbox(win,height=6,exportselection=False);acts.pack(fill="both",expand=True,padx=14,pady=4)
+        ttk.Button(win.body,text="기기 승인 저장",style="Accent.TButton",command=save_control).pack(anchor="w",padx=14,pady=7)
+        ttk.Separator(win.body).pack(fill="x",padx=14,pady=4)
+        ttk.Label(win.body,text="PC에서 승인한 사용자 동작",font=("Segoe UI",12,"bold")).pack(anchor="w",padx=14,pady=5)
+        acts=tk.Listbox(win.body,height=6,exportselection=False);acts.pack(fill="both",expand=True,padx=14,pady=4)
         def refresh():
             acts.delete(0,"end")
             names=display_names(control.config["actions"],"동작","label")
@@ -251,7 +251,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         def remove():
             sel=acts.curselection()
             if sel:control.remove(control.config["actions"][sel[0]]["id"]);refresh()
-        buttons=ttk.Frame(win);buttons.pack(fill="x",padx=14,pady=(4,14))
+        buttons=ttk.Frame(win.body);buttons.pack(fill="x",padx=14,pady=(4,14))
         ttk.Button(buttons,text="프로그램 등록",command=lambda:add("app")).pack(side="left")
         ttk.Button(buttons,text="단축키 등록",command=lambda:add("keys")).pack(side="left",padx=5)
         ttk.Button(buttons,text="웹사이트 등록",command=lambda:add("website")).pack(side="left",padx=5)
@@ -302,17 +302,17 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         win.configure(bg=BG)
         win.iconphoto(True,root_photo)
         win.resizable(False,False)
-        tk.Label(win,text="DeskPanel 앱 → PC 연결 설정 → QR 스캔",bg=BG,fg=TEXT,font=(FONT,11,"bold")).pack(padx=16,pady=(12,4))
-        tk.Label(win,text="일회용 페어링 코드는 발급 후 5분간 유효합니다.",bg=BG,fg=MUTED,font=(FONT,10)).pack(padx=16,pady=4)
+        tk.Label(win.body,text="DeskPanel 앱 → PC 연결 설정 → QR 스캔",bg=BG,fg=TEXT,font=(FONT,11,"bold")).pack(padx=16,pady=(12,4))
+        tk.Label(win.body,text="일회용 페어링 코드는 발급 후 5분간 유효합니다.",bg=BG,fg=MUTED,font=(FONT,10)).pack(padx=16,pady=4)
         selected=tk.StringVar(value=urls[0])
-        picker=ttk.Combobox(win,textvariable=selected,values=urls,state="readonly",width=48)
+        picker=RoundedCombobox(win.body,textvariable=selected,values=urls,state="readonly",width=48)
         picker.pack(padx=16,pady=6)
         mode=tk.StringVar(value="app")
-        modes=ttk.Frame(win)
+        modes=ttk.Frame(win.body)
         modes.pack(padx=16,pady=4)
         ttk.Radiobutton(modes,text="앱 연결",variable=mode,value="app").pack(side="left",padx=8)
         ttk.Radiobutton(modes,text="브라우저 연결",variable=mode,value="web").pack(side="left",padx=8)
-        image=tk.Label(win)
+        image=tk.Label(win.body)
         image.pack(padx=16,pady=8)
         def redraw(*_):
             qr=qrcode.QRCode(box_size=5,border=4)
@@ -326,15 +326,15 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         redraw()
         def copy():
             win.clipboard_clear(); win.clipboard_append(selected.get())
-        ttk.Button(win,text="웹 주소 복사",style="Accent.TButton",command=copy).pack(pady=6)
+        ttk.Button(win.body,text="웹 주소 복사",style="Accent.TButton",command=copy).pack(pady=6)
         def refresh():
             new=pair_urls()
             picker.configure(values=new)
             selected.set(new[0])
             redraw()
-        ttk.Button(win,text="새 페어링 코드",command=refresh).pack(pady=(0,6))
-        ttk.Button(win,text="USB 방화벽 설정",command=setup_firewall).pack(pady=(0,6))
-        ttk.Button(win,text="연결 기기 관리 / 제어 승인",command=show_control).pack(pady=(0,12))
+        ttk.Button(win.body,text="새 페어링 코드",command=refresh).pack(pady=(0,6))
+        ttk.Button(win.body,text="USB 방화벽 설정",command=setup_firewall).pack(pady=(0,6))
+        ttk.Button(win.body,text="연결 기기 관리 / 제어 승인",command=show_control).pack(pady=(0,12))
         center_dialog(win,root);win.lift()
 
     def check(manual=False):
@@ -488,8 +488,8 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         if not rows:
             messagebox.showinfo("GPU 표시 설정","아직 감지된 GPU가 없습니다. 잠시 후 다시 확인하세요.",parent=root);return
         win=popup(root);win.title("GPU 표시 설정");win.transient(root)
-        ttk.Label(win,text="앱에 표시할 GPU를 선택하세요. 발열 감지는 모든 GPU를 사용합니다.",padding=12,wraplength=460).pack()
-        area=ttk.Frame(win);area.pack(fill="both",expand=True,padx=14,pady=4)
+        ttk.Label(win.body,text="앱에 표시할 GPU를 선택하세요. 발열 감지는 모든 GPU를 사용합니다.",padding=12,wraplength=460).pack()
+        area=ttk.Frame(win.body);area.pack(fill="both",expand=True,padx=14,pady=4)
         checks=[]
         for g in rows:
             var=tk.BooleanVar(win,value=selected is None or g["id"] in selected)
@@ -500,7 +500,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
             try:sampler.set_gpu_display(ids)
             except (OSError,ValueError) as e:messagebox.showerror("GPU 표시 설정",str(e),parent=win);return
             win.destroy()
-        footer=ttk.Frame(win);footer.pack(pady=12)
+        footer=ttk.Frame(win.body);footer.pack(pady=12)
         ttk.Button(footer,text="모두 자동 표시",command=lambda:save_selection(None)).pack(side="left",padx=4)
         ttk.Button(footer,text="선택 적용",style="Accent.TButton",command=lambda:save_selection([gid for gid,var in checks if var.get()])).pack(side="left",padx=4)
         ttk.Button(footer,text="취소",command=win.destroy).pack(side="left",padx=4)

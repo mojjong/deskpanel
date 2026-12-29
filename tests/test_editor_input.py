@@ -123,7 +123,7 @@ if os.name=="nt":
             did="dev-12345678"
             outer,refresh=build_editor(root,layouts,control,lambda:[{"id":did,"name":"test","live":True}],lambda:None,metrics=lambda:snapshot)
             outer.pack(fill="both",expand=True);refresh();root.update()
-            def b(text):return next(w for w in children(outer) if isinstance(w,tk.Button) and w.cget("text")==text)
+            def b(text):return next(w for w in children(outer) if isinstance(w,(tk.Button,ttk.Button)) and w.cget("text")==text)
             def preview_labels():return [w.cget("text") for w in children(outer) if isinstance(w,tk.Label)]
             assert all(t in preview_labels() for t in ("GPU 0 · AMD","GPU 1 · NVIDIA","17%  —","0%  55°C","63%"))
             name_entry=next(w for w in children(outer) if isinstance(w,ttk.Entry) and not isinstance(w,ttk.Combobox))
@@ -173,9 +173,16 @@ if os.name=="nt":
             previous=device_combo.get()
             device_combo.event_generate("<MouseWheel>",delta=-120);root.update()
             assert device_combo.get()==previous
+            # Actual custom dropdown opens without system selection and closes via Escape.
+            from deskpanel_dialog import RoundedCombobox, RoundedButton, PopupWindow
+            assert isinstance(device_combo,RoundedCombobox) and isinstance(plus,RoundedButton)
+            active=device_combo.get();device_combo._open();root.update()
+            assert device_combo._dropdown is not None and device_combo._dropdown.overrideredirect()
+            device_combo._dropdown.event_generate("<Escape>");root.update()
+            assert device_combo._dropdown is None and device_combo.get()==active
             # Removing the second row compacts later actions and restores the
             # add button; stored multi-action buttons reopen with their rows.
-            minus=next(w for w in combo_rows[1].master.winfo_children() if isinstance(w,tk.Button))
+            minus=next(w for w in combo_rows[1].master.winfo_children() if isinstance(w,(tk.Button,ttk.Button)))
             minus.invoke();root.update()
             assert len(visible_actions())==4 and plus.cget("state")=="normal"
             assert [w.get() for w in visible_actions()]==["볼륨 업","다음 곡","볼륨 다운","재생 / 정지"]
@@ -253,8 +260,8 @@ if os.name=="nt":
                     assert not any(isinstance(w,tk.Label) and "192종" in w.cget("text") for w in children(win))
                     search=next(w for w in children(win) if type(w)==tk.Entry)
                     search.insert(0,"다운로드")
-                    next(w for w in children(win) if isinstance(w,tk.Button) and w.cget("text")=="다운로드").invoke()
-                    next(w for w in children(win) if isinstance(w,tk.Button) and w.cget("text")=="선택 적용").invoke()
+                    next(w for w in children(win) if isinstance(w,(tk.Button,ttk.Button)) and w.cget("text")=="다운로드").invoke()
+                    next(w for w in children(win) if isinstance(w,(tk.Button,ttk.Button)) and w.cget("text")=="선택 적용").invoke()
                 except BaseException as exc:
                     errors.append(exc)
                     if win and win.winfo_exists():win.destroy()
@@ -266,11 +273,11 @@ if os.name=="nt":
                 win=next((w for w in children(outer) if isinstance(w,tk.Toplevel) and w.title()=="아이콘 모음"),None)
                 try:
                     assert win is not None
-                    next(w for w in children(win) if isinstance(w,tk.Button) and w.cget("text")=="문자").invoke()
+                    next(w for w in children(win) if isinstance(w,(tk.Button,ttk.Button)) and w.cget("text")=="문자").invoke()
                     search=next(w for w in children(win) if type(w)==tk.Entry)
                     search.insert(0,"별")
-                    next(w for w in children(win) if isinstance(w,tk.Button) and w.cget("text")=="★\n별").invoke()
-                    next(w for w in children(win) if isinstance(w,tk.Button) and w.cget("text")=="선택 적용").invoke()
+                    next(w for w in children(win) if isinstance(w,(tk.Button,ttk.Button)) and w.cget("text")=="★\n별").invoke()
+                    next(w for w in children(win) if isinstance(w,(tk.Button,ttk.Button)) and w.cget("text")=="선택 적용").invoke()
                 except BaseException as exc:
                     errors.append(exc)
                     if win and win.winfo_exists():win.destroy()
@@ -280,7 +287,7 @@ if os.name=="nt":
             assert picked==("glyph","★","","normal"),picked
             def cancel_dialog():
                 win=next(w for w in children(root) if isinstance(w,tk.Toplevel) and w.title()=="테스트 확인")
-                next(w for w in children(win) if isinstance(w,tk.Button) and w.cget("text")=="취소").invoke()
+                next(w for w in children(win) if isinstance(w,(tk.Button,ttk.Button)) and w.cget("text")=="취소").invoke()
             root.after(120,cancel_dialog)
             assert not messagebox.askyesno("테스트 확인","실행할까요?",parent=outer)
             # Restore a portable profile via actual PC editor callbacks. Review is
@@ -320,6 +327,7 @@ if os.name=="nt":
             # without copying the currently selected page.
             b("프리셋 추가").invoke();root.update()
             win=next(w for w in children(outer) if isinstance(w,tk.Toplevel) and w.title()=="버튼 프리셋")
+            assert isinstance(win,PopupWindow) and win.overrideredirect()
             def preset_button(text):return next(w for w in children(win) if isinstance(w,ttk.Button) and w.cget("text")==text)
             def fit(window,button):
                 window.update_idletasks()

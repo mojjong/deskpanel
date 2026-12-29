@@ -415,7 +415,7 @@ class MainActivity : Activity() {
         val current = currentProfileId
         val labels = list.map { (if (it.id == current) "✓  " else "") + it.name + "\n" + it.origin.host + ":" + it.origin.port }
         val dialog = AlertDialog.Builder(this).setTitle("PC 연결 프로필")
-            .setItems(labels.toTypedArray()) { _, which ->
+            .setAdapter(android.widget.ArrayAdapter(this, R.layout.dp_profile_row, labels)) { _, which ->
                 val selected = list[which]
                 if (selected.id == current) { connection?.routes?.invalidate(); updatePage("live") }
                 else synchronized(profileLock) {
@@ -427,7 +427,7 @@ class MainActivity : Activity() {
         if (current.isNotEmpty()) dialog.setNeutralButton("프로필 관리") { _, _ ->
             val selected = list.firstOrNull { it.id == current } ?: return@setNeutralButton
             AlertDialog.Builder(this).setTitle(selected.name)
-                .setItems(arrayOf("연결 주소 갱신 (재페어링 없음)", "이름 변경")) { _, which ->
+                .setAdapter(android.widget.ArrayAdapter(this, R.layout.dp_profile_row, arrayOf("연결 주소 갱신 (재페어링 없음)", "이름 변경"))) { _, which ->
                     if (which == 0) showRefreshAddress()
                     else {
                         val input = EditText(this).apply { setSingleLine(true); setText(selected.name); selectAll() }

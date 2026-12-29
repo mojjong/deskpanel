@@ -2,6 +2,7 @@
 import os
 import tkinter as tk
 from tkinter import ttk, scrolledtext
+from PIL import Image, ImageDraw, ImageTk
 
 BG="#101c21"; PANEL="#17282e"; FIELD="#20343a"; EDGE="#38535c"; TEXT="#eaf6f4"; MUTED="#9eb7ba"; ACCENT="#92dec8"; FONT="Segoe UI"
 
@@ -61,6 +62,145 @@ def center_dialog(win, owner):
                 u.SetWindowPos(hwnd,None,x,y,0,0,0x0001|0x0004|0x0010)
         except (OSError,AttributeError,tk.TclError):pass
 
+# Nine-slice images keep the 8px corners intact when geometry expands.
+def _rounded_image(root, fill, edge, radius=8):
+    scale=3; size=2*radius+5
+    image=Image.new("RGBA",(size*scale,size*scale))
+    draw=ImageDraw.Draw(image)
+    draw.rounded_rectangle((0,0,size*scale-1,size*scale-1),radius=radius*scale,fill=fill,outline=edge,width=scale)
+    return ImageTk.PhotoImage(image.resize((size,size),Image.Resampling.LANCZOS),master=root)
+
+def _round_element(root, st, name, palette):
+    images=[_rounded_image(root,*colors) for colors in palette]
+    root._deskpanel_images.extend(images)
+    st.element_create(name,"image",images[0],("disabled",images[1]),("pressed",images[2]),("active",images[3]),("focus",images[4]),border=9,padding=0,sticky="nsew")
+
+def _rounded_button_style(root, fill, fg, edge, font, padding):
+    key=(fill,fg,edge,tuple(font),tuple(padding))
+    cache=root._deskpanel_button_styles
+    if key in cache:return cache[key]
+    name="DeskPanel%d.TButton"%len(cache);element=name+".surface"
+    st=ttk.Style(root)
+    primary=fill==ACCENT
+    _round_element(root,st,element,[(fill,edge),(PANEL,EDGE),("#70c4ae" if primary else "#31564e",edge),("#a6efdd" if primary else "#29484b",edge),(fill,ACCENT)])
+    st.layout(name,[(element,{"sticky":"nsew","children":[("Button.padding",{"sticky":"nsew","children":[("Button.label",{"sticky":"nsew"})]})]})])
+    st.configure(name,foreground=fg,font=font,padding=padding)
+    st.map(name,foreground=[("disabled","#72878c"),("!disabled",fg)])
+    cache[key]=name
+    return name
+
+def _install_rounded_styles(root,st):
+    root._deskpanel_images=[];root._deskpanel_button_styles={}
+    for name,fill,fg,edge,font in (("TButton",FIELD,TEXT,EDGE,(FONT,10)),("Accent.TButton",ACCENT,BG,ACCENT,(FONT,10,"bold"))):
+        custom=_rounded_button_style(root,fill,fg,edge,font,(9,5))
+        st.layout(name,st.layout(custom))
+    _round_element(root,st,"DeskPanel.combo.surface",[(FIELD,EDGE),(PANEL,EDGE),("#29484b",ACCENT),("#29484b","#59767c"),(FIELD,ACCENT)])
+    # Both the field and chevron are drawn, not borrowed from a system theme.
+    image=Image.new("RGBA",(18*3,18*3))
+    ImageDraw.Draw(image).line([(5*3,7*3),(9*3,11*3),(13*3,7*3)],fill=MUTED,width=4,joint="curve")
+    arrow=ImageTk.PhotoImage(image.resize((18,18),Image.Resampling.LANCZOS),master=root)
+    root._deskpanel_images.append(arrow)
+    st.element_create("DeskPanel.combo.arrow","image",arrow,sticky="")
+    st.layout("TCombobox",[("DeskPanel.combo.surface",{"sticky":"nsew","children":[("DeskPanel.combo.arrow",{"side":"right","sticky":"e"}),("Combobox.padding",{"sticky":"nsew","children":[("Combobox.textarea",{"sticky":"nsew"})]})]})])
+    st.configure("TCombobox",padding=(8,5))
+
+class RoundedButton(ttk.Button):
+    """Compatibility adapter for the existing action buttons and tab state."""
+    def __init__(self,parent,text,command,primary=False,**kwargs):
+        root=parent._root();configure_theme(parent)
+        self._visual={"bg":ACCENT if primary else FIELD,"fg":BG if primary else TEXT,
+                      "highlightbackground":ACCENT if primary else EDGE,
+                      "font":(FONT,10,"bold" if primary else "normal"),"padx":10,"pady":6}
+        for key in list(kwargs):
+            if key in self._visual:self._visual[key]=kwargs.pop(key)
+        for key in ("highlightthickness","activebackground","activeforeground","disabledforeground","relief","borderwidth","highlightcolor"):
+            kwargs.pop(key,None)
+        kwargs.setdefault("cursor","hand2")
+        super().__init__(parent,text=text,command=command,style=self._style(root),**kwargs)
+
+    def _style(self,root):
+        v=self._visual
+        return _rounded_button_style(root,v["bg"],v["fg"],v["highlightbackground"],v["font"],(v["padx"],v["pady"]))
+
+    def configure(self,cnf=None,**kwargs):
+        if cnf is not None and not isinstance(cnf,dict):return super().configure(cnf,**kwargs)
+        if cnf:kwargs={**cnf,**kwargs}
+        if not kwargs:return super().configure()
+        changed=False
+        for key in list(kwargs):
+            if key in self._visual:
+                self._visual[key]=kwargs.pop(key);changed=True
+            elif key=="highlightthickness":kwargs.pop(key)
+        if changed:kwargs["style"]=self._style(self._root())
+        return super().configure(**kwargs)
+    config=configure
+
+class RoundedCombobox(ttk.Combobox):
+    """Readonly field with an app-owned dropdown, no OS/system menu."""
+    def __init__(self,parent,**kwargs):
+        configure_theme(parent)
+        super().__init__(parent,**kwargs)
+        self._dropdown=None
+        for event in ("<Button-1>","<Alt-Down>","<space>","<Return>","<Down>","<Up>"):
+            self.bind(event,self._open)
+        self.bind("<Destroy>",self._destroy_menu,add="+")
+
+    def _destroy_menu(self,event=None):
+        if self._dropdown is not None:
+            self._dropdown.destroy();self._dropdown=None
+
+    def _open(self,event=None):
+        if self.instate(("disabled",)):return "break"
+        if self._dropdown is not None:
+            self._dropdown.destroy();self._dropdown=None;return "break"
+        values=self.cget("values")
+        if not values:return "break"
+        self.focus_set()
+        owner=self.winfo_toplevel();previous=self.grab_current()
+        menu=tk.Toplevel(owner);self._dropdown=menu
+        menu.withdraw();menu.overrideredirect(True);menu.transient(owner)
+        menu.configure(bg=EDGE)
+        content=tk.Frame(menu,bg=PANEL,padx=4,pady=4);content.pack(fill="both",expand=True,padx=1,pady=1)
+        listing=tk.Listbox(content,bg=PANEL,fg=TEXT,selectbackground="#31564e",selectforeground=ACCENT,
+                           font=(FONT,10),highlightthickness=0,borderwidth=0,activestyle="none",exportselection=False,height=min(8,len(values)))
+        listing.pack(side="left",fill="both",expand=True)
+        if len(values)>8:
+            scroll=ttk.Scrollbar(content,orient="vertical",command=listing.yview);scroll.pack(side="right",fill="y");listing.configure(yscrollcommand=scroll.set)
+        for value in values:listing.insert("end",value)
+        current=max(0,self.current());listing.selection_set(current);listing.activate(current);listing.see(current)
+        menu.update_idletasks()
+        left,top,right,bottom=work_area(self)
+        w=min(max(self.winfo_width(),menu.winfo_reqwidth()),right-left)
+        h=min(menu.winfo_reqheight(),bottom-top)
+        x=max(left,min(self.winfo_rootx(),right-w));below=self.winfo_rooty()+self.winfo_height()+3
+        y=below if below+h<=bottom else max(top,self.winfo_rooty()-h-3)
+        menu.geometry(f"{w}x{h}+{x}+{y}")
+        def close():
+            if self._dropdown is not menu:return
+            self._dropdown=None
+            try:menu.grab_release();menu.destroy()
+            except tk.TclError:pass
+            if self.winfo_exists():
+                if previous is not None and previous.winfo_exists():previous.grab_set()
+                self.focus_set()
+        def choose(index):
+            if 0<=index<len(values):
+                self.current(index);close();self.event_generate("<<ComboboxSelected>>",when="tail")
+            return "break"
+        def clicked(e):
+            idx=listing.nearest(e.y)
+            if listing.bbox(idx) and e.y<listing.bbox(idx)[1]+listing.bbox(idx)[3]:return choose(idx)
+            return "break"
+        def outside(e):
+            if not (menu.winfo_rootx()<=e.x_root<menu.winfo_rootx()+menu.winfo_width() and menu.winfo_rooty()<=e.y_root<menu.winfo_rooty()+menu.winfo_height()):close();return "break"
+        listing.bind("<ButtonRelease-1>",clicked)
+        listing.bind("<Return>",lambda _:choose(listing.curselection()[0]) if listing.curselection() else "break")
+        listing.bind("<space>",lambda _:choose(listing.curselection()[0]) if listing.curselection() else "break")
+        menu.bind("<Escape>",lambda _:(close(),"break")[1]);menu.bind("<ButtonPress-1>",outside)
+        menu.bind("<FocusOut>",lambda _:menu.after_idle(lambda:close() if self._dropdown is menu and menu.focus_displayof() is None else None))
+        menu.deiconify();menu.lift();menu.update_idletasks();menu.grab_set();listing.focus_force()
+        return "break"
+
 def configure_theme(parent):
     root=parent._root()
     if getattr(root,"_deskpanel_theme_ready",False):return
@@ -87,6 +227,7 @@ def configure_theme(parent):
     st.map("TCheckbutton",background=[("active",BG)],foreground=[("active",TEXT)])
     st.map("TRadiobutton",background=[("active",BG)],foreground=[("active",TEXT)])
     st.configure("TScrollbar",background=FIELD,arrowcolor=MUTED,gripcount=0)
+    _install_rounded_styles(root,st)
     for key,value in (("background",FIELD),("foreground",TEXT),("selectBackground","#31564e"),("selectForeground",TEXT),("font",(FONT,10))):
         root.option_add("*TCombobox*Listbox."+key,value)
 
@@ -101,24 +242,90 @@ def _themed_children(parent):
             child.configure(bg=BG)
         _themed_children(child)
 
+class PopupWindow(tk.Toplevel):
+    """App-owned title bar and content area; native file choosers are untouched."""
+    def __init__(self,parent):
+        super().__init__(parent,bg=EDGE)
+        self.withdraw()
+        self.overrideredirect(True)
+        self._caption=tk.StringVar(self)
+        self._header=tk.Frame(self,bg=PANEL)
+        self._header.pack(fill="x",side="top",padx=1,pady=(1,0))
+        title=tk.Label(self._header,textvariable=self._caption,bg=PANEL,fg=TEXT,font=(FONT,13,"bold"),anchor="w")
+        title.pack(side="left",fill="x",expand=True,padx=12,pady=8)
+        self._close=RoundedButton(self._header,"×",self._request_close,padx=6,pady=2)
+        self._close.pack(side="right",padx=7,pady=5)
+        tk.Frame(self,bg=EDGE,height=1).pack(fill="x",padx=1)
+        gripbar=tk.Frame(self,bg=BG,height=8);gripbar.pack(fill="x",side="bottom",padx=1,pady=(0,1))
+        grip=tk.Label(gripbar,text="◢",bg=BG,fg=MUTED,font=(FONT,7),cursor="bottom_right_corner")
+        grip.pack(side="right")
+        self.body=tk.Frame(self,bg=BG)
+        self.body.pack(fill="both",expand=True,padx=1)
+        for target in (self._header,title):
+            target.bind("<ButtonPress-1>",self._begin_move)
+            target.bind("<B1-Motion>",self._move)
+        grip.bind("<ButtonPress-1>",self._begin_resize)
+        grip.bind("<B1-Motion>",self._resize)
+        self.bind("<Escape>",lambda _:(self._request_close(),"break")[1])
+        # No taskbar entry; owned by the current DeskPanel window.
+        self.deiconify()
+
+    def title(self,string=None):
+        if string is None:return super().title()
+        if hasattr(self,"_caption"):self._caption.set(string)
+        return super().title(string)
+    wm_title=title
+
+    def _request_close(self):
+        handler=self.protocol("WM_DELETE_WINDOW")
+        if handler:self.tk.call(handler)
+        else:self.destroy()
+
+    def _begin_move(self,event):
+        self._move_origin=(event.x_root-self.winfo_rootx(),event.y_root-self.winfo_rooty())
+    def _move(self,event):
+        x,y=event.x_root-self._move_origin[0],event.y_root-self._move_origin[1]
+        # SetWindowPos preserves negative monitor coordinates on Windows.
+        if os.name=="nt":
+            try:
+                import ctypes
+                from ctypes import wintypes
+                u=ctypes.windll.user32
+                u.GetAncestor.argtypes=[wintypes.HWND,wintypes.UINT];u.GetAncestor.restype=wintypes.HWND
+                u.SetWindowPos.argtypes=[wintypes.HWND,wintypes.HWND,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_int,wintypes.UINT]
+                hwnd=u.GetAncestor(self.winfo_id(),2) or self.winfo_id()
+                if u.SetWindowPos(hwnd,None,x,y,0,0,0x0001|0x0004|0x0010):return
+            except (OSError,AttributeError,tk.TclError):pass
+        self.geometry(f"+{max(0,x)}+{max(0,y)}")
+    def _begin_resize(self,event):
+        self._resize_origin=(event.x_root,event.y_root,self.winfo_width(),self.winfo_height())
+    def _resize(self,event):
+        x,y,w,h=self._resize_origin;allow_w,allow_h=self.resizable()
+        mw,mh=self.minsize()
+        l,t,r,b=work_area(self)
+        w=max(mw,min(r-self.winfo_rootx(),w+event.x_root-x)) if allow_w else w
+        h=max(mh,min(b-self.winfo_rooty(),h+event.y_root-y)) if allow_h else h
+        self.geometry(f"{w}x{h}")
+
 def popup(parent):
-    """Create a dark custom toplevel and center after construction."""
+    """Create a dark, frameless custom popup and center after construction."""
     configure_theme(parent)
-    win=tk.Toplevel(parent);win.configure(bg=BG)
+    win=PopupWindow(parent)
     def place():
         if win.winfo_exists():
-            try:_themed_children(win);center_dialog(win,parent)
+            try:_themed_children(win);center_dialog(win,parent);win.lift()
             except tk.TclError:pass
     win.after_idle(place)
     return win
 
 def action_button(parent,text,command,primary=False,**kwargs):
-    opts=dict(text=text,command=command,bg=ACCENT if primary else FIELD,fg=BG if primary else TEXT,
-              activebackground="#a6efdd" if primary else "#29484b",activeforeground=BG if primary else TEXT,
-              disabledforeground="#70868a",relief="flat",borderwidth=0,highlightthickness=1,
-              highlightbackground=ACCENT if primary else EDGE,highlightcolor=ACCENT,padx=10,pady=6,cursor="hand2",font=(FONT,10,"bold" if primary else "normal"))
-    opts.update(kwargs)
-    return tk.Button(parent,**opts)
+    # Icon catalog tiles are image/text cards rather than normal controls.
+    if "wraplength" in kwargs:
+        opts=dict(text=text,command=command,bg=ACCENT if primary else FIELD,fg=BG if primary else TEXT,
+                  activebackground="#a6efdd" if primary else "#29484b",relief="flat",borderwidth=0,
+                  highlightthickness=1,highlightbackground=EDGE,padx=10,pady=6,cursor="hand2",font=(FONT,10))
+        opts.update(kwargs);return tk.Button(parent,**opts)
+    return RoundedButton(parent,text,command,primary,**kwargs)
 
 def _modal(title,message,parent,*,question=False,entry=False,initialvalue="",kind="info"):
     if parent is None:parent=tk._default_root
@@ -129,20 +336,20 @@ def _modal(title,message,parent,*,question=False,entry=False,initialvalue="",kin
     win=popup(owner);win.title(title);win.resizable(False,False)
     if owner.winfo_viewable():win.transient(owner)
     result=[None if entry else False if question else "ok"]
-    tk.Label(win,text=title,font=(FONT,14,"bold"),fg=ACCENT if kind=="info" else "#f2b966",bg=BG,anchor="w").pack(fill="x",padx=18,pady=(16,10))
+    tk.Frame(win.body,bg=BG,height=12).pack()
     if len(str(message))>430:
-        content=scrolledtext.ScrolledText(win,width=55,height=8,wrap="word",font=(FONT,10))
+        content=scrolledtext.ScrolledText(win.body,width=55,height=8,wrap="word",font=(FONT,10))
         content.pack(fill="both",expand=True,padx=18,pady=(0,10));content.insert("1.0",str(message));content.configure(state="disabled")
     else:
-        tk.Label(win,text=str(message),wraplength=440,justify="left",anchor="w",bg=BG,fg=TEXT,font=(FONT,10)).pack(fill="x",padx=18,pady=(0,12))
+        tk.Label(win.body,text=str(message),wraplength=440,justify="left",anchor="w",bg=BG,fg=TEXT,font=(FONT,10)).pack(fill="x",padx=18,pady=(0,12))
     value=tk.StringVar(value=initialvalue)
     field=None
     if entry:
-        field=ttk.Entry(win,textvariable=value,width=48);field.pack(fill="x",padx=18,pady=(0,10));field.selection_range(0,"end")
+        field=ttk.Entry(win.body,textvariable=value,width=48);field.pack(fill="x",padx=18,pady=(0,10));field.selection_range(0,"end")
     def close(accepted=False):
         if accepted:result[0]=value.get() if entry else True if question else "ok"
         win.destroy()
-    row=tk.Frame(win,bg=BG);row.pack(fill="x",padx=18,pady=(3,16))
+    row=tk.Frame(win.body,bg=BG);row.pack(fill="x",padx=18,pady=(3,16))
     row.columnconfigure(0,weight=1,uniform="actions")
     yes=action_button(row,"확인",lambda:close(True),True);yes.grid(row=0,column=0,sticky="ew",padx=(0,3) if question or entry else 0)
     no=None

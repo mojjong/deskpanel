@@ -159,8 +159,16 @@ def main():
             for hour, expected in ((0,'AM'),(12,'PM'),(23,'PM')):
                 page.clock.set_fixed_time(datetime(2026,12,26,hour,34,56,tzinfo=timezone.utc))
                 page.evaluate("window.deskpanel.openDrawer()")
-                page.locator('#clockFormat').select_option('24')
-                page.locator('#clockFormat').select_option('12')
+                page.locator('#clockFormatToggle').click()
+                menu=page.locator('#clockFormatOptions')
+                assert menu.is_visible()
+                assert page.locator('#clockFormatToggle').evaluate("e=>getComputedStyle(e).borderRadius")=='8px'
+                assert menu.evaluate("e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight}")
+                menu.locator('[data-value="24"]').click()
+                page.locator('#clockFormatToggle').click()
+                menu.locator('[data-value="12"]').click()
+                assert menu.is_hidden() and page.locator('#clockFormatToggle').inner_text()=='AM / PM'
+
                 page.evaluate("window.deskpanel.closeDrawer()")
                 assert page.locator('#clkHM').inner_text() == f'{hour%12 or 12:02d}:34'
                 assert page.locator('#clkPeriod').inner_text() == expected
@@ -174,7 +182,8 @@ def main():
             assert page.locator('#clockFormat').input_value() == '12'
             assert page.locator('#clkPeriod').is_visible()
             page.evaluate("window.deskpanel.openDrawer()")
-            page.locator('#clockFormat').select_option('24')
+            page.locator('#clockFormatToggle').click()
+            page.locator('#clockFormatOptions [data-value="24"]').click()
             assert page.locator('#clkHM').inner_text() == '23:34'
             assert not page.locator('#clkPeriod').is_visible()
             print(f'PASS {w}x{h} 12/24-hour clock, persistence and boundaries')

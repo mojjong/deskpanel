@@ -338,6 +338,29 @@ input{font:inherit}
 .key:active{background:#0c0e0d; color:#c9d4cb}
 
 /* ================= drawer ================= */
+
+/* Shared Studio / Android control palette, not the platform select widget. */
+.drawer .mini-btn,.drawer .drawer-close,.drawer .act-btn,.drawer .seg button{
+  border-radius:8px;background:#20343a;border:1px solid #38535c;color:#eaf6f4;
+}
+.drawer .seg button[aria-pressed="true"]{background:#92dec8;border-color:#92dec8;color:#101c21}
+.drawer .mini-btn:hover,.drawer .drawer-close:hover,.drawer .act-btn:hover{background:#29484b;border-color:#59767c}
+.drawer button:focus-visible,.dp-select-options button:focus-visible{outline:2px solid #92dec8;outline-offset:1px}
+.drawer button:disabled{opacity:.5;cursor:default}
+.drawer .set-row input[type="checkbox"]{accent-color:#92dec8}
+.dp-select{position:relative;min-width:108px;max-width:55%;flex:none}
+.dp-select-source{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.dp-select-toggle{width:100%;padding:7px 11px;display:flex;align-items:center;justify-content:space-between;gap:9px;border:1px solid #38535c;border-radius:8px;background:#20343a;color:#eaf6f4;white-space:nowrap}
+.dp-select-toggle::after{content:"";width:7px;height:7px;border-right:1.5px solid #9eb7ba;border-bottom:1.5px solid #9eb7ba;transform:rotate(45deg) translateY(-2px);margin:0 2px 3px}
+.dp-select-toggle[aria-expanded="true"]{border-color:#92dec8}
+.dp-select-toggle[aria-expanded="true"]::after{transform:rotate(-135deg)}
+.dp-select-options{position:fixed;z-index:1000;padding:4px;border:1px solid #38535c;border-radius:8px;background:#17282e;box-shadow:0 6px 18px #0008;max-height:45vh;overflow:auto}
+.dp-select-options[hidden]{display:none}
+.dp-select-options button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px;border-radius:6px;color:#eaf6f4;text-align:left;white-space:nowrap}
+.dp-select-options button:hover,.dp-select-options button:focus{background:#29484b}
+.dp-select-options button[aria-selected="true"]{color:#92dec8;background:#31564e}
+.dp-select-options button[aria-selected="true"]::after{content:"✓"}
+
 .drawer{
   position:absolute; inset:0; z-index:40;
   display:flex; flex-direction:column;
@@ -1245,13 +1268,20 @@ body.native-app .screen>.live[data-view=pet][data-panel=pc] #nativeWeather stron
 
         <div class="card" id="clockCard" style="order:3">
           <h3>시계 · 날씨</h3>
-          <label class="set-row">
-            <span class="lbl">시간 표시</span>
-            <select id="clockFormat" aria-label="시간 표시 형식" style="background:#162d2b;color:#d5e8d6;border:1px solid #41635a;border-radius:5px;padding:5px;max-width:55%">
-              <option value="24">24시간</option>
-              <option value="12">AM / PM</option>
-            </select>
-          </label>
+          <div class="set-row">
+            <span class="lbl" id="clockFormatLabel">시간 표시</span>
+            <div class="dp-select">
+              <select id="clockFormat" class="dp-select-source" tabindex="-1" aria-hidden="true">
+                <option value="24">24시간</option>
+                <option value="12">AM / PM</option>
+              </select>
+              <button type="button" class="dp-select-toggle" id="clockFormatToggle" aria-labelledby="clockFormatLabel clockFormatToggle" aria-haspopup="listbox" aria-controls="clockFormatOptions" aria-expanded="false">24시간</button>
+            </div>
+          </div>
+          <div class="dp-select-options" id="clockFormatOptions" role="listbox" aria-labelledby="clockFormatLabel" hidden>
+            <button type="button" role="option" data-value="24" aria-selected="true">24시간</button>
+            <button type="button" role="option" data-value="12" aria-selected="false">AM / PM</button>
+          </div>
         </div>
         <div class="card" id="displayCard" style="order:3">
           <h3>화면 · 절전</h3>
@@ -3932,6 +3962,7 @@ body.native-app .screen>.live[data-view=pet][data-panel=pc] #nativeWeather stron
     applyPcFx();
   }
   function closeDrawer(){
+    closeClockSelect(false);
     el.drawer.hidden = true;
     el.cornerBtn.hidden = false;
     applyPcFx();
@@ -3943,6 +3974,7 @@ body.native-app .screen>.live[data-view=pet][data-panel=pc] #nativeWeather stron
     byId('simPane').hidden=!pet||S.pc.source!=='sim';
     byId('srcSeg').querySelector('[data-src="live"]').textContent=pet?'실시간 PC (LIVE)':'실시간 PC 연결';
     byId('clockFormat').value = S.clockFormat;
+    syncClockSelect();
     el.chkNightAuto.checked = (S.nightMode === 'auto');
     el.chkShift.checked = !!S.shiftEnabled;
     el.nightNow.textContent = '지금: ' + (isNight() ? '야간' : '낮');
@@ -3965,8 +3997,56 @@ body.native-app .screen>.live[data-view=pet][data-panel=pc] #nativeWeather stron
     syncPcDrawer();
     if(pet)renderGifRows(true);
   }
+  function syncClockSelect(){
+    var source=byId('clockFormat'),toggle=byId('clockFormatToggle');
+    toggle.textContent=source.options[source.selectedIndex].text;
+    byId('clockFormatOptions').querySelectorAll('[role="option"]').forEach(function(row){
+      row.setAttribute('aria-selected',String(row.dataset.value===source.value));
+    });
+  }
+  function closeClockSelect(focus){
+    var menu=byId('clockFormatOptions'),toggle=byId('clockFormatToggle');
+    if(menu.hidden)return;
+    menu.hidden=true;toggle.setAttribute('aria-expanded','false');
+    if(focus)toggle.focus();
+  }
+  function openClockSelect(){
+    var menu=byId('clockFormatOptions'),toggle=byId('clockFormatToggle');
+    if(!menu.hidden){closeClockSelect(true);return;}
+    syncClockSelect();
+    // Move to body so settings scroll/cropping does not cut off the menu.
+    document.body.appendChild(menu);menu.hidden=false;toggle.setAttribute('aria-expanded','true');
+    var rect=toggle.getBoundingClientRect(),w=Math.max(rect.width,116);
+    menu.style.width=w+'px';
+    menu.style.left=Math.max(4,Math.min(rect.left,innerWidth-w-4))+'px';
+    var h=menu.getBoundingClientRect().height;
+    menu.style.top=(rect.bottom+h+4<=innerHeight?rect.bottom+4:Math.max(4,rect.top-h-4))+'px';
+    menu.querySelector('[aria-selected="true"]').focus();
+  }
+  byId('clockFormatToggle').addEventListener('click',openClockSelect);
+  byId('clockFormatToggle').addEventListener('keydown',function(e){
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();openClockSelect();}
+  });
+  byId('clockFormatOptions').addEventListener('click',function(e){
+    var option=e.target.closest('[data-value]');if(!option)return;
+    var source=byId('clockFormat');source.value=option.dataset.value;
+    source.dispatchEvent(new Event('change',{bubbles:true}));closeClockSelect(true);
+  });
+  byId('clockFormatOptions').addEventListener('keydown',function(e){
+    var rows=Array.from(this.querySelectorAll('[role="option"]')),i=rows.indexOf(document.activeElement);
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeClockSelect(true);}
+    else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();rows[(i+(e.key==='ArrowDown'?1:rows.length-1))%rows.length].focus();}
+    else if(e.key==='Home'||e.key==='End'){e.preventDefault();rows[e.key==='Home'?0:rows.length-1].focus();}
+    else if(e.key==='Tab'){closeClockSelect(false);byId('clockFormatToggle').focus();}
+  });
+  document.addEventListener('pointerdown',function(e){
+    if(!e.target.closest('#clockFormatOptions,#clockFormatToggle'))closeClockSelect(false);
+  });
+  window.addEventListener('resize',function(){closeClockSelect(false);});
+  byId('clockCard').closest('.drawer-body').addEventListener('scroll',function(){closeClockSelect(false);});
   byId('clockFormat').addEventListener('change', function(){
     S.clockFormat = this.value === '12' ? '12' : '24';
+    syncClockSelect();
     saveSettings(); lastSec = -1; tickClock();
   });
   el.cornerBtn.addEventListener('click', openDrawer);

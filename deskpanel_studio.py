@@ -254,7 +254,7 @@ def choose_program(parent,initialdir=None):
                                       filetypes=[("프로그램 및 바로가기","*.exe *.lnk"),("실행 파일","*.exe"),("바로가기","*.lnk")])
 
 
-BG="#101c21"; PANEL="#17282e"; EDGE="#29424a"; TEXT="#eaf6f4"; MUTED="#9eb7ba"; ACCENT="#80e7cc"; FONT="Segoe UI"
+BG="#101c21"; PANEL="#17282e"; EDGE="#29424a"; TEXT="#eaf6f4"; MUTED="#9eb7ba"; ACCENT="#92dec8"; FONT="Segoe UI"
 
 def installed_apps():
     """Search local shortcut names and registered Windows App Paths without launching apps."""
@@ -292,7 +292,7 @@ def swap_slots(page,mode,first,second):
     a,b=slot_value(page,mode,first),slot_value(page,mode,second)
     set_slot(page,mode,first,b);set_slot(page,mode,second,a)
 
-def choose_button_icon(parent,data_path,initial_key="",initial_tint="",initial_scale="normal",preview_name="",preview_bg="",fallback_key=""):
+def choose_button_icon(parent,data_path,initial_key="",initial_tint="",initial_scale="normal",preview_name="",preview_bg="",fallback_key="",initial_glyph=""):
     """Local catalog and live button preview. No network or executable paths."""
     from PIL import ImageTk
     from deskpanel_button_icons import CATALOG,DEFAULT_COLOR,SCALES,LICENSE,icon_image,search_icons
@@ -316,7 +316,9 @@ def choose_button_icon(parent,data_path,initial_key="",initial_tint="",initial_s
     l,t,r,b=work_area(parent)
     width=min(920,max(600,r-l-36));height=min(590,max(400,b-t-60))
     win.geometry(f"{width}x{height}");win.minsize(min(740,width),min(450,height))
-    selected=initial_key if initial_key in CATALOG else "";tint=initial_tint or "";scale=initial_scale if initial_scale in SCALES else "normal"
+    glyphs={"glyph:"+symbol:(name,symbol) for name,symbol in ICONS if symbol}
+    if initial_glyph:glyphs.setdefault("glyph:"+initial_glyph,("기존 아이콘",initial_glyph))
+    selected="glyph:"+initial_glyph if initial_glyph else initial_key if initial_key in CATALOG else "";tint=initial_tint or "";scale=initial_scale if initial_scale in SCALES else "normal"
     result=None;page=0;photos=[];preview_photo=None;cols=6;rows=3;resize_job=None
     def label(where,text="",size=10,color=TEXT,bg=BG,**kwargs):
         return tk.Label(where,text=text,font=(FONT,size),fg=color,bg=bg,**kwargs)
@@ -329,9 +331,9 @@ def choose_button_icon(parent,data_path,initial_key="",initial_tint="",initial_s
     query=tk.StringVar();entry=tk.Entry(search,textvariable=query,bg="#20343a",fg=TEXT,insertbackground=ACCENT,selectbackground="#31564e",relief="flat",borderwidth=0,font=(FONT,11))
     entry.pack(side="left",fill="x",expand=True,ipady=7)
     button(search,"지우기",lambda:query.set(""),padx=6,pady=3).pack(side="right",padx=4)
-    cat=tk.StringVar(value="전체")
+    cat=tk.StringVar(value="문자" if initial_glyph else "전체")
     tabs=tk.Frame(win,bg=BG);tabs.pack(fill="x",padx=16,pady=(0,7))
-    categories=["전체"]+list(dict.fromkeys(x[1] for x in CATALOG.values()))+["즐겨찾기","최근 사용"]
+    categories=["전체"]+list(dict.fromkeys(x[1] for x in CATALOG.values()))+["문자","즐겨찾기","최근 사용"]
     tab_short={"업무·파일":"업무·파일","인터넷·통신":"통신","개발·편집":"개발","게임·기타":"게임"}
     tab_buttons={}
     def choose_category(c):
@@ -390,8 +392,10 @@ def choose_button_icon(parent,data_path,initial_key="",initial_tint="",initial_s
     def choose(auto=False):
         nonlocal result
         if not selected and not auto:return
-        if not auto:recent[:]=[selected]+[x for x in recent if x!=selected];persist()
-        result=("auto" if auto else "library","" if auto else selected,tint,scale);win.destroy()
+        if not auto and selected in CATALOG:recent[:]=[selected]+[x for x in recent if x!=selected];persist()
+        if not auto and selected in glyphs:result=("glyph",glyphs[selected][1],"","normal")
+        else:result=("auto" if auto else "library","" if auto else selected,tint,scale)
+        win.destroy()
     def show_license():
         dialog=popup(win);dialog.title("아이콘 라이선스 · Lucide / Feather");dialog.geometry("640x440");dialog.transient(win)
         label(dialog,"아이콘 라이선스",14).pack(anchor="w",padx=12,pady=8)
@@ -405,21 +409,25 @@ def choose_button_icon(parent,data_path,initial_key="",initial_tint="",initial_s
     button(bottom,"취소",win.destroy).pack(side="right",padx=6)
     button(bottom,"자동 아이콘",lambda:choose(True)).pack(side="right")
     def matching():
-        c=cat.get();found=search_icons(query.get(),"" if c in ("전체","즐겨찾기","최근 사용") else c)
+        c=cat.get()
+        if c=="문자":return [k for k,(name,symbol) in glyphs.items() if query.get().strip().lower() in (name+" "+symbol).lower()]
+        found=search_icons(query.get(),"" if c in ("전체","즐겨찾기","최근 사용") else c)
         if c=="즐겨찾기":return [k for k in favorites if k in found]
         if c=="최근 사용":return [k for k in recent if k in found]
         return found
     def update_selection():
         nonlocal preview_photo
-        chosen.set(CATALOG[selected][0] if selected else "자동 아이콘")
-        fav.configure(text="★ 즐겨찾기" if selected in favorites else "☆ 즐겨찾기",state="normal" if selected else "disabled")
+        chosen.set(glyphs[selected][0] if selected in glyphs else CATALOG[selected][0] if selected else "자동 아이콘")
+        fav.configure(text="★ 즐겨찾기" if selected in favorites else "☆ 즐겨찾기",state="normal" if selected in CATALOG else "disabled")
         confirm.configure(state="normal" if selected else "disabled")
         key=selected or fallback_key
-        if key in CATALOG:
+        if key in glyphs:
+            preview_photo=None;sample.configure(image="",text=glyphs[key][1]+"\n"+(preview_name or glyphs[key][0]))
+        elif key in CATALOG:
             preview_photo=ImageTk.PhotoImage(icon_image(key,tint or ("#102024" if fg=="#102024" else DEFAULT_COLOR),round(42*SCALES[scale])),master=win)
             sample.configure(image=preview_photo,text=preview_name or CATALOG[key][0])
         else:preview_photo=None;sample.configure(image="",text=preview_name or "아이콘 선택")
-        for k,btn in size_buttons.items():btn.configure(bg="#31564e" if k==scale else "#20343a",highlightbackground=ACCENT if k==scale else EDGE)
+        for k,btn in size_buttons.items():btn.configure(state="disabled" if selected in glyphs else "normal",bg="#31564e" if k==scale else "#20343a",highlightbackground=ACCENT if k==scale else EDGE)
         for k,btn in tab_buttons.items():btn.configure(bg="#31564e" if k==cat.get() else "#20343a",highlightbackground=ACCENT if k==cat.get() else EDGE)
     def draw():
         nonlocal page,photos
@@ -427,9 +435,12 @@ def choose_button_icon(parent,data_path,initial_key="",initial_tint="",initial_s
         for w in grid.winfo_children():w.destroy()
         photos=[]
         for i,key in enumerate(found[page*size:page*size+size]):
-            ph=ImageTk.PhotoImage(icon_image(key,tint or DEFAULT_COLOR,27),master=win);photos.append(ph)
+            if key in glyphs:
+                title=glyphs[key][1]+"\n"+glyphs[key][0];ph=""
+            else:
+                title=CATALOG[key][0];ph=ImageTk.PhotoImage(icon_image(key,tint or DEFAULT_COLOR,27),master=win);photos.append(ph)
             active=selected==key;bg="#31564e" if active else "#1a2d33"
-            item=button(grid,CATALOG[key][0],lambda k=key:select(k),image=ph,compound="top",wraplength=78,bg=bg,fg=TEXT,highlightbackground=ACCENT if active else EDGE,highlightthickness=2 if active else 1,padx=2,pady=4,font=(FONT,9))
+            item=button(grid,title,lambda k=key:select(k),image=ph,compound="top",wraplength=78,bg=bg,fg=TEXT,highlightbackground=ACCENT if active else EDGE,highlightthickness=2 if active else 1,padx=2,pady=4,font=(FONT,9))
             item.grid(row=i//cols,column=i%cols,sticky="nsew",padx=2,pady=2)
             item.bind("<Enter>",lambda _,w=item:w.configure(bg="#29484b"))
             item.bind("<Leave>",lambda _,w=item,c=bg:w.configure(bg=c))
@@ -511,7 +522,7 @@ def choose_website(parent):
             result.append((label[:35],data));win.destroy()
         except (ValueError,KeyError) as e:messagebox.showwarning("웹사이트 등록",str(e),parent=win)
     footer=ttk.Frame(form);footer.grid(row=5,column=0,columnspan=2,sticky="e",pady=(6,0))
-    ttk.Button(footer,text="등록",command=accept).pack(side="left",padx=4)
+    ttk.Button(footer,text="등록",style="Accent.TButton",command=accept).pack(side="left",padx=4)
     ttk.Button(footer,text="취소",command=win.destroy).pack(side="left")
     win.protocol("WM_DELETE_WINDOW",win.destroy);center_dialog(win,parent);win.grab_set();parent.wait_window(win)
     return result[0] if result else None
@@ -603,15 +614,15 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
     picker=ttk.Combobox(bar,textvariable=device,state="readonly",width=26);picker.pack(side="left",padx=(0,5))
     page_var=tk.StringVar();page_pick=ttk.Combobox(bar,textvariable=page_var,state="readonly",width=16);page_pick.pack(side="left",padx=4)
     for key,label_text in (("pet","펫"),("hybrid","하이브리드"),("control","컨트롤")):
-        tk.Radiobutton(bar,text=label_text,value=key,variable=mode,command=lambda:change_mode(),bg=BG,fg=TEXT,
-                       activebackground=BG,activeforeground=ACCENT,selectcolor=PANEL,indicatoron=False,padx=6,pady=4).pack(side="left",padx=2)
+        tk.Radiobutton(bar,text=label_text,value=key,variable=mode,command=lambda:change_mode(),bg="#20343a",fg=TEXT,
+                       activebackground="#29484b",activeforeground=ACCENT,selectcolor="#31564e",indicatoron=False,padx=6,pady=4,relief="flat",borderwidth=0,highlightthickness=1,highlightbackground=EDGE).pack(side="left",padx=2)
     btn(bar,"기기 새로고침",lambda:refresh_devices()).pack(side="right")
     body=tk.Frame(outer,bg=BG);body.grid(row=2,column=0,sticky="nsew")
-    body.columnconfigure(0,weight=3);body.columnconfigure(1,weight=2);body.rowconfigure(0,weight=1)
+    body.columnconfigure(0,weight=1);body.columnconfigure(1,weight=0,minsize=340);body.rowconfigure(0,weight=1)
     preview=tk.Frame(body,bg="#080e10",highlightthickness=1,highlightbackground=EDGE);preview.grid(row=0,column=0,sticky="nsew",padx=(0,8))
     inspector_host=tk.Frame(body,bg=PANEL,highlightthickness=1,highlightbackground=EDGE);inspector_host.grid(row=0,column=1,sticky="nsew")
     inspector_host.columnconfigure(0,weight=1);inspector_host.rowconfigure(0,weight=1)
-    inspector_canvas=tk.Canvas(inspector_host,bg=PANEL,borderwidth=0,highlightthickness=0,yscrollincrement=16)
+    inspector_canvas=tk.Canvas(inspector_host,bg=PANEL,width=320,height=1,borderwidth=0,highlightthickness=0,yscrollincrement=16)
     inspector_canvas.grid(row=0,column=0,sticky="nsew")
     inspector_scroll=ttk.Scrollbar(inspector_host,orient="vertical",command=inspector_canvas.yview)
     inspector_scroll.grid(row=0,column=1,sticky="ns");inspector_canvas.configure(yscrollcommand=inspector_scroll.set)
@@ -642,49 +653,65 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
             widget.bind(sequence,inspector_wheel)
         for child in widget.winfo_children():bind_inspector_wheel(child)
     label(inspector,"버튼 편집",15,bg=PANEL).pack(anchor="w",padx=12,pady=(10,5))
-    label(inspector,"이름",color=MUTED,bg=PANEL).pack(anchor="w",padx=10)
-    name=tk.StringVar();ttk.Entry(inspector,textvariable=name).pack(fill="x",padx=10,pady=(0,4))
-    label(inspector,"아이콘",color=MUTED,bg=PANEL).pack(anchor="w",padx=10)
+    sample_host=tk.Frame(inspector,bg=PANEL,width=88,height=88);sample_host.pack(pady=(2,7));sample_host.pack_propagate(False)
+    sample=tk.Label(sample_host,bg="#20373d",fg=TEXT,font=(FONT,9),wraplength=83,justify="center",highlightthickness=1,highlightbackground=EDGE)
+    sample.pack(fill="both",expand=True)
+    name=tk.StringVar();ttk.Entry(inspector,textvariable=name,justify="center").pack(fill="x",padx=10,pady=(0,8))
+    tab_bar=tk.Frame(inspector,bg="#20343a");tab_bar.pack(fill="x",padx=10,pady=(0,8))
+    tab_frames={k:tk.Frame(inspector,bg=PANEL) for k in ("동작","디자인")}
+    tab_buttons={};current_tab="동작"
+    def show_tab(tab):
+        nonlocal current_tab
+        current_tab=tab
+        for key,frame in tab_frames.items():
+            if key==tab:frame.pack(fill="x",padx=10,pady=(0,7))
+            else:frame.pack_forget()
+        for key,b in tab_buttons.items():b.configure(bg="#31564e" if key==tab else "#20343a",fg=ACCENT if key==tab else MUTED,highlightbackground=EDGE)
+        inspector.update_idletasks();inspector_size();inspector_canvas.yview_moveto(0)
+    for key in tab_frames:
+        b=btn(tab_bar,key,lambda key=key:show_tab(key));b.pack(side="left",fill="x",expand=True,padx=2,pady=2);tab_buttons[key]=b
+    action_tab=tab_frames["동작"];design_tab=tab_frames["디자인"]
     glyph=tk.StringVar(value="◇");icon_mode="auto";icon_choice=tk.StringVar();icon_key="";icon_tint="";icon_scale="normal"
-    icon_bar=tk.Frame(inspector,bg=PANEL);icon_bar.pack(fill="x",padx=10,pady=(0,4))
-    glyph_picker=ttk.Combobox(icon_bar,textvariable=icon_choice,state="readonly",width=22)
-    glyph_picker.pack(side="left",fill="x",expand=True)
-    btn(icon_bar,"아이콘 모음",lambda:open_icon_gallery(),True).pack(side="right",padx=(4,0))
-    icon_options={(label if symbol=="⏻" else f"{label}  {symbol}".rstrip()):(symbol,"glyph" if symbol else "auto") for label,symbol in ICONS}
-    def glyph_changed(_=None):
-        nonlocal icon_mode,icon_key
-        if icon_choice.get().startswith("모음 · "):
-            open_icon_gallery();return
-        symbol,mode_value=icon_options.get(icon_choice.get(),(glyph.get(),"glyph"))
-        icon_mode=mode_value;icon_key=""
-        if symbol:glyph.set(symbol)
-        apply_visual()
-    glyph_picker.bind("<<ComboboxSelected>>",glyph_changed)
+    image="";color="";img_label=tk.StringVar(value="기본");color_label=tk.StringVar(value="기본")
+    tiles=tk.Frame(design_tab,bg=PANEL);tiles.pack(fill="x",pady=(0,3))
+    from PIL import ImageTk
+    for i,(title,key,fn) in enumerate((("아이콘 모음","layout-grid",lambda:open_icon_gallery()),("PNG/GIF","image",lambda:choose_image()))):
+        b=btn(tiles,title,fn);b._deskpanel_photo=ImageTk.PhotoImage(icon_image(key,ACCENT,20),master=outer)
+        b.configure(compound="top",image=b._deskpanel_photo)
+        b.pack(side="left",fill="x",expand=True,padx=(0,3) if i==0 else (3,0),ipady=4)
+    status_row=tk.Frame(design_tab,bg=PANEL);status_row.pack(fill="x",pady=(0,4))
+    label(status_row,textvariable=icon_choice,color=MUTED,bg=PANEL,anchor="w").pack(side="left",fill="x",expand=True)
+    label(status_row,textvariable=img_label,color=MUTED,bg=PANEL).pack(side="left",padx=3)
+    btn(status_row,"제거",lambda:clear_image()).pack(side="right")
+    def refresh_icon_choice():
+        if icon_mode=="library" and icon_key in CATALOG:icon_choice.set(CATALOG[icon_key][0])
+        elif icon_mode=="glyph":icon_choice.set(next((n for n,s in ICONS if s==glyph.get()),"기존 아이콘")+"  "+glyph.get())
+        else:icon_choice.set("자동 아이콘")
     def open_icon_gallery():
         nonlocal icon_mode,icon_key,icon_tint,icon_scale,image
-        v=cell(selected);ids=v.get("ids") or [];fallback=action_icon(v,action_rows.get(ids[0],{}) if ids else {})
-        picked=choose_button_icon(outer,control.path.parent,icon_key,icon_tint,icon_scale,name.get(),color,fallback)
+        v=draft_button();ids=v.get("ids") or [];fallback=action_icon(v,action_rows.get(ids[0],{}) if ids else {})
+        picked=choose_button_icon(outer,control.path.parent,icon_key,icon_tint,icon_scale,name.get(),color,fallback,initial_glyph=glyph.get() if icon_mode=="glyph" else "")
         if not picked:return
         icon_mode,icon_key,icon_tint,icon_scale=picked;image=""
-        if icon_mode=="library":
-            choice="모음 · "+CATALOG[icon_key][0]
-            icon_options[choice]=(glyph.get(),"library");glyph_picker.configure(values=list(icon_options));icon_choice.set(choice)
-        else:icon_choice.set(next(k for k,(_,m) in icon_options.items() if m=="auto"))
-        apply_visual()
+        if icon_mode=="glyph":glyph.set(icon_key);icon_key=""
+        refresh_icon_choice()
+        img_label.set("기본");apply_visual()
 
-    tk.Frame(inspector,bg=EDGE,height=1).pack(fill="x",padx=10,pady=(4,5))
-    action_header=tk.Frame(inspector,bg=PANEL);action_header.pack(fill="x",padx=10)
-    label(action_header,"실행 동작 · 최대 5개",color=MUTED,bg=PANEL).pack(side="left")
-    add_action_btn=btn(action_header,"+",lambda:add_action());add_action_btn.pack(side="right")
-    action_list=tk.Frame(inspector,bg=PANEL);action_list.pack(fill="x",padx=10,pady=(0,2))
+    action_header=tk.Frame(action_tab,bg=PANEL);action_header.pack(fill="x",pady=(0,5))
+    label(action_header,"실행 동작",color=TEXT,bg=PANEL).pack(side="left")
+    action_count_text=tk.StringVar(value="1 / 5")
+    label(action_header,textvariable=action_count_text,color=MUTED,bg=PANEL).pack(side="right")
+    action_list=tk.Frame(action_tab,bg=PANEL);action_list.pack(fill="x",pady=(0,4))
     action_list.columnconfigure(0,weight=1)
     combos=[];action_frames=[];action_count=1
     for i in range(5):
         row=tk.Frame(action_list,bg=PANEL);row.grid(row=i,column=0,sticky="ew",pady=1)
-        row.columnconfigure(0,weight=1)
-        c=ttk.Combobox(row,state="readonly",width=20);c.grid(row=0,column=0,sticky="ew")
-        if i:btn(row,"−",lambda j=i:remove_action(j)).grid(row=0,column=1,padx=(4,0))
+        row.columnconfigure(1,weight=1)
+        label(row,str(i+1),color=MUTED,bg=PANEL).grid(row=0,column=0,padx=(0,5))
+        c=ttk.Combobox(row,state="readonly",width=12);c.grid(row=0,column=1,sticky="ew")
+        if i:btn(row,"−",lambda j=i:remove_action(j)).grid(row=0,column=2,padx=(4,0))
         combos.append(c);action_frames.append(row)
+    add_action_btn=btn(action_tab,"+ 실행 동작 추가",lambda:add_action());add_action_btn.pack(fill="x",pady=(1,5))
     def set_action_count(count):
         nonlocal action_count
         action_count=max(1,min(5,count))
@@ -692,6 +719,7 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
             if i<action_count:row.grid()
             else:row.grid_remove();combos[i].set("")
         add_action_btn.configure(state="normal" if action_count<5 else "disabled")
+        action_count_text.set(f"{action_count} / 5")
     def add_action():
         if action_count<5:
             set_action_count(action_count+1)
@@ -703,32 +731,49 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
     def has_open_action_row():
         return any(not c.get() for c in combos[1:action_count])
     set_action_count(1)
-    hold_row=tk.Frame(inspector,bg=PANEL);hold_row.pack(fill="x",padx=10,pady=(4,0))
-    label(hold_row,"길게 누르기",color=MUTED,bg=PANEL).pack(side="left")
-    hold_pick=ttk.Combobox(hold_row,state="readonly",width=20);hold_pick.pack(side="left",fill="x",expand=True,padx=5)
+    tk.Frame(action_tab,bg=EDGE,height=1).pack(fill="x",pady=(6,7))
+    label(action_tab,"길게 누르기",color=MUTED,bg=PANEL).pack(anchor="w",pady=(0,4))
+    hold_row=tk.Frame(action_tab,bg=PANEL);hold_row.pack(fill="x")
+    hold_pick=ttk.Combobox(hold_row,state="readonly",width=12);hold_pick.pack(side="left",fill="x",expand=True,padx=(0,5))
     btn(hold_row,"수동 지정",lambda:register_close()).pack(side="right")
-    file_row=tk.Frame(inspector,bg=PANEL);file_row.pack(fill="x",padx=10,pady=(6,2))
-    image="";color="";img_label=tk.StringVar(value="기본");color_label=tk.StringVar(value="기본")
-    btn(file_row,"PNG/GIF",lambda:choose_image()).pack(side="left")
-    btn(file_row,"제거",lambda:clear_image()).pack(side="left",padx=3)
-    label(file_row,color=MUTED,bg=PANEL,textvariable=img_label).pack(side="left")
-    colors=tk.Frame(inspector,bg=PANEL);colors.pack(fill="x",padx=10,pady=2)
+    tk.Frame(action_tab,bg=EDGE,height=1).pack(fill="x",pady=(9,7))
+    register_menu=tk.Menu(action_tab,tearoff=False,bg="#20343a",fg=TEXT,activebackground="#31564e",activeforeground=TEXT,relief="flat",borderwidth=1,font=(FONT,10))
+    for title,fn in (("프로그램 등록",lambda:register_direct()),("앱 이름 검색",lambda:register_app()),("단축키 등록",lambda:register_shortcut()),("웹사이트 등록",lambda:register_website()),("파일 등록",lambda:register_local("file")),("폴더 등록",lambda:register_local("folder"))):
+        register_menu.add_command(label=title,command=fn)
+    register_menu.add_separator()
+    register_menu.add_command(label="아이콘 일괄 적용",command=lambda:bulk_icons())
+    def show_register_menu():
+        try:register_menu.tk_popup(register_btn.winfo_rootx(),register_btn.winfo_rooty()+register_btn.winfo_height())
+        finally:register_menu.grab_release()
+    register_btn=btn(action_tab,"+ 새 동작 등록  ▾",show_register_menu);register_btn.pack(fill="x")
+    colors=tk.Frame(design_tab,bg=PANEL);colors.pack(fill="x",pady=(4,6))
     btn(colors,"배경색",lambda:choose_color()).pack(side="left")
-    btn(colors,"기본",lambda:clear_color()).pack(side="left",padx=3)
-    label(colors,color=MUTED,bg=PANEL,textvariable=color_label).pack(side="left")
-    edit_actions=tk.Frame(inspector,bg=PANEL);edit_actions.pack(fill="x",padx=10,pady=6)
-    btn(edit_actions,"버튼 적용",lambda:apply_button(),True).pack(side="left")
-    btn(edit_actions,"비우기",lambda:empty_slot()).pack(side="left",padx=3)
-    btn(edit_actions,"초기화",lambda:reset_slot()).pack(side="left")
-    tk.Frame(inspector,bg=EDGE,height=1).pack(fill="x",padx=10,pady=(2,5))
-    reg=tk.Frame(inspector,bg=PANEL);reg.pack(fill="x",padx=10,pady=(0,5))
-    for i,(t,fn) in enumerate((("프로그램 등록",lambda:register_direct()),("앱 이름 검색",lambda:register_app()),("단축키 등록",lambda:register_shortcut()),("아이콘 일괄 적용",lambda:bulk_icons()))):
-        reg.columnconfigure(i%2,weight=1,uniform="register")
-        btn(reg,t,fn).grid(row=i//2,column=i%2,sticky="ew",padx=2,pady=2)
-    webreg=tk.Frame(inspector,bg=PANEL);webreg.pack(fill="x",padx=10,pady=(0,5))
-    for i,(t,fn) in enumerate((("웹사이트 등록",lambda:register_website()),("파일 등록",lambda:register_local("file")),("폴더 등록",lambda:register_local("folder")))):
-        webreg.columnconfigure(i,weight=1,uniform="local")
-        btn(webreg,t,fn).grid(row=0,column=i,sticky="ew",padx=2)
+    btn(colors,"기본",lambda:clear_color()).pack(side="right")
+    color_swatch=tk.Button(colors,command=lambda:choose_color(),bg="#20373d",activebackground="#20373d",width=2,relief="flat",borderwidth=0,highlightthickness=1,highlightbackground=EDGE,cursor="hand2")
+    color_swatch.pack(side="right",padx=4,ipady=2)
+    label(colors,color=MUTED,bg=PANEL,textvariable=color_label).pack(side="right",padx=2)
+    tk.Frame(design_tab,bg=EDGE,height=1).pack(fill="x",pady=(2,7))
+    label(design_tab,"아이콘 색상",color=MUTED,bg=PANEL).pack(anchor="w")
+    swatches=tk.Frame(design_tab,bg=PANEL);swatches.pack(fill="x",pady=(5,7))
+    tint_buttons={}
+    for c in ("#92dec8","#ffffff","#b5ef86","#60a5fa","#eebd55","#f87171"):
+        b=tk.Button(swatches,bg=c,activebackground=c,command=lambda c=c:change_tint(c),width=1,relief="flat",borderwidth=0,highlightthickness=2,highlightbackground=EDGE,cursor="hand2")
+        b.pack(side="left",fill="x",expand=True,padx=2,ipady=5);tint_buttons[c]=b
+    custom_tint_btn=btn(swatches,"+",lambda:custom_icon_tint());custom_tint_btn.pack(side="right",padx=(3,0))
+    reset_tint_btn=btn(design_tab,"아이콘 색상 기본",lambda:change_tint(""));reset_tint_btn.pack(anchor="e",pady=(0,4))
+    label(design_tab,"아이콘 크기",color=MUTED,bg=PANEL).pack(anchor="w",pady=(1,4))
+    scales=tk.Frame(design_tab,bg=PANEL);scales.pack(fill="x")
+    scale_buttons={}
+    for k,t in (("small","작게"),("normal","보통"),("large","크게")):
+        b=btn(scales,t,lambda k=k:change_scale(k));b.pack(side="left",fill="x",expand=True,padx=1);scale_buttons[k]=b
+    # Keep the common controls visible regardless of content height/scroll position.
+    edit_actions=tk.Frame(inspector_host,bg=PANEL);edit_actions.grid(row=1,column=0,columnspan=2,sticky="ew",padx=10,pady=(5,8))
+    tk.Frame(edit_actions,bg=EDGE,height=1).pack(fill="x",pady=(0,7))
+    buttons=tk.Frame(edit_actions,bg=PANEL);buttons.pack(fill="x")
+    btn(buttons,"초기화",lambda:reset_slot()).pack(side="left")
+    btn(buttons,"비우기",lambda:empty_slot()).pack(side="left",padx=4)
+    btn(buttons,"적용",lambda:apply_button(),True).pack(side="left",fill="x",expand=True)
+    show_tab("동작")
     bind_inspector_wheel(inspector_host)
     btn(bar,"프리셋 추가",lambda:choose_preset()).pack(side="left",padx=4)
     footer=tk.Frame(outer,bg=BG);footer.grid(row=3,column=0,sticky="ew",pady=(8,0))
@@ -805,19 +850,14 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
         form_loading=True
         v=cell(selected) if mode.get()!="pet" else {"empty":True}
         name.set(v.get("label",""));glyph.set(v.get("icon","◇"));image=v.get("image","");color=v.get("color","");icon_mode=v.get("icon_mode","auto");icon_key=v.get("icon_key","");icon_tint=v.get("icon_tint","");icon_scale=v.get("icon_scale","normal")
-        opts=dict(icon_options)
-        if icon_mode=="glyph" and not any(symbol==glyph.get() and m=="glyph" for symbol,m in opts.values()):
-            opts["기존 아이콘  "+glyph.get()]=(glyph.get(),"glyph")
-        if icon_mode=="library" and icon_key in CATALOG:opts["모음 · "+CATALOG[icon_key][0]]=(glyph.get(),"library")
-        picked=next((k for k,(symbol,m) in opts.items() if m==icon_mode and (m=="auto" or symbol==glyph.get())),next(iter(opts)))
-        glyph_picker.configure(values=list(opts));icon_choice.set("모음 · "+CATALOG[icon_key][0] if icon_mode=="library" and icon_key in CATALOG else picked)
+        refresh_icon_choice()
         img_label.set("사용자 지정" if image else "웹사이트 자동" if v.get("ids") and action_rows.get(v["ids"][0],{}).get("kind")=="website" and icon_mode=="auto" else "프로그램 자동" if auto_image(v) else "기본");color_label.set(color or "기본")
         rev={val:key for key,val in actions.items()}
         ids=v.get("ids",[])
         for i,c in enumerate(combos):c.set(rev.get(ids[i],"") if i<len(ids) else "")
         set_action_count(len(ids))
         hold_pick.set("사용 안 함" if v.get("hold_disabled") else rev.get(v.get("hold_id"),"자동 닫기" if len(ids)==1 and auto_close_id(action_rows.get(ids[0],{})) else "사용 안 함"))
-        form_loading=False;saved_form=form_signature()
+        form_loading=False;saved_form=form_signature();refresh_design_controls();refresh_sample()
     def form_signature():return (name.get(),glyph.get(),tuple(c.get() for c in combos),image,color,icon_mode,icon_key,icon_tint,icon_scale,hold_pick.get())
     metric_host=None;metric_widgets=[];metric_key=()
     def refresh_preview_metrics():
@@ -846,6 +886,52 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
             if has_temp:text+="  "+(f"{temp:.0f}°C" if valid(temp) else "—")
             color="#ff817c" if valid(temp) and temp>=85 else "#ffd080" if (valid(temp) and temp>=75) or (pct is not None and pct>=80) else ACCENT
             reading.configure(text=text);fill.configure(bg=color);fill.place_configure(relwidth=(pct or 0)/100)
+    def render_button(key,v,icon_size=36):
+        empty=v.get("empty",False);ids=v.get("ids",[]);bg=v.get("color") or ("#442126" if ids and ids[0] in CONFIRM_POWER else "#20373d")
+        fg=TEXT
+        try:
+            if sum(int(bg[j:j+2],16)*w for j,w in ((1,.299),(3,.587),(5,.114)))>150: fg="#081316"
+        except ValueError:pass
+        text=("＋\n추가" if empty else f'{v.get("icon","◇")}\n{v.get("label","")}')
+        key.configure(text=text,bg=bg,fg=fg,image="")
+        key._deskpanel_photo=None
+        rendered_image=v.get("image") or auto_image(v)
+        power_kind=POWER[ids[0]][2] if ids and ids[0] in POWER and v.get("icon_mode")!="glyph" else ("shutdown" if v.get("icon")=="⏻" else "")
+        library_key=v.get("icon_key","") if v.get("icon_mode")=="library" else action_icon(v,action_rows.get(ids[0],{}) if ids else {})
+        if not rendered_image and not empty and library_key:
+            try:
+                from PIL import ImageTk
+                tint=v.get("icon_tint") or (fg if fg=="#081316" else DEFAULT_COLOR)
+                ph=ImageTk.PhotoImage(icon_image(library_key,tint,round(icon_size*SCALES.get(v.get("icon_scale","normal"),1))),master=outer);key._deskpanel_photo=ph
+                key.configure(image=ph,compound="top",text=v["label"])
+            except Exception:pass
+        elif not rendered_image and not empty and power_kind:
+            try:
+                from PIL import Image,ImageDraw,ImageTk
+                im=Image.new("RGBA",(64,64));pen=ImageDraw.Draw(im)
+                if power_kind=="restart":
+                    pen.arc((10,10,54,54),30,325,fill=fg,width=6)
+                    pen.line((54,8,54,24,39,24),fill=fg,width=6,joint="curve")
+                elif power_kind=="sleep":
+                    pen.ellipse((7,7,55,55),fill=fg);pen.ellipse((23,0,61,38),fill=(0,0,0,0))
+                elif power_kind=="lock":
+                    pen.rounded_rectangle((14,27,50,56),radius=4,outline=fg,width=5)
+                    pen.arc((21,7,43,42),180,360,fill=fg,width=5)
+                    pen.line((32,37,32,46),fill=fg,width=5)
+                else:
+                    pen.arc((10,10,54,54),-48,228,fill=fg,width=6)
+                    pen.line((32,4,32,31),fill=fg,width=6)
+                im=im.resize((34,34),Image.Resampling.LANCZOS)
+                ph=ImageTk.PhotoImage(im,master=outer);key._deskpanel_photo=ph
+                key.configure(image=ph,compound="top",text=v["label"])
+            except Exception:key.configure(text="전원\n"+v["label"])
+        if rendered_image and not empty:
+            try:
+                import io
+                from PIL import Image,ImageTk
+                im=Image.open(io.BytesIO(base64.b64decode(rendered_image.split(",",1)[1]))).convert("RGBA");im.thumbnail((40,40))
+                ph=ImageTk.PhotoImage(im,master=outer);key._deskpanel_photo=ph;key.configure(image=ph,compound="top",text=v["label"])
+            except Exception:pass
     def draw():
         nonlocal grid_buttons,photos,metric_host,metric_key,metric_widgets
         metric_host=None;metric_key=();metric_widgets=[]
@@ -872,51 +958,9 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
         for i in range(cols):grid.columnconfigure(i,weight=1,uniform="col")
         for i in range(3):grid.rowconfigure(i,weight=1,uniform="row")
         for i in range(cols*3):
-            v=cell(i);empty=v.get("empty",False);ids=v.get("ids",[]);bg=v.get("color") or ("#442126" if ids and ids[0] in CONFIRM_POWER else "#20373d")
-            fg=TEXT
-            try:
-                if sum(int(bg[j:j+2],16)*w for j,w in ((1,.299),(3,.587),(5,.114)))>150: fg="#081316"
-            except ValueError:pass
-            text=("＋\n추가" if empty else f'{v.get("icon","◇")}\n{v.get("label","")}')
-            key=tk.Label(grid,text=text,bg=bg,fg=fg,font=(FONT,10),wraplength=75,justify="center",
-                         highlightthickness=2,highlightbackground=ACCENT if i==selected else EDGE,cursor="hand2")
-            rendered_image=v.get("image") or auto_image(v)
-            power_kind=POWER[ids[0]][2] if ids and ids[0] in POWER and v.get("icon_mode")!="glyph" else ("shutdown" if v.get("icon")=="⏻" else "")
-            library_key=action_icon(v,action_rows.get(ids[0],{}) if ids else {})
-            if not rendered_image and not empty and library_key:
-                try:
-                    from PIL import ImageTk
-                    tint=v.get("icon_tint") or (fg if fg=="#081316" else DEFAULT_COLOR)
-                    ph=ImageTk.PhotoImage(icon_image(library_key,tint,round(36*SCALES.get(v.get("icon_scale","normal"),1))),master=outer);photos.append(ph)
-                    key.configure(image=ph,compound="top",text=v["label"])
-                except Exception:pass
-            elif not rendered_image and not empty and power_kind:
-                try:
-                    from PIL import Image,ImageDraw,ImageTk
-                    im=Image.new("RGBA",(64,64));pen=ImageDraw.Draw(im)
-                    if power_kind=="restart":
-                        pen.arc((10,10,54,54),30,325,fill=fg,width=6)
-                        pen.line((54,8,54,24,39,24),fill=fg,width=6,joint="curve")
-                    elif power_kind=="sleep":
-                        pen.ellipse((7,7,55,55),fill=fg);pen.ellipse((23,0,61,38),fill=(0,0,0,0))
-                    elif power_kind=="lock":
-                        pen.rounded_rectangle((14,27,50,56),radius=4,outline=fg,width=5)
-                        pen.arc((21,7,43,42),180,360,fill=fg,width=5)
-                        pen.line((32,37,32,46),fill=fg,width=5)
-                    else:
-                        pen.arc((10,10,54,54),-48,228,fill=fg,width=6)
-                        pen.line((32,4,32,31),fill=fg,width=6)
-                    im=im.resize((34,34),Image.Resampling.LANCZOS)
-                    ph=ImageTk.PhotoImage(im,master=outer);photos.append(ph)
-                    key.configure(image=ph,compound="top",text=v["label"])
-                except Exception:key.configure(text="전원\n"+v["label"])
-            if rendered_image and not empty:
-                try:
-                    import io
-                    from PIL import Image,ImageTk
-                    im=Image.open(io.BytesIO(base64.b64decode(rendered_image.split(",",1)[1]))).convert("RGBA");im.thumbnail((40,40))
-                    ph=ImageTk.PhotoImage(im,master=outer);photos.append(ph);key.configure(image=ph,compound="top",text=v["label"])
-                except Exception:pass
+            v=cell(i)
+            key=tk.Label(grid,font=(FONT,10),wraplength=75,justify="center",highlightthickness=2,highlightbackground=ACCENT if i==selected else EDGE,cursor="hand2")
+            render_button(key,v)
             key.grid(row=i//cols,column=i%cols,sticky="nsew",padx=2,pady=2)
             key.bind("<ButtonPress-1>",lambda e,j=i:press(j))
             key.bind("<ButtonRelease-1>",lambda e,j=i:release(e,j))
@@ -940,11 +984,11 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
             path=Path(p)
             if path.stat().st_size>65536:raise ValueError("64KB 이하")
             image=normalize_button({"ids":["mute"],"image":"data:image/"+path.suffix[1:].lower()+";base64,"+base64.b64encode(path.read_bytes()).decode()})["image"]
-            img_label.set("설정됨")
+            img_label.set("설정됨");apply_visual()
         except (OSError,ValueError) as e:messagebox.showerror("아이콘",str(e),parent=outer)
     def clear_image():
         nonlocal image
-        image="";primary_changed()
+        image="";primary_changed();apply_visual()
     def primary_changed(_=None):
         a=action_rows.get(actions.get(combos[0].get(),""),{})
         if not name.get().strip() and a:name.set(a["label"])
@@ -953,6 +997,7 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
         if a and icon_mode=="auto":
             glyph.set(a.get("icon","◇"))
         if not image:img_label.set("웹사이트 자동" if a.get("kind")=="website" and icon_mode=="auto" else "프로그램 자동" if a.get("icon_data") and icon_mode=="auto" else "기본")
+        if not form_loading:refresh_design_controls();refresh_sample()
     combos[0].bind("<<ComboboxSelected>>",primary_changed)
     def choose_color():
         nonlocal color
@@ -961,19 +1006,48 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
     def clear_color():
         nonlocal color
         color="";color_label.set("기본");apply_visual()
+    def draft_button():
+        ids=[actions[c.get()] for c in combos if c.get() in actions]
+        a=action_rows.get(ids[0],{}) if ids else {}
+        return {"label":name.get().strip() or a.get("label",""),"icon":a.get("icon","◇") if icon_mode=="auto" else glyph.get(),"ids":ids,"image":image,"color":color,"icon_mode":icon_mode,"icon_key":icon_key,"icon_tint":icon_tint,"icon_scale":icon_scale,"hold_id":actions.get(hold_pick.get(),""),"hold_disabled":hold_pick.get()=="사용 안 함"}
+    def refresh_design_controls():
+        color_swatch.configure(bg=color or "#20373d",activebackground=color or "#20373d")
+        a=action_rows.get(actions.get(combos[0].get(),""),{})
+        customizable=not (image or (icon_mode=="auto" and a.get("icon_data") and a.get("kind") not in ("file","folder"))) and icon_mode!="glyph"
+        for b in (custom_tint_btn,reset_tint_btn):b.configure(state="normal" if customizable else "disabled")
+        for c,b in tint_buttons.items():b.configure(highlightbackground=TEXT if c==(icon_tint or DEFAULT_COLOR) else EDGE,state="normal" if customizable else "disabled")
+        for k,b in scale_buttons.items():b.configure(bg="#31564e" if k==icon_scale else "#20343a",state="normal" if customizable else "disabled")
+    def refresh_sample(*_):
+        if form_loading:return
+        v=draft_button()
+        if mode.get()=="pet" or not(v["ids"] or v["label"] or v["image"] or v["icon_key"]):v={"empty":True}
+        render_button(sample,v)
     def apply_visual():
         if mode.get()=="pet":return
-        if any(c.get() in actions for c in combos):
-            apply_button()
-        elif selected<len(grid_buttons):
-            grid_buttons[selected].configure(bg=color or "#20373d")
-            note.set("동작 선택 후 저장 및 동기화")
+        refresh_design_controls();refresh_sample()
+        if selected<len(grid_buttons):
+            v=draft_button()
+            if v["ids"]:render_button(grid_buttons[selected],v)
+            else:grid_buttons[selected].configure(bg=color or "#20373d")
+        note.set("수정됨 · 저장 및 동기화 필요")
+    def change_tint(value):
+        nonlocal icon_tint
+        if image or icon_mode=="glyph":return
+        icon_tint=value;apply_visual()
+    def custom_icon_tint():
+        if image or icon_mode=="glyph":return
+        _,v=colorchooser.askcolor(icon_tint or DEFAULT_COLOR,parent=outer)
+        if v:change_tint(v.lower())
+    def change_scale(value):
+        nonlocal icon_scale
+        if image or icon_mode=="glyph":return
+        icon_scale=value;apply_visual()
     def apply_button():
         if mode.get()=="pet":return False
         ids=[actions[c.get()] for c in combos if c.get() in actions]
         if not ids:messagebox.showwarning("동작","동작을 선택하세요.",parent=outer);return False
         try:
-            v=normalize_button({"label":name.get().strip() or combos[0].get().split("  [")[0],"icon":action_rows.get(ids[0],{}).get("icon","◇") if icon_mode=="auto" else glyph.get(),"ids":ids,"image":image,"color":color,"icon_mode":icon_mode,"icon_key":icon_key,"icon_tint":icon_tint,"icon_scale":icon_scale,"hold_id":actions.get(hold_pick.get(),""),"hold_disabled":hold_pick.get()=="사용 안 함"})
+            v=normalize_button(draft_button())
             set_slot(getpage(),mode.get(),selected,v);mark();draw();return True
         except ValueError as e:messagebox.showerror("버튼",str(e),parent=outer);return False
     def empty_slot():
@@ -1151,7 +1225,7 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
                 win.destroy();mark();refresh_actions();refresh_pages();draw()
             except (OSError,ValueError) as e:messagebox.showerror("프리셋",str(e),parent=win)
         footer=ttk.Frame(win);footer.grid(row=5,column=0,sticky="ew",padx=12,pady=(6,12));footer.columnconfigure(0,weight=1);footer.columnconfigure(1,weight=1)
-        ttk.Button(footer,text="새 페이지 추가",command=add).grid(row=0,column=0,sticky="ew",padx=3,ipady=5)
+        ttk.Button(footer,text="새 페이지 추가",style="Accent.TButton",command=add).grid(row=0,column=0,sticky="ew",padx=3,ipady=5)
         ttk.Button(footer,text="취소",command=win.destroy).grid(row=0,column=1,sticky="ew",padx=3,ipady=5)
         size_preset_dialog(win,outer,360,preview);win.grab_set()
     def register_local(kind):
@@ -1162,7 +1236,7 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
         if not n:return
         try:
             aid=control.add(n,kind,path);image="";icon_mode="auto";glyph.set("▣")
-            icon_choice.set(next(k for k,(_,m) in icon_options.items() if m=="auto"))
+            refresh_icon_choice()
             select_registered(aid)
         except (OSError,ValueError) as e:messagebox.showerror("등록",str(e),parent=outer)
     def register_close():
@@ -1203,7 +1277,7 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
         try:
             aid=control.add(row[0],"website",row[1])
             image="";icon_mode="auto";glyph.set("◎")
-            icon_choice.set(next(k for k,(_,m) in icon_options.items() if m=="auto"))
+            refresh_icon_choice()
             select_registered(aid)
             note.set("웹사이트 등록 완료 · 저장 및 동기화")
         except (OSError,ValueError) as e:messagebox.showerror("등록",str(e),parent=outer)
@@ -1246,12 +1320,14 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
         query.trace_add("write",filter_apps);filter_apps()
         def register(path):
             if register_path(path,win):win.destroy()
-        ttk.Button(win,text="선택 등록",command=lambda:register(shown[view.curselection()[0]][1]) if view.curselection() else None).pack(pady=4)
+        ttk.Button(win,text="선택 등록",style="Accent.TButton",command=lambda:register(shown[view.curselection()[0]][1]) if view.curselection() else None).pack(pady=4)
         view.bind("<Double-Button-1>",lambda _:register(shown[view.curselection()[0]][1]) if view.curselection() else None)
         ttk.Button(win,text="바탕화면 / EXE·LNK 직접 선택",command=lambda:register(choose_program(win))).pack(pady=4)
         center_dialog(win,outer)
     picker.bind("<<ComboboxSelected>>",select_device);page_pick.bind("<<ComboboxSelected>>",select_page)
     # No device list reads while the window is hidden or the dashboard is updated.
+    name.trace_add("write",refresh_sample)
+    for c in combos[1:]:c.bind("<<ComboboxSelected>>",lambda _:refresh_sample())
     refresh_actions();refresh_pages();draw()
     def follow_app():
         nonlocal icon_state,records

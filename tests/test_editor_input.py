@@ -142,13 +142,21 @@ if os.name=="nt":
             assert len(combo_rows)==5
             def visible_actions():return [w for w in combo_rows if w.winfo_ismapped()]
             assert len(visible_actions())==1
-            plus=b("+")
+            plus=b("+ 실행 동작 추가")
             for n in range(2,6):
                 plus.invoke();root.update()
                 assert len(visible_actions())==n
             assert str(plus.cget("state"))=="disabled"
             for w,value in zip(combo_rows,("볼륨 업","음소거","다음 곡","볼륨 다운","재생 / 정지")):w.set(value)
+            # Tab switching must not clear edits or pending action rows.
+            b("디자인").invoke();root.update()
+            assert not visible_actions() and b("아이콘 모음").winfo_ismapped()
+            assert b("적용").winfo_ismapped()
+            b("동작").invoke();root.update()
+            assert len(visible_actions())==5 and [w.get() for w in combo_rows]==["볼륨 업","음소거","다음 곡","볼륨 다운","재생 / 정지"]
             root.geometry("1100x420");root.update()
+            assert b("적용").winfo_ismapped()
+            assert b("적용").winfo_rooty()+b("적용").winfo_height()<=root.winfo_rooty()+root.winfo_height()
             canvas=next(w for w in children(outer) if isinstance(w,tk.Canvas))
             canvas.yview_moveto(0);root.update()
             assert canvas.yview()[1]<1
@@ -178,11 +186,13 @@ if os.name=="nt":
             assert len(visible_actions())==1
             root.geometry("1100x650");root.update()
             print("PASS closed combo wheel guard, inspector scrolling, expandable ordered actions and reset")
+            b("디자인").invoke();root.update()
             with patch("deskpanel_studio.colorchooser.askcolor",return_value=((51,102,153),"#336699")):b("배경색").invoke()
             root.update()
             assert any(isinstance(w,tk.Label) and "볼륨 업" in w.cget("text") and w.cget("bg")=="#336699" for w in children(outer))
-            glyph=next(w for w in children(outer) if isinstance(w,ttk.Combobox) and any(str(v).startswith("기본 / 프로그램 자동") for v in w["values"]))
-            glyph.set("별  ★");glyph.event_generate("<<ComboboxSelected>>");root.update()
+            assert not any(isinstance(w,ttk.Combobox) and any(str(v).startswith("기본 / 프로그램 자동") for v in w["values"]) for w in children(outer))
+            with patch("deskpanel_studio.choose_button_icon",return_value=("glyph","★","","normal")):
+                b("아이콘 모음").invoke();root.update()
             assert any(isinstance(w,tk.Label) and "★" in w.cget("text") and "볼륨 업" in w.cget("text") for w in children(outer))
             b("저장 및 동기화").invoke();root.update()
             row=layouts.get(did)["layout"]["pages"][0]["hybrid"][0]
@@ -191,7 +201,9 @@ if os.name=="nt":
             b("기본").invoke();b("저장 및 동기화").invoke()
             row=layouts.get(did)["layout"]["pages"][0]["hybrid"][0]
             assert row["color"]=="" and row["icon"]=="★"
-            glyph.set("전원");glyph.event_generate("<<ComboboxSelected>>");root.update()
+            with patch("deskpanel_studio.choose_button_icon",return_value=("glyph","⏻","","normal")) as picker:
+                b("아이콘 모음").invoke();root.update()
+                assert picker.call_args.kwargs["initial_glyph"]=="★"
             assert any(isinstance(w,tk.Label) and w.cget("text")=="볼륨 업" and w.cget("image") for w in children(outer))
             b("저장 및 동기화").invoke()
             assert layouts.get(did)["layout"]["pages"][0]["hybrid"][0]["icon"]=="⏻"
@@ -201,6 +213,10 @@ if os.name=="nt":
             icon_row=layouts.get(did)["layout"]["pages"][0]["hybrid"][0]
             assert icon_row["icon_mode"]=="library" and icon_row["icon_key"]=="star",icon_row
             assert icon_row["icon_tint"]=="#f87171" and icon_row["icon_scale"]=="large",icon_row
+            b("작게").invoke();root.update()
+            b("저장 및 동기화").invoke();root.update()
+            assert layouts.get(did)["layout"]["pages"][0]["hybrid"][0]["icon_scale"]=="small"
+            b("동작").invoke();root.update()
             auto=next(w for w in children(outer) if isinstance(w,ttk.Checkbutton) and w.cget("text")=="자동 프로필 전환")
             auto.invoke();b("저장 및 동기화").invoke();root.update()
             assert layouts.get(did)["layout"]["auto_profile"] is False
@@ -246,6 +262,22 @@ if os.name=="nt":
             picked=choose_button_icon(outer,tmp,preview_name="다운로드")
             assert not errors,errors
             assert picked and picked[:2]==("library","download"),picked
+            def interact_glyph_gallery():
+                win=next((w for w in children(outer) if isinstance(w,tk.Toplevel) and w.title()=="아이콘 모음"),None)
+                try:
+                    assert win is not None
+                    next(w for w in children(win) if isinstance(w,tk.Button) and w.cget("text")=="문자").invoke()
+                    search=next(w for w in children(win) if type(w)==tk.Entry)
+                    search.insert(0,"별")
+                    next(w for w in children(win) if isinstance(w,tk.Button) and w.cget("text")=="★\n별").invoke()
+                    next(w for w in children(win) if isinstance(w,tk.Button) and w.cget("text")=="선택 적용").invoke()
+                except BaseException as exc:
+                    errors.append(exc)
+                    if win and win.winfo_exists():win.destroy()
+            root.after(220,interact_glyph_gallery)
+            picked=choose_button_icon(outer,tmp,preview_name="별")
+            assert not errors,errors
+            assert picked==("glyph","★","","normal"),picked
             def cancel_dialog():
                 win=next(w for w in children(root) if isinstance(w,tk.Toplevel) and w.title()=="테스트 확인")
                 next(w for w in children(win) if isinstance(w,tk.Button) and w.cget("text")=="취소").invoke()
@@ -275,7 +307,8 @@ if os.name=="nt":
             # Register website on the real editor and persist the selected browser/mode.
             control.favicon_extractor=lambda _:icon
             with patch("deskpanel_studio.choose_website",return_value=("유튜브",{"url":"https://youtube.com","browser":"whale","open_mode":"window"})):
-                b("웹사이트 등록").invoke()
+                menu=next(w for w in children(outer) if isinstance(w,tk.Menu) and w.index("end") is not None and any(w.type(i)=="command" and w.entrycget(i,"label")=="웹사이트 등록" for i in range(w.index("end")+1)))
+                menu.invoke(next(i for i in range(menu.index("end")+1) if menu.type(i)=="command" and menu.entrycget(i,"label")=="웹사이트 등록"))
             control.fill_icons(wait=True)
             b("저장 및 동기화").invoke();root.update()
             webid=layouts.get(did)["layout"]["pages"][0]["hybrid"][0]["ids"][0]

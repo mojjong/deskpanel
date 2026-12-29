@@ -3,7 +3,7 @@ import os
 import tkinter as tk
 from tkinter import ttk, scrolledtext
 
-BG="#101c21"; PANEL="#17282e"; FIELD="#20343a"; EDGE="#36534f"; TEXT="#eaf6f4"; MUTED="#9eb7ba"; ACCENT="#80e7cc"; FONT="Segoe UI"
+BG="#101c21"; PANEL="#17282e"; FIELD="#20343a"; EDGE="#38535c"; TEXT="#eaf6f4"; MUTED="#9eb7ba"; ACCENT="#92dec8"; FONT="Segoe UI"
 
 def centered_bounds(area, width, height):
     left, top, right, bottom = area
@@ -75,11 +75,13 @@ def configure_theme(parent):
     st.configure(".",background=BG,foreground=TEXT,font=(FONT,10),bordercolor=EDGE,lightcolor=EDGE,darkcolor=EDGE,troughcolor=BG)
     st.configure("TLabel",background=BG,foreground=TEXT)
     st.configure("TFrame",background=BG)
-    st.configure("TButton",background=FIELD,foreground=TEXT,padding=(8,4),borderwidth=1,relief="flat")
-    st.map("TButton",background=[("pressed","#31564e"),("active","#29484b")],foreground=[("disabled","#72878c")])
+    st.configure("TButton",background=FIELD,foreground=TEXT,padding=(8,4),borderwidth=1,relief="flat",bordercolor=EDGE,lightcolor=EDGE,darkcolor=EDGE,focuscolor=ACCENT)
+    st.map("TButton",background=[("disabled",PANEL),("pressed","#31564e"),("active","#29484b")],foreground=[("disabled","#72878c")],bordercolor=[("focus",ACCENT),("active","#59767c")])
+    st.configure("Accent.TButton",background=ACCENT,foreground=BG,font=(FONT,10,"bold"),bordercolor=ACCENT,lightcolor=ACCENT,darkcolor=ACCENT)
+    st.map("Accent.TButton",background=[("disabled",PANEL),("pressed","#70c4ae"),("active","#a6efdd")],foreground=[("disabled","#72878c"),("!disabled",BG)])
     st.configure("TEntry",fieldbackground=FIELD,foreground=TEXT,insertcolor=TEXT,selectbackground="#31564e",selectforeground=TEXT,padding=3)
-    st.configure("TCombobox",fieldbackground=FIELD,background=FIELD,foreground=TEXT,arrowcolor=MUTED,selectbackground="#31564e",selectforeground=TEXT,padding=3)
-    st.map("TCombobox",fieldbackground=[("readonly",FIELD),("disabled",PANEL)],foreground=[("readonly",TEXT),("disabled","#72878c")],selectbackground=[("readonly",FIELD)],selectforeground=[("readonly",TEXT)])
+    st.configure("TCombobox",fieldbackground=FIELD,background=FIELD,foreground=TEXT,arrowcolor=MUTED,selectbackground="#31564e",selectforeground=TEXT,padding=(7,4),bordercolor=EDGE,lightcolor=EDGE,darkcolor=EDGE,arrowsize=13,relief="flat")
+    st.map("TCombobox",fieldbackground=[("readonly",FIELD),("disabled",PANEL)],foreground=[("readonly",TEXT),("disabled","#72878c")],selectbackground=[("readonly",FIELD)],selectforeground=[("readonly",TEXT)],bordercolor=[("focus",ACCENT),("active","#59767c")],background=[("disabled",PANEL),("active","#29484b")],arrowcolor=[("disabled","#72878c"),("active",ACCENT)])
     st.configure("TCheckbutton",background=BG,foreground=TEXT,indicatorbackground=FIELD)
     st.configure("TRadiobutton",background=BG,foreground=TEXT,indicatorbackground=FIELD)
     st.map("TCheckbutton",background=[("active",BG)],foreground=[("active",TEXT)])
@@ -112,9 +114,9 @@ def popup(parent):
 
 def action_button(parent,text,command,primary=False,**kwargs):
     opts=dict(text=text,command=command,bg=ACCENT if primary else FIELD,fg=BG if primary else TEXT,
-              activebackground="#a6efdd" if primary else "#31564e",activeforeground=BG if primary else TEXT,
+              activebackground="#a6efdd" if primary else "#29484b",activeforeground=BG if primary else TEXT,
               disabledforeground="#70868a",relief="flat",borderwidth=0,highlightthickness=1,
-              highlightbackground=ACCENT if primary else EDGE,highlightcolor=ACCENT,padx=10,pady=6,cursor="hand2",font=(FONT,10))
+              highlightbackground=ACCENT if primary else EDGE,highlightcolor=ACCENT,padx=10,pady=6,cursor="hand2",font=(FONT,10,"bold" if primary else "normal"))
     opts.update(kwargs)
     return tk.Button(parent,**opts)
 

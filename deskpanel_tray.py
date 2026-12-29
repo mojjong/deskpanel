@@ -225,7 +225,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
                 refresh_peers()
                 messagebox.showinfo("PC 제어","권한 저장 완료",parent=win)
             except Exception as e: messagebox.showerror("PC 제어",str(e),parent=win)
-        ttk.Button(win,text="기기 승인 저장",command=save_control).pack(anchor="w",padx=14,pady=7)
+        ttk.Button(win,text="기기 승인 저장",style="Accent.TButton",command=save_control).pack(anchor="w",padx=14,pady=7)
         ttk.Separator(win).pack(fill="x",padx=14,pady=4)
         ttk.Label(win,text="PC에서 승인한 사용자 동작",font=("Segoe UI",12,"bold")).pack(anchor="w",padx=14,pady=5)
         acts=tk.Listbox(win,height=6,exportselection=False);acts.pack(fill="both",expand=True,padx=14,pady=4)
@@ -326,7 +326,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         redraw()
         def copy():
             win.clipboard_clear(); win.clipboard_append(selected.get())
-        ttk.Button(win,text="웹 주소 복사",command=copy).pack(pady=6)
+        ttk.Button(win,text="웹 주소 복사",style="Accent.TButton",command=copy).pack(pady=6)
         def refresh():
             new=pair_urls()
             picker.configure(values=new)
@@ -502,7 +502,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
             win.destroy()
         footer=ttk.Frame(win);footer.pack(pady=12)
         ttk.Button(footer,text="모두 자동 표시",command=lambda:save_selection(None)).pack(side="left",padx=4)
-        ttk.Button(footer,text="선택 적용",command=lambda:save_selection([gid for gid,var in checks if var.get()])).pack(side="left",padx=4)
+        ttk.Button(footer,text="선택 적용",style="Accent.TButton",command=lambda:save_selection([gid for gid,var in checks if var.get()])).pack(side="left",padx=4)
         ttk.Button(footer,text="취소",command=win.destroy).pack(side="left",padx=4)
         center_dialog(win,root);win.grab_set()
 

@@ -2,13 +2,14 @@
 import math
 import tkinter as tk
 from tkinter import ttk
+from deskpanel_dialog import action_button, configure_theme
 
 BG = "#101c21"
 PANEL = "#17282e"
 EDGE = "#29424a"
 TEXT = "#eaf6f4"
 MUTED = "#9eb7ba"
-ACCENT = "#80e7cc"
+ACCENT = "#92dec8"
 FONT = "Segoe UI"
 
 
@@ -42,6 +43,7 @@ def gpu_inventory(gpus, fallback):
 def build_dashboard(root, version, image, *, show_pair, check_update, toggle_auto,
                     toggle_startup, setup_permission, setup_driver, remove_permission,
                     show_logs, show_control, quit_agent, hide, can_update, can_startup, layouts=None, control=None, devices=lambda:[], setup_firewall=None, show_gpu_settings=None):
+    configure_theme(root)
     root.title("DeskPanel Studio")
     root.configure(bg=BG)
     root.geometry("1120x700")
@@ -55,11 +57,7 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
         return tk.Label(parent, text=text, fg=color, bg=bg, font=(FONT, size, "bold" if bold else "normal"), **kw)
 
     def button(parent, text, command, primary=False, enabled=True):
-        return tk.Button(parent, text=text, command=command, fg=BG if primary else TEXT,
-                         bg=ACCENT if primary else "#243b42", activebackground="#b1f3e1" if primary else "#38545b",
-                         activeforeground=BG if primary else TEXT, disabledforeground="#829397",
-                         font=(FONT, 10, "bold" if primary else "normal"), relief="flat", borderwidth=0,
-                         padx=12, pady=7, cursor="hand2", state="normal" if enabled else "disabled")
+        return action_button(parent,text,command,primary,padx=12,pady=6,state="normal" if enabled else "disabled")
 
     header=tk.Frame(root,bg=BG)
     header.grid(row=0,column=0,sticky="ew",padx=22,pady=(18,12))
@@ -85,7 +83,7 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
     body.grid(row=0,column=0,sticky="nsew")
     editor=None; refresh_editor=lambda:None; nav_buttons={};preview_snapshot=None
     def switch(view):
-        for name,b in nav_buttons.items():b.configure(bg="#34564c" if name==view else "#243b42")
+        for name,b in nav_buttons.items():b.configure(bg="#31564e" if name==view else "#20343a",fg=ACCENT if name==view else TEXT)
         if view=="editor" and editor is not None:
             editor.tkraise();refresh_editor()
         else:body.tkraise()

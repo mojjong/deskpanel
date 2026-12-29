@@ -15,6 +15,44 @@ def main():
             page.goto((ROOT/'index.html').as_uri())
             page.wait_for_function("window.deskpanel !== undefined")
             page.add_script_tag(path=str(NATIVE))
+            # Battery is device-local and remains between PC status and settings.
+            for mode in ("pet", "hybrid", "control"):
+                page.evaluate("(mode)=>window.deskpanel.setView(mode)", mode)
+                for level, state, expected in [
+                    (78, "charging", "78%"), (100, "full", "100%"),
+                    (80, "plugged", "80%"), (12, "discharging", "12%"),
+                    (0, "discharging", "0%"), (None, "unknown", "--%")
+                ]:
+                    page.evaluate("([level,state])=>window.deskpanelNativeBattery(level,state)", [level,state])
+                    battery = page.locator("#nativeBattery")
+                    assert battery.locator(".battery-percent").text_content() == expected
+                    assert battery.get_attribute("data-state") == state
+                    assert battery.locator(".battery-shell,.battery-fill").count() == 0
+                    assert battery.locator(".battery-state").evaluate("e=>getComputedStyle(e).visibility") == ("visible" if state in ("charging","full","plugged") else "hidden")
+                    # Stress longest connection label, at each supported display size.
+                    geometry = page.evaluate("""() => {
+                        const status = document.getElementById('modeLive');
+                        status.textContent = 'Wi-Fi LIVE';
+                        const rect = s => document.querySelector(s).getBoundingClientRect();
+                        return { tabs:rect('.mode-tabs').right, live:rect('#modeLive').left,
+                            liveRight:rect('#modeLive').right, battery:rect('#nativeBattery').left,
+                            batteryRight:rect('#nativeBattery').right, settings:rect('#cornerBtn').left };
+                    }""")
+                    assert geometry["tabs"] <= geometry["live"], geometry
+                    assert geometry["liveRight"] <= geometry["battery"], geometry
+                    assert geometry["batteryRight"] <= geometry["settings"], geometry
+                if mode != "pet":
+                    footer = page.evaluate("""() => {
+                        const rect = s => document.querySelector(s).getBoundingClientRect();
+                        const deck=rect('.deck'),grid=rect('.deck-grid'),bar=rect('.deck-footer'),dots=rect('#deckPages');
+                        return {deckTop:deck.top,gridTop:grid.top,gridBottom:grid.bottom,barTop:bar.top,
+                            barBottom:bar.bottom,deckBottom:deck.bottom,centerDiff:Math.abs((dots.left+dots.right-deck.left-deck.right)/2)};
+                    }""")
+                    assert 0 <= footer["gridTop"] - footer["deckTop"] <= 5, footer
+                    assert footer["gridBottom"] <= footer["barTop"] and footer["barBottom"] <= footer["deckBottom"], footer
+                    assert footer["centerDiff"] <= 1, footer
+            page.evaluate("window.deskpanel.setView('pet')")
+            page.evaluate("window.deskpanelNativeBattery(78,'charging')")
             page.evaluate("window.deskpanelUpdateVersion('0.5.0-beta.32','')")
             assert page.locator("#nativeUpdateVersion").text_content()=="현재 버전 0.5.0-beta.32"
             page.evaluate("window.deskpanelUpdateVersion('0.5.0-beta.32','v0.5.0-beta.33')")

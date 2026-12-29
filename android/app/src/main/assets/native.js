@@ -50,10 +50,47 @@
     'body.native-app #nativeWeather .weather-condition{grid-row:2}',
     'body.native-app .screen>.live[data-view=pet] #nativeWeather strong{font-size:clamp(24px,min(4.6vw,10vh),58px)}',
     'body.native-app .screen .corner{top:0;right:4px}',
+    'body.native-app .mode-side{gap:clamp(4px,.85vw,8px);flex:none;white-space:nowrap}',
+    'body.native-app #nativeBattery{display:inline-flex;align-items:center;gap:4px;flex:none;min-width:0;color:#b3c9bd;font-variant-numeric:tabular-nums}',
+    'body.native-app #nativeBattery[data-state=charging],body.native-app #nativeBattery[data-state=full]{color:#80e7ae}',
+    'body.native-app #nativeBattery[data-state=plugged]{color:#ffb783}',
+    'body.native-app #nativeBattery[data-low=true][data-state=discharging]{color:#ff8c82}',
+    'body.native-app #nativeBattery .battery-percent{min-width:4ch;text-align:right}',
+    'body.native-app #nativeBattery .battery-state{display:block;visibility:hidden;width:8px;height:11px;flex:none;background:currentColor}',
+    'body.native-app #nativeBattery[data-state=charging] .battery-state{visibility:visible;clip-path:polygon(55% 0,0 55%,43% 55%,30% 100%,100% 38%,58% 38%)}',
+    'body.native-app #nativeBattery[data-state=full] .battery-state{visibility:visible;clip-path:polygon(0 48%,20% 34%,40% 57%,83% 11%,100% 27%,40% 88%)}',
+    'body.native-app #nativeBattery[data-state=plugged] .battery-state{visibility:visible;height:8px;background:linear-gradient(90deg,currentColor 0 34%,transparent 34% 66%,currentColor 66% 100%)}',
+    '@media(max-width:520px){body.native-app .mode-head{gap:3px;padding-left:5px;padding-right:5px}body.native-app .mode-tabs button{padding-left:5px;padding-right:5px}body.native-app #nativeBattery{gap:2px}}',
+    '@media(max-width:400px){body.native-app .mode-brand{display:none}}',
     '@media(max-height:330px) and (orientation:landscape){body.native-app .panel{padding-top:24px;padding-bottom:6px;gap:3px}body.native-app .clock{font-size:clamp(36px,min(11.8vw,25vh),100px)}body.native-app .date-line{font-size:clamp(11px,4vh,14px)}body.native-app #nativeWeather strong{font-size:clamp(23px,min(5vw,11.8vh),40px)}body.native-app #pcStatus .pc-ram-row{padding:3px 8px}}',
     '@media(max-height:330px) and (orientation:landscape){body.native-app .screen>.live[data-view=pet] .clock{font-size:clamp(36px,min(11vw,21.5vh),100px)}body.native-app .screen>.live[data-view=pet] .panel{padding-top:2px;padding-bottom:2px;gap:2px}body.native-app .screen>.live[data-view=pet] .strip-cell{padding-top:2px;padding-bottom:2px}}'
   ].join('\n');
   document.head.appendChild(style);
+  // Device battery is local to Android, independent of PC pairing/metrics.
+  var battery = document.createElement('span');
+  battery.id = 'nativeBattery';
+  battery.setAttribute('role','img'); // Expose the combined percent and charging state as one accessible label.
+  var batteryPercent = document.createElement('span');
+  batteryPercent.className = 'battery-percent';
+  var batteryState = document.createElement('span');
+  batteryState.className = 'battery-state';
+  battery.appendChild(batteryPercent);
+  battery.appendChild(batteryState);
+  var side = document.querySelector('.mode-side');
+  if (side) side.appendChild(battery);
+  window.deskpanelNativeBattery = function (percent, state) {
+    var valid = typeof percent === 'number' && Number.isFinite(percent) && percent >= 0 && percent <= 100;
+    var states = {charging:'충전 중',full:'충전 완료',plugged:'전원 연결 · 충전 중 아님',discharging:'충전 안 함',unknown:'상태 확인 불가'};
+    state = valid && Object.prototype.hasOwnProperty.call(states,state) ? state : 'unknown';
+    var n = valid ? Math.round(percent) : null;
+    battery.dataset.state = state;
+    battery.dataset.low = String(n !== null && n <= 15);
+    batteryPercent.textContent = n === null ? '--%' : n + '%';
+    var label = '기기 배터리 ' + (n === null ? '잔량 확인 불가' : n + '%') + ' · ' + states[state];
+    battery.setAttribute('aria-label',label);
+    battery.title = label;
+  };
+  window.deskpanelNativeBattery(null,'unknown');
   var clockWrap = document.querySelector('.clock-wrap');
   clockWrap.classList.add('weather-off');
   var weather = document.createElement('button');

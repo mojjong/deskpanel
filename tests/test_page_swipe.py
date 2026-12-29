@@ -44,22 +44,30 @@ def main():
         for mode in ("hybrid","control"):
             page.evaluate("mode=>window.deskpanel.setView(mode)",mode)
             swipe(-110)
-            assert page.locator("#deckPage").inner_text()=="Two 2/2"
+            assert page.locator("#deckPages [aria-current=page]").get_attribute("data-index")=="1"
             assert key.evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(255, 204, 51)"
             assert key.locator('svg[data-deck-glyph="power"] path').count()==1
             assert key.locator('svg[data-deck-glyph="power"]').bounding_box()["width"]>10
             assert key.locator(".deck-icon").inner_text()==""
             swipe(-110)  # last page clamps
-            assert page.locator("#deckPage").inner_text()=="Two 2/2"
+            assert page.locator("#deckPages [aria-current=page]").get_attribute("data-index")=="1"
             swipe(110)
-            assert page.locator("#deckPage").inner_text()=="Icons 1/2"
+            assert page.locator("#deckPages [aria-current=page]").get_attribute("data-index")=="0"
             assert page.evaluate("window.__runs")==0
+        # The relocated markers can be tapped without executing a control action.
+        assert page.locator("#deckPage,#deckPrev,#deckNext,.deck-toolbar").count()==0
+        assert page.locator("#deckPages [data-default=true]").get_attribute("data-index")=="0"
+        page.locator("#deckPages button").nth(1).tap()
+        assert page.locator("#deckPages [aria-current=page]").get_attribute("data-index")=="1"
+        page.locator("#deckPages [data-default=true]").tap()
+        assert page.locator("#deckPages [aria-current=page]").get_attribute("data-index")=="0"
+        assert page.evaluate("window.__runs")==0
         # A subsequent genuine tap must not be blocked by the prior gesture.
         key.tap();page.clock.run_for(200)
         assert page.evaluate("window.__runs")==1
         assert page.locator("#deckEdit,#deckEditor,#deckAutoProfile").count()==0
         page.evaluate("window.deskpanel.setPro(false)");swipe(-110)
-        assert page.locator("#deckPage").inner_text()=="기본"
+        assert page.locator("#deckPages button").count()==1 and page.locator("#deckPages [aria-current=page][data-default=true]").count()==1
         assert page.evaluate("window.__runs")==1
         print("PASS touch page switching in both modes, bounds, tap safety, colors, glyph override and FREE/read-only gating")
         # New touch session: profile follows foreground, PC disables switching,
@@ -79,23 +87,25 @@ def main():
         page.clock.install();page.goto((ROOT/"index.html").as_uri())
         page.evaluate("window.deskpanel.setSource('live');window.deskpanel.setView('hybrid')")
         page.clock.run_for(5500)
-        assert page.locator("#deckPage").inner_text()=="Icons 1/2"
+        assert page.locator("#deckPages [aria-current=page]").get_attribute("data-index")=="0"
+        assert page.locator("#deckPages [data-default=true]").get_attribute("data-index")=="1"
+        assert page.locator("#deckPages [aria-current=page][data-default=true]").count()==0
         page.evaluate("window.__fg='code.exe'");page.clock.run_for(4500)
-        assert page.locator("#deckPage").inner_text()=="Two 2/2"
+        assert page.locator("#deckPages [aria-current=page]").get_attribute("data-index")=="1"
         page.evaluate("window.__server.layout.auto_profile=false;window.__server.revision++")
         page.clock.run_for(4500)
         page.evaluate("window.__fg='excel.exe'");page.clock.run_for(4500)
-        assert page.locator("#deckPage").inner_text()=="Two 2/2"
+        assert page.locator("#deckPages [aria-current=page]").get_attribute("data-index")=="1"
         page.evaluate("window.__server.layout.auto_profile=true;window.__server.revision++");page.clock.run_for(8500)
-        assert page.locator("#deckPage").inner_text()=="Icons 1/2"
+        assert page.locator("#deckPages [aria-current=page]").get_attribute("data-index")=="0"
         page.evaluate("window.__fg='explorer.exe'");page.clock.run_for(4500)
-        assert page.locator("#deckPage").inner_text()=="Two 2/2"
+        assert page.locator("#deckPages [aria-current=page]").get_attribute("data-index")=="1"
         page.evaluate("window.__fg='excel.exe'");page.clock.run_for(4500)
-        assert page.locator("#deckPage").inner_text()=="Icons 1/2"
+        assert page.locator("#deckPages [aria-current=page]").get_attribute("data-index")=="0"
         page.evaluate("window.__fg=''");page.clock.run_for(4500)
-        assert page.locator("#deckPage").inner_text()=="Two 2/2"
+        assert page.locator("#deckPages [aria-current=page]").get_attribute("data-index")=="1"
         page.evaluate("window.__fg='excel.exe'");page.clock.run_for(4500)
-        assert page.locator("#deckPage").inner_text()=="Icons 1/2"
+        assert page.locator("#deckPages [aria-current=page]").get_attribute("data-index")=="0"
         key=page.locator(".deck-key").first
         assert key.locator(".deck-hold-indicator").inner_text()=="길게"
         assert key.is_enabled()
@@ -121,6 +131,7 @@ def main():
         page.evaluate("window.__closeError=false;delete window.__server.layout.pages[0].hybrid[0].hold_id;window.__server.revision++")
         page.clock.run_for(4500)
         assert key.get_attribute("data-hold")=="close_custom_0123456789abcdef"
+        box=key.bounding_box();x=box["x"]+box["width"]/2;y=box["y"]+box["height"]/2
         cdp.send("Input.dispatchTouchEvent",{"type":"touchStart","touchPoints":[{"x":x,"y":y,"id":1}]})
         page.clock.run_for(800)
         cdp.send("Input.dispatchTouchEvent",{"type":"touchEnd","touchPoints":[]})

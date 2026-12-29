@@ -4,10 +4,13 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
 import android.os.Build
+import android.os.BatteryManager
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
@@ -26,6 +29,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.webkit.WebViewAssetLoader
+import androidx.core.content.ContextCompat
 import com.google.zxing.integration.android.IntentIntegrator
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
@@ -67,6 +71,62 @@ class MainActivity : Activity() {
     private var setupStatus: TextView? = null
     private var pendingPairLink: String? = null
     private var resumed = false
+    private var batteryRegistered = false
+    private var batteryLevel: Int? = null
+    private var batteryState = "unknown"
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_BATTERY_CHANGED) readBattery(intent)
+        }
+    }
+
+    private fun readBattery(intent: Intent) {
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        val present = intent.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true)
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN)
+        val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+        val percent = if (present && level >= 0 && scale > 0 && level <= scale)
+            ((level.toLong() * 100 + scale / 2) / scale).toInt() else null
+        val state = when {
+            percent == null -> "unknown"
+            status == BatteryManager.BATTERY_STATUS_CHARGING -> "charging"
+            plugged && status == BatteryManager.BATTERY_STATUS_FULL -> "full"
+            plugged -> "plugged"
+            else -> "discharging"
+        }
+        if (batteryLevel == percent && batteryState == state) return
+        batteryLevel = percent
+        batteryState = state
+        publishBattery()
+    }
+
+    private fun publishBattery() {
+        if (pageReady && !isFinishing && !isDestroyed)
+            web.evaluateJavascript(
+                "window.deskpanelNativeBattery && window.deskpanelNativeBattery(${batteryLevel ?: "null"}, ${JSONObject.quote(batteryState)})", null
+            )
+    }
+
+    private fun startBattery() {
+        if (batteryRegistered) return
+        try {
+            val sticky = ContextCompat.registerReceiver(this, batteryReceiver,
+                IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+            batteryRegistered = true
+            sticky?.let(::readBattery)
+        } catch (_: RuntimeException) {
+            batteryLevel = null
+            batteryState = "unknown"
+            publishBattery()
+        }
+    }
+
+    private fun stopBattery() {
+        if (!batteryRegistered) return
+        batteryRegistered = false
+        try { unregisterReceiver(batteryReceiver) } catch (_: IllegalArgumentException) { }
+    }
     private val weatherDelegate = lazy {
         WeatherController(this) { city, temp, condition, stale ->
             if (pageReady && !isFinishing && !isDestroyed) {
@@ -153,6 +213,7 @@ class MainActivity : Activity() {
                 web.evaluateJavascript(nativeScript) {
                     if (isFinishing || isDestroyed) return@evaluateJavascript
                     pageReady = true
+                    publishBattery()
                     if (resumed) weather.start()
                     updatePage(reloadMode)
                     reloadMode = ""
@@ -687,6 +748,8 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        startBattery()
+        publishBattery()
         routeListener.start()
         if (pageReady) weather.start()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -696,6 +759,7 @@ class MainActivity : Activity() {
     }
     override fun onPause() {
         resumed = false
+        stopBattery()
         routeListener.stop()
         if (weatherDelegate.isInitialized()) weather.stop()
         if (::web.isInitialized) web.onPause()
@@ -714,6 +778,7 @@ class MainActivity : Activity() {
     }
     override fun onDestroy() {
         pageReady = false
+        stopBattery()
         routeListener.stop()
         if (weatherDelegate.isInitialized()) weather.close()
         if (updaterDelegate.isInitialized()) updater.close()

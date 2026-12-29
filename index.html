@@ -800,7 +800,7 @@ body.night .conn-chip[data-conn="offline"] i{animation:none}
 .mode-head{position:absolute;top:0;left:0;right:0;height:var(--mode-head);display:flex;align-items:center;justify-content:space-between;gap:5px;padding:3px clamp(5px,1.4vw,14px);background:#0b171b;z-index:15;border-bottom:1px solid #263e42;color:#8eb7ac}
 .mode-brand{font:700 clamp(9px,1.7vw,14px) var(--mono);letter-spacing:.06em;white-space:nowrap}
 .mode-tabs{display:flex;gap:3px;background:#14262b;border-radius:8px;padding:3px}
-.mode-tabs button,.deck-toolbar button{border:1px solid transparent;background:transparent;color:#9db9b5;border-radius:5px;padding:4px clamp(7px,1.4vw,16px);font-size:clamp(10px,2.9vh,14px);white-space:nowrap;cursor:pointer}
+.mode-tabs button{border:1px solid transparent;background:transparent;color:#9db9b5;border-radius:5px;padding:4px clamp(7px,1.4vw,16px);font-size:clamp(10px,2.9vh,14px);white-space:nowrap;cursor:pointer}
 .mode-tabs button[aria-pressed=true]{background:#2f5a51;color:#d8ffea;border-color:#497e70;font-weight:bold}
 .mode-side{display:flex;gap:8px;align-items:center;padding-right:clamp(28px,5vw,52px);font:700 clamp(9px,2.6vh,13px) var(--mono)}
 .mode-side [data-conn=live]{white-space:nowrap;}.mode-side [data-conn=live]{color:#80e7ae}.mode-side [data-conn=offline],.mode-side [data-conn=retry]{color:#ffb783}
@@ -834,10 +834,17 @@ body.native-app .screen>.live[data-view=hybrid] #nativeWeather .weather-icon{wid
 .live[data-view=hybrid] #pcCardRam .pc-ram-val{grid-column:2;grid-row:1}
 .live[data-view=hybrid] #pcStatus .sec-head{display:none}
 .deck{display:flex;flex-direction:column;min-width:0;min-height:0;gap:5px;padding:3px}
-.deck-toolbar{display:flex;align-items:center;justify-content:space-between;gap:3px;flex:none;color:#9ebeb7;font-size:clamp(9px,2.5vh,13px)}
-.deck-toolbar button{background:#182c32;border-color:#36514f;padding:3px 9px}
-.deck-toolbar button:disabled{opacity:.35}
-#deckMsg{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1}
+.deck-footer{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:3px;flex:none;min-width:0;height:clamp(20px,5.5vh,30px);color:#9ebeb7;font-size:clamp(9px,2.5vh,13px)}
+#deckMsg{grid-column:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.deck-pages{grid-column:2;display:flex;justify-content:center;align-items:center;min-width:0;max-width:100%}
+.deck-page-dot{display:flex;align-items:center;justify-content:center;flex:0 1 auto;width:clamp(18px,3vw,30px);height:clamp(20px,5.5vh,30px);padding:0;border:0;background:transparent;color:#628b87;cursor:pointer;touch-action:manipulation;border-radius:4px}
+.deck-page-dot:focus-visible{outline:1px solid #b8f6e2;outline-offset:-2px}
+.deck-page-dot:disabled{cursor:default}
+.deck-page-dot .page-symbol{display:block;width:clamp(7px,2.1vh,11px);height:clamp(7px,2.1vh,11px);background:currentColor;border-radius:2px}
+.deck-page-dot[data-default=true] .page-symbol{width:clamp(10px,2.8vh,14px);height:clamp(10px,2.8vh,14px);border-radius:0;clip-path:polygon(50% 0,100% 40%,85% 40%,85% 100%,15% 100%,15% 40%,0 40%)}
+.deck-page-dot[aria-current=page]{color:#a4f1d7}
+.deck-page-dot[aria-current=page] .page-symbol{filter:drop-shadow(0 0 3px rgba(128,231,174,.35))}
+@media(max-width:480px){.deck-page-dot{width:clamp(14px,3vw,18px)}}
 .deck-grid{touch-action:pan-y;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:5px;flex:1;min-height:0}
 .live[data-view=control] .deck-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
 .deck-key{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:0;min-width:0;gap:3px;background:#14272d;border:1px solid #35514f;border-radius:9px;color:#d8ebe4;font-size:clamp(10px,2.7vh,14px);padding:2px;overflow:hidden;touch-action:pan-y}
@@ -871,7 +878,7 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
  .deck-key{font-size:clamp(15px,2.7vh,22px);gap:clamp(5px,1vh,10px)}
  .deck-key .deck-icon{font-size:clamp(30px,7vh,56px)}
  .deck-key .deck-icon img{max-width:clamp(40px,9vh,72px);max-height:clamp(40px,9vh,72px)}
- .deck-toolbar{font-size:clamp(12px,2vh,17px)}
+ .deck-footer{font-size:clamp(12px,2vh,17px)}
 }
 @media(max-height:330px) and (orientation:landscape){
  body.native-app .screen>.live[data-view=pet] .panel{gap:2px;padding-top:2px;padding-bottom:2px}
@@ -4553,13 +4560,11 @@ SOFTWARE.
     var permission=deckRemote.allowed?'제어 허용':'PC에서 제어 권한 승인 필요';
     var connection=S.pc.source!=='live'?'미리보기':PC.state==='offline'?'PC 연결 대기 중':'';
     var issue=/실패|충돌|부족|제한|업데이트 필요/.test(sync)?sync:'';
-    msg.textContent=deckData.view==='pet'?'':(connection||deckMsg||(!deckRemote.allowed?permission:'')||issue||(sync==='동기화 완료'?'':sync));
-    msg.title=msg.textContent;
+    var message=deckData.view==='pet'?'':(connection||deckMsg||(!deckRemote.allowed?permission:'')||issue||(sync==='동기화 완료'?'':sync));
+    if(msg.textContent!==message){msg.textContent=message;msg.title=message;}
     var syncInfo=document.getElementById('deckSyncInfo');if(syncInfo)syncInfo.textContent=connection||(sync+' · '+permission);
     var deckDiagnostics=document.getElementById('deckDiagnostics');if(deckDiagnostics)deckDiagnostics.textContent=(layoutMeta.device||'기기 ID 확인 대기')+' · r'+layoutMeta.revision+' · '+(layoutNote||'동기화 대기');
-    document.getElementById('deckPage').textContent=PRO_ENABLED?page.name+' '+(deckData.page+1)+'/'+deckData.pages.length:'기본';
-    document.getElementById('deckPrev').disabled=!PRO_ENABLED||deckData.page<=0;
-    document.getElementById('deckNext').disabled=!PRO_ENABLED||deckData.page>=deckData.pages.length-1;
+    renderDeckPages();
     var buttons=currentButtons(),count=deckData.view==='hybrid'?9:15;
     var key=JSON.stringify([buttons,buttons.map(effectiveHold),buttons.map(buttonLibraryKey),deckData.view,deckBusy,deckRemote.allowed,PC.state,S.pc.source,PRO_ENABLED,iconEpoch,layoutMeta.device]);
     if(deckGesture||mouseHold)return;
@@ -4602,11 +4607,34 @@ SOFTWARE.
     })(i);
     if(!layoutMeta.dirty){layoutRenderedDevice=layoutMeta.device;layoutRenderedRevision=layoutMeta.revision;}
   }
-  function changeDeckPage(delta){
-    if(!PRO_ENABLED||deckData.pages.length<2)return;
-    var next=Math.max(0,Math.min(deckData.pages.length-1,deckData.page+delta));
+  function selectDeckPage(index){
+    if(!PRO_ENABLED||deckData.pages.length<2||!Number.isInteger(index))return;
+    var next=Math.max(0,Math.min(deckData.pages.length-1,index));
     if(next===deckData.page)return;
     deckData.page=next;saveDeck();renderDeck();
+  }
+  function changeDeckPage(delta){selectDeckPage(deckData.page+delta);}
+  function renderDeckPages(){
+    var host=document.getElementById('deckPages');if(!host)return;
+    var pages=PRO_ENABLED?deckData.pages:[deckData.pages[0]],active=PRO_ENABLED?deckData.page:0;
+    var home=PRO_ENABLED?deckData.default_page:0;
+    // Rebuild only when page identities or entitlement change; preserve focus.
+    var key=JSON.stringify([pages.map(function(p){return p.name;}),home,PRO_ENABLED]);
+    if(host.dataset.key!==key){
+      host.dataset.key=key;host.textContent='';
+      pages.forEach(function(p,i){
+        var dot=button('',function(){selectDeckPage(i);});
+        dot.className='deck-page-dot';dot.dataset.index=String(i);dot.dataset.default=String(i===home);
+        var label=p.name+' '+(i+1)+'/'+pages.length+(i===home?' · 기본 페이지':'');
+        dot.setAttribute('aria-label',label);dot.title=label;
+        dot.disabled=!PRO_ENABLED||pages.length===1;
+        var symbol=node('span','page-symbol');symbol.setAttribute('aria-hidden','true');dot.appendChild(symbol);
+        host.appendChild(dot);
+      });
+    }
+    Array.prototype.forEach.call(host.children,function(dot,i){
+      if(i===active)dot.setAttribute('aria-current','page');else dot.removeAttribute('aria-current');
+    });
   }
   function installDeckSwipe(grid){
     // Capture at grid level so empty/disabled keys work too. No action POST on a swipe.
@@ -4666,12 +4694,11 @@ SOFTWARE.
     [['pet','펫'],['hybrid','하이브리드'],['control','컨트롤']].forEach(function(a){var b=button(a[1],function(){setView(a[0]);});b.dataset.viewChoice=a[0];tabs.appendChild(b);});
     var status=node('span','','SIM');status.id='modeLive';side.appendChild(status);
     head.appendChild(brand);head.appendChild(tabs);head.appendChild(side);el.screen.insertBefore(head,el.live);
-    var deck=node('section','deck'),toolbar=node('div','deck-toolbar'),msg=node('span','','');msg.id='deckMsg';toolbar.appendChild(msg);
-    var page=node('span','','');page.id='deckPage';toolbar.appendChild(page);
-    var prev=button('‹',function(){changeDeckPage(-1);});prev.id='deckPrev';toolbar.appendChild(prev);
-    var next=button('›',function(){changeDeckPage(1);});next.id='deckNext';toolbar.appendChild(next);
-    deck.appendChild(toolbar);
-    var grid=node('div','deck-grid');grid.id='deckGrid';installDeckSwipe(grid);deck.appendChild(grid);el.live.appendChild(deck);
+    var deck=node('section','deck');
+    var grid=node('div','deck-grid');grid.id='deckGrid';installDeckSwipe(grid);deck.appendChild(grid);
+    var footer=node('div','deck-footer'),msg=node('span','','');msg.id='deckMsg';msg.setAttribute('aria-live','polite');footer.appendChild(msg);
+    var pages=node('nav','deck-pages');pages.id='deckPages';pages.setAttribute('aria-label','버튼 페이지');footer.appendChild(pages);
+    deck.appendChild(footer);el.live.appendChild(deck);
     setView(deckData.view);setInterval(function(){renderDeck();},1000);setInterval(controlStatus,4000);setInterval(syncLayout,4000);setTimeout(syncLayout,1200);
   }
 

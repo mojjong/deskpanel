@@ -62,7 +62,7 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
     host.columnconfigure(0,weight=1);host.rowconfigure(0,weight=1)
     body=tk.Frame(host,bg=BG)
     body.grid(row=0,column=0,sticky="nsew")
-    editor=None; refresh_editor=lambda:None; nav_buttons={}
+    editor=None; refresh_editor=lambda:None; nav_buttons={};preview_snapshot=None
     def switch(view):
         for name,b in nav_buttons.items():b.configure(bg="#34564c" if name==view else "#243b42")
         if view=="editor" and editor is not None:
@@ -128,7 +128,7 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
 
     if layouts is not None and control is not None:
         from deskpanel_studio import build_editor
-        editor,refresh_editor=build_editor(host,layouts,control,devices,show_control)
+        editor,refresh_editor=build_editor(host,layouts,control,devices,show_control,metrics=lambda:preview_snapshot)
         editor.grid(row=0,column=0,sticky="nsew")
     else:
         nav_buttons["editor"].configure(state="disabled")
@@ -139,6 +139,8 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
     button(bottom,"종료",quit_agent).pack(side="right",padx=(0,7))
 
     def update(snapshot, *, connection, paired, auto, startup, sensor, busy, latest=""):
+        nonlocal preview_snapshot
+        preview_snapshot=snapshot
         av.set(auto);sv.set(startup)
         address.configure(text=connection)
         peers.configure(text=f"등록된 기기  {paired}대")

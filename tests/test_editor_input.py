@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from deskpanel_studio import shortcut_from_key,choose_program,build_editor,display_names,sync_status
+from deskpanel_studio import shortcut_from_key,choose_program,build_editor,display_names,sync_status,preview_metric_rows
 from deskpanel_layout import LayoutStore,normalize_button
 from deskpanel_control import ControlService
 
@@ -27,6 +27,13 @@ for k,mods in [("F4",{"ALT"}),("r",{"WIN"}),("Delete",{"CTRL","ALT"}),("Escape",
     else:raise AssertionError((k,mods))
 for k,mods,expected in [("1",{"ALT"},"ALT+1"),("F5",set(),"F5"),("Left",set(),"LEFT"),("space",set(),"SPACE"),("Return",set(),"ENTER"),("Escape",set(),"ESC"),("Tab",set(),"TAB"),("z",set(),"Z"),("KP_1",set(),"NUM1")]:
     assert shortcut_from_key(k,mods)==expected
+snapshot={"cpu":{"usage_pct":24,"temp_c":68},"memory":{"usage_pct":63},"gpus":[
+    {"id":"amd","name":"AMD Radeon","vendor":"amd","usage_pct":17,"temp_c":None},
+    {"id":"nv","name":"NVIDIA GeForce MX","vendor":"nvidia","usage_pct":0,"temp_c":55}]}
+assert preview_metric_rows(snapshot)==[("CPU",24,68,True),("GPU 0 · AMD",17,None,True),("GPU 1 · NVIDIA",0,55,True),("RAM",63,None,False)]
+assert preview_metric_rows({**snapshot,"gpu_display_ids":["nv"]})[1]==("GPU 1 · NVIDIA",0,55,True)
+assert len(preview_metric_rows({**snapshot,"gpu_display_ids":["missing"]}))==4
+assert preview_metric_rows(None)==[("CPU",None,None,True),("GPU",None,None,True),("RAM",None,None,False)]
 if os.name=="nt":
     with patch("deskpanel_studio.windows_choose_file",return_value="selected.lnk") as picker:
         assert choose_program(None,"C:/Program Files")=="selected.lnk"
@@ -53,9 +60,21 @@ if os.name=="nt":
         with TemporaryDirectory() as tmp:
             layouts=LayoutStore(tmp);control=ControlService(tmp,available=lambda:True)
             did="dev-12345678"
-            outer,refresh=build_editor(root,layouts,control,lambda:[{"id":did,"name":"test","live":True}],lambda:None)
+            outer,refresh=build_editor(root,layouts,control,lambda:[{"id":did,"name":"test","live":True}],lambda:None,metrics=lambda:snapshot)
             outer.pack(fill="both",expand=True);refresh();root.update()
             def b(text):return next(w for w in children(outer) if isinstance(w,tk.Button) and w.cget("text")==text)
+            def preview_labels():return [w.cget("text") for w in children(outer) if isinstance(w,tk.Label)]
+            assert all(t in preview_labels() for t in ("GPU 0 · AMD","GPU 1 · NVIDIA","17%  —","0%  55°C","63%"))
+            name_entry=next(w for w in children(outer) if isinstance(w,ttk.Entry) and not isinstance(w,ttk.Combobox))
+            original=name_entry.get();name_entry.delete(0,"end");name_entry.insert(0,"편집 중")
+            snapshot["gpus"][0]["usage_pct"]=25;snapshot["gpu_display_ids"]=["amd"]
+            root.after(3200,root.quit);root.mainloop();root.update()
+            assert "GPU 0 · AMD" in preview_labels() and "GPU 1 · NVIDIA" not in preview_labels()
+            assert "25%  —" in preview_labels() and name_entry.get()=="편집 중"
+            snapshot.pop("gpu_display_ids");name_entry.delete(0,"end");name_entry.insert(0,original)
+            root.after(3200,root.quit);root.mainloop();root.update()
+            assert all(t in preview_labels() for t in ("GPU 0 · AMD","GPU 1 · NVIDIA"))
+            print("PASS live multi-GPU preview, display selection and preservation of unsaved editor values")
             # Closed combo boxes never change value; wheel over any inspector
             # child scrolls the editor instead. Opening the list remains normal.
             combo_rows=[w for w in children(outer) if isinstance(w,ttk.Combobox) and "볼륨 업" in w["values"] and "자동 닫기" not in w["values"]]

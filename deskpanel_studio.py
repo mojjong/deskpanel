@@ -2,6 +2,7 @@
 import base64
 import copy
 import json
+import math
 import os
 import threading
 import queue
@@ -454,7 +455,30 @@ def review_import(parent, additions):
     return result
 
 
-def build_editor(parent,layouts,control,devices,show_control):
+def preview_metric_rows(snapshot):
+    """The same selected GPU list as the app; never substitute demo readings."""
+    data=snapshot or {}
+    cpu=data.get("cpu") or {};ram=data.get("memory") or {}
+    adapters=list(enumerate(data.get("gpus") or []))
+    selected=data.get("gpu_display_ids")
+    if selected:
+        visible=[(i,g) for i,g in adapters if g.get("id") in selected]
+        if visible:adapters=visible
+    rows=[("CPU",cpu.get("usage_pct"),cpu.get("temp_c"),True)]
+    total=len(data.get("gpus") or [])
+    for i,g in adapters:
+        vendor={"amd":"AMD","nvidia":"NVIDIA","intel":"Intel"}.get(str(g.get("vendor","")).lower(),"")
+        if not vendor:
+            name=str(g.get("name","")).lower()
+            vendor="AMD" if "amd" in name or "radeon" in name else "NVIDIA" if "nvidia" in name or "geforce" in name else "Intel" if "intel" in name else ""
+        name="GPU" if total<=1 else f"GPU {i}"+(" · "+vendor if vendor else "")
+        rows.append((name,g.get("usage_pct"),g.get("temp_c"),True))
+    if not adapters:rows.append(("GPU",None,None,True))
+    rows.append(("RAM",ram.get("usage_pct"),None,False))
+    return rows
+
+
+def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None):
     configure_theme(parent)
     outer=tk.Frame(parent,bg=BG)
     outer.columnconfigure(0,weight=1);outer.rowconfigure(2,weight=1)
@@ -692,26 +716,55 @@ def build_editor(parent,layouts,control,devices,show_control):
         hold_pick.set("사용 안 함" if v.get("hold_disabled") else rev.get(v.get("hold_id"),"자동 닫기" if len(ids)==1 and auto_close_id(action_rows.get(ids[0],{})) else "사용 안 함"))
         form_loading=False;saved_form=form_signature()
     def form_signature():return (name.get(),glyph.get(),tuple(c.get() for c in combos),image,color,icon_mode,icon_key,icon_tint,icon_scale,hold_pick.get())
+    metric_host=None;metric_widgets=[];metric_key=()
+    def refresh_preview_metrics():
+        nonlocal metric_widgets,metric_key
+        if metric_host is None or not metric_host.winfo_exists():return
+        rows=preview_metric_rows(metrics())
+        key=tuple(r[0] for r in rows)
+        if key!=metric_key:
+            for w in metric_host.winfo_children():w.destroy()
+            previous_count=len(metric_widgets)
+            metric_widgets=[];metric_key=key
+            for i,(title,_,__,has_temp) in enumerate(rows):
+                card=tk.Frame(metric_host,bg="#20373d");card.grid(row=i,column=0,sticky="nsew",pady=2)
+                metric_host.rowconfigure(i,weight=1,uniform="metric")
+                card.columnconfigure(0,weight=1);card.rowconfigure(0,weight=1)
+                label(card,title,9,MUTED,"#20373d").grid(row=0,column=0,sticky="w",padx=(5,2),pady=(2,0))
+                reading=label(card,"—",10,TEXT,"#20373d");reading.grid(row=0,column=1,sticky="e",padx=(2,5),pady=(2,0))
+                track=tk.Frame(card,bg="#34504e",height=5);track.grid(row=1,column=0,columnspan=2,sticky="ew",padx=5,pady=(2,4))
+                track.grid_propagate(False);fill=tk.Frame(track,bg=ACCENT);fill.place(relwidth=0,relheight=1)
+                metric_widgets.append((reading,fill,card))
+            for i in range(len(rows),previous_count):metric_host.rowconfigure(i,weight=0,uniform="")
+        for (_,usage,temp,has_temp),(reading,fill,card) in zip(rows,metric_widgets):
+            valid=lambda v:type(v) in (int,float) and math.isfinite(v)
+            pct=max(0,min(100,usage)) if valid(usage) else None
+            text=f"{pct:.0f}%" if pct is not None else "—"
+            if has_temp:text+="  "+(f"{temp:.0f}°C" if valid(temp) else "—")
+            color="#ff817c" if valid(temp) and temp>=85 else "#ffd080" if (valid(temp) and temp>=75) or (pct is not None and pct>=80) else ACCENT
+            reading.configure(text=text);fill.configure(bg=color);fill.place_configure(relwidth=(pct or 0)/100)
     def draw():
-        nonlocal grid_buttons,photos
+        nonlocal grid_buttons,photos,metric_host,metric_key,metric_widgets
+        metric_host=None;metric_key=();metric_widgets=[]
         for c in preview.winfo_children():c.destroy()
         grid_buttons=[];photos=[]
         label(preview,"DESKPANEL  ·  "+{"pet":"펫","hybrid":"하이브리드","control":"컨트롤"}[mode.get()],10,ACCENT,"#080e10").pack(pady=7)
         area=tk.Frame(preview,bg="#080e10");area.pack(fill="both",expand=True,padx=8,pady=(0,8))
+        area.rowconfigure(0,weight=1)
+        area.columnconfigure(0,weight=38,uniform="screen")
+        area.columnconfigure(1,weight=62,uniform="screen")
         if mode.get() in ("pet","hybrid"):
-            left=tk.Frame(area,bg=PANEL);left.pack(side="left",fill="both",expand=mode.get()=="pet",padx=(0,5))
+            left=tk.Frame(area,bg=PANEL);left.grid(row=0,column=0,columnspan=2 if mode.get()=="pet" else 1,sticky="nsew",padx=(0,5))
             if mode.get()=="pet":label(left,"픽셀 펫",17,ACCENT,PANEL).pack(padx=12,pady=(30,5))
             label(left,"12:34",27,ACCENT,PANEL).pack(padx=9,pady=(10,2))
             label(left,"12월 27일 · 일요일",10,MUTED,PANEL).pack(padx=7,pady=(0,4))
             label(left,"구름 조금   −8°C",11,TEXT,PANEL).pack(padx=7,pady=(0,5))
-            for metric,val,temp,pct in (("CPU","35%","63°C",.35),("GPU","42%","46°C",.42),("RAM","58%","",.58)):
-                card=tk.Frame(left,bg="#20373d");card.pack(fill="both",expand=True,padx=5,pady=3)
-                label(card,metric+"   "+val+" "+temp,10,TEXT,"#20373d").pack(anchor="w",padx=5,pady=4)
-                track=tk.Frame(card,bg="#34504e",height=5);track.pack(fill="x",padx=5,pady=(0,5))
-                track.pack_propagate(False);tk.Frame(track,bg=ACCENT).place(relwidth=pct,relheight=1)
+            metric_host=tk.Frame(left,bg=PANEL);metric_host.pack(fill="both",expand=True,padx=5,pady=(0,5))
+            metric_host.columnconfigure(0,weight=1)
+            refresh_preview_metrics()
         if mode.get()=="pet":
             label(preview,"펫 모드는 제어 버튼을 표시하지 않습니다.",10,MUTED,"#080e10").pack(pady=4);load_form();return
-        grid=tk.Frame(area,bg="#080e10");grid.pack(side="left",fill="both",expand=True)
+        grid=tk.Frame(area,bg="#080e10");grid.grid(row=0,column=1 if mode.get()=="hybrid" else 0,columnspan=1 if mode.get()=="hybrid" else 2,sticky="nsew")
         cols=3 if mode.get()=="hybrid" else 5
         for i in range(cols):grid.columnconfigure(i,weight=1,uniform="col")
         for i in range(3):grid.rowconfigure(i,weight=1,uniform="row")
@@ -1048,6 +1101,7 @@ def build_editor(parent,layouts,control,devices,show_control):
     def follow_app():
         nonlocal icon_state,records
         if outer.winfo_viewable():
+            refresh_preview_metrics()
             records=devices()
             picker.configure(values=[device_label(d) for d in records])
             at=next((i for i,d in enumerate(records) if d["id"]==current_id),-1)

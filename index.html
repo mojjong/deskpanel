@@ -882,13 +882,13 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
 }
 
 
-/* Multiple adapters share the GPU card in pet mode; hybrid expands its
-   GPU area in proportion to the visible adapters. No extra clock/RAM clipping. */
-#pcCardGpu.multi-gpu{display:flex!important;flex-direction:column;min-height:0;gap:0!important;overflow:hidden}
+/* Multiple adapters: compact within the pet GPU card, full-width cards
+   with exactly the CPU typography and meter alignment in hybrid mode. */
+#pcCardGpu.multi-gpu{display:flex!important;flex-direction:column;align-items:stretch!important;min-height:0;min-width:0;gap:0!important;overflow:hidden}
 #pcCardGpu.multi-gpu > .pc-card-label,#pcCardGpu.multi-gpu > .pc-card-vals,#pcCardGpu.multi-gpu > .pc-meter{display:none!important}
-#multiGpuRows{display:flex;flex-direction:column;gap:3px;flex:1;min-height:0;overflow-y:auto}
+#multiGpuRows{display:flex;flex-direction:column;align-items:stretch;gap:3px;flex:1;min-height:0;min-width:0;width:100%;overflow-y:auto}
 #multiGpuRows[hidden]{display:none!important}
-.gpu-detail{--pc-accent:var(--accent);display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:auto 3px;align-content:center;align-items:center;gap:2px 5px;min-height:19px;flex:1 0 auto;font-variant-numeric:tabular-nums}
+.gpu-detail{--pc-accent:var(--accent);box-sizing:border-box;width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:auto 3px;align-content:center;align-items:center;gap:2px 5px;min-height:19px;min-width:0;flex:1 0 auto;font-variant-numeric:tabular-nums}
 .gpu-detail .gpu-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(8px,2.5vh,14px);font-weight:700;color:var(--text-2)}
 .gpu-detail .gpu-usage{font-size:clamp(11px,3.9vh,23px);font-weight:800;line-height:1;white-space:nowrap;color:var(--text)}
 .gpu-detail .gpu-temp{font-size:clamp(9px,3.1vh,19px);font-weight:700;white-space:nowrap;color:var(--pc-accent)}
@@ -896,10 +896,29 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
 .gpu-detail.warn{--pc-accent:var(--warn)}
 .gpu-detail.hot{--pc-accent:var(--alert)}
 .screen .live[data-view=hybrid] #pcStatus .pc-grid.has-multi-gpu{grid-template-rows:minmax(0,1fr) minmax(0,var(--gpu-flex,2fr)) minmax(0,1fr)!important}
-.live[data-view=hybrid] .gpu-detail{gap:3px 7px;grid-template-rows:auto 4px;min-height:24px}
-.screen .live[data-view=hybrid] #pcStatus #multiGpuRows .pc-meter{height:4px!important}
-.live[data-view=hybrid] .gpu-detail .gpu-usage{font-size:clamp(14px,5.6vh,31px)}
-.live[data-view=hybrid] .gpu-detail .gpu-temp{font-size:clamp(11px,3.8vh,22px)}
+.screen .live[data-view=hybrid] #pcStatus #pcCardGpu.multi-gpu{padding:0!important;border:0!important;background:transparent!important;border-radius:0!important;align-items:stretch!important;min-height:0!important}
+.screen .live[data-view=hybrid] #multiGpuRows{gap:clamp(4px,1vh,8px)}
+.screen .live[data-view=hybrid] .gpu-detail{
+  grid-template-rows:minmax(0,1fr) auto;align-content:stretch;min-height:37px;
+  padding:clamp(4px,1.2vh,10px) clamp(7px,1.3vw,14px);
+  gap:clamp(3px,.8vh,7px) clamp(4px,1vw,12px);
+  background:rgba(16,45,48,.55);border:1px solid var(--edge);border-radius:7px;
+}
+.screen .live[data-view=hybrid] .gpu-detail.hot{border-color:rgba(255,120,110,.65);background:rgba(64,30,28,.62)}
+.screen .live[data-view=hybrid] .gpu-detail .gpu-label{font-size:clamp(10px,2.8vh,19px);letter-spacing:.08em}
+.screen .live[data-view=hybrid] .gpu-detail .gpu-usage{font-size:clamp(16px,6.4vh,40px)}
+.screen .live[data-view=hybrid] .gpu-detail .gpu-temp{font-size:clamp(12px,4.2vh,26px)}
+.screen .live[data-view=hybrid] #pcStatus #multiGpuRows .pc-meter{height:clamp(5px,1.4vh,10px)!important}
+@media(max-height:360px){
+  .screen .live[data-view=hybrid] #pcStatus .pc-grid.has-multi-gpu .pc-card,
+  .screen .live[data-view=hybrid] #pcStatus .pc-grid.has-multi-gpu #pcCardRam,
+  .screen .live[data-view=hybrid] #pcStatus .pc-grid.has-multi-gpu .gpu-detail{padding-top:2px!important;padding-bottom:2px!important;gap:2px 5px!important;min-height:26px}
+  .screen .live[data-view=hybrid] #pcStatus .pc-grid.has-multi-gpu .pc-meter{height:3px!important}
+  .screen .live[data-view=hybrid] #pcStatus #multiGpuRows .pc-meter{height:3px!important}
+}
+/* Match CPU's smaller unit glyphs without shrinking the full values. */
+.gpu-usage small{font-size:.42em;font-weight:600;color:var(--text-2);margin-left:1px}
+.gpu-temp small{font-size:.62em;font-weight:600;margin-left:1px}
 </style>
 </head>
 <body>
@@ -1734,8 +1753,8 @@ body.night .screen::after{content:"";position:absolute;inset:0;z-index:100;point
     }
     rows.forEach(function(g,i){
       var n=gpuDetailNodes[i],u=finiteNum(g.usage),t=finiteNum(g.temp);
-      n.u.textContent=u==null?'—':Math.round(clamp(u,0,100))+'%';
-      n.t.textContent=t==null?'—':Math.round(t)+'°C';
+      n.u.innerHTML=u==null?'—':Math.round(clamp(u,0,100))+'<small>%</small>';
+      n.t.innerHTML=t==null?'—':Math.round(t)+'<small>°C</small>';
       n.fill.style.width=u==null?'0%':clamp(u,0,100)+'%';
       n.row.classList.toggle('hot',t!=null&&t>=85);
       n.row.classList.toggle('warn',!(t!=null&&t>=85)&&((t!=null&&t>=75)||(u!=null&&u>=80)));

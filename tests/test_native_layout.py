@@ -165,7 +165,7 @@ def main():
             page.close()
         # Real metrics transport and display filtering with AMD/NVIDIA adapters.
         from test_connection_resilience import MOCK
-        for w,h in [(844,390),(740,310),(1280,800)]:
+        for w,h in [(844,390),(740,310),(1280,720),(1280,800),(1600,1000)]:
             page=browser.new_page(viewport={"width":w,"height":h},timezone_id="UTC")
             page.add_init_script(MOCK.replace("gpus:[]","gpus:window.__gpuRows||[],gpu_display_ids:window.__gpuSelection||null"))
             page.add_init_script("window.DeskPanelNative={configure(){},configureWeather(){},checkUpdate(){},unpair(){}}")
@@ -177,6 +177,7 @@ def main():
             page.clock.run_for(4000)
             assert page.locator(".gpu-detail .gpu-usage").all_text_contents()==["63%","0%"]
             assert page.locator(".gpu-detail .gpu-temp").all_text_contents()==["55°C","54°C"]
+            page.evaluate("window.deskpanelNativeWeather('현재 위치', -5, '맑음', false)")
             for mode in ("hybrid","pet"):
                 page.evaluate("m=>window.deskpanel.setView(m)",mode);page.clock.run_for(100)
                 assert page.locator("#multiGpuRows").is_visible()
@@ -185,6 +186,19 @@ def main():
                     const rows=[...document.querySelectorAll('.gpu-detail')].map(e=>e.getBoundingClientRect());
                     return rows.length===2&&rows[0].bottom<=rows[1].top+1&&rows[1].bottom<=gpu.bottom+4&&ram.bottom<=panel.bottom+2;
                 }"""), (w,h,mode)
+                if mode=="hybrid":
+                    assert page.evaluate("""() => {
+                        const cpu=document.querySelector('#pcCardCpu'),cpuBar=document.querySelector('#pcCardCpu .pc-meter').getBoundingClientRect(),cr=cpu.getBoundingClientRect();
+                        const cpuFont=getComputedStyle(cpu.querySelector('.pc-usage')).fontSize;
+                        const cpuTempFont=getComputedStyle(cpu.querySelector('.pc-temp')).fontSize;
+                        return [...document.querySelectorAll('.gpu-detail')].every(row=>{
+                            const r=row.getBoundingClientRect(),bar=row.querySelector('.pc-meter').getBoundingClientRect();
+                            return Math.abs(r.left-cr.left)<2&&Math.abs(r.width-cr.width)<2&&Math.abs(bar.left-cpuBar.left)<2&&Math.abs(bar.width-cpuBar.width)<2
+                                &&getComputedStyle(row.querySelector('.gpu-usage')).fontSize===cpuFont
+                                &&getComputedStyle(row.querySelector('.gpu-temp')).fontSize===cpuTempFont;
+                        });
+                    }"""), (w,h,"full-width aligned GPU cards")
+
             page.evaluate("window.__gpuRows[0].temp_c=91;window.__gpuSelection=['/gpu-nvidia/0']")
             page.clock.run_for(4500)
             assert not page.locator("#multiGpuRows").is_visible()

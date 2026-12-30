@@ -114,7 +114,13 @@ def main():
             local_exe=data/"qa-local.exe";shutil.copyfile(sys.executable,local_exe)
             with patch.object(ui,"choose_program",return_value=str(local_exe)),patch.object(ui,"askstring",return_value="Direct program"):
                 aid=ui.register_action(win,ctl,"program")
-                assert any(a["id"]==aid and Path(a["path"])==local_exe for a in ctl.config["actions"])
+                # The Windows runner may expose TEMP via a junction or an
+                # 8.3 alias. Production resolves and validates the selected
+                # local executable before persisting its canonical path.
+                registered=next(a for a in ctl.config["actions"] if a["id"]==aid)
+                assert registered["kind"]=="app" and registered["label"]=="Direct program"
+                selected=local_exe.resolve(strict=True)
+                assert Path(registered["path"])==selected and selected.samefile(local_exe)
             assert layout.get(a["id"])==prior
             with patch.object(ctl,"save",side_effect=OSError("QA disk failure")):
                 try:ctl.add("Ghost failed","keys","CTRL+M")

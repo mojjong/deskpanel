@@ -84,10 +84,12 @@ jobs:
         run: python tests/test_route_discovery.py
       - name: Test scoped USB firewall with mocked PowerShell cmdlets
         run: python tests/test_usb_firewall.py
+      - name: Guard source and frozen package layout
+        run: python tests/test_package_structure.py
       - name: Test Python source
         run: python tests/smoke_test.py
       - name: Generate original Windows icon
-        run: python deskpanel_icon.py --output build/DeskPanelStudio.ico
+        run: python -m deskpanel.studio.branding --output build/DeskPanelStudio.ico
       - name: Test login startup registration
         run: python tests/test_startup.py
       - name: Test the optional private Studio bridge

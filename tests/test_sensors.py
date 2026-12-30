@@ -8,9 +8,9 @@ import time
 from unittest.mock import patch, MagicMock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import deskpanel_sensors as s
-import deskpanel_sensor_bridge as bridge
-import deskpanel_agent as agent
+import deskpanel.monitoring.sensors as s
+import deskpanel.monitoring.sensor_bridge as bridge
+import deskpanel.agent as agent
 
 class SensorTests(unittest.TestCase):
     def test_parsing(self):
@@ -49,7 +49,11 @@ class SensorTests(unittest.TestCase):
             runner.latest=(None,None,"unavailable")
             runner.received=s.time.monotonic()
             runner.bad_samples=3
-            with patch.object(s.subprocess,"Popen",side_effect=OSError):
+            # Exercise the direct helper path regardless of a developer PC's
+            # installed driver, privileged bridge or session activity event.
+            with patch.object(runner, "_signal_active"), patch.object(s, "bridge_read", return_value=None), \
+                 patch.object(s, "driver_installed", return_value=False), \
+                 patch.object(s.subprocess, "Popen", side_effect=OSError):
                 runner.read()
             self.assertEqual(runner.index,1)
             self.assertEqual(runner.path,Path("DeskPanelSensors.exe"))
@@ -90,7 +94,7 @@ class SensorTests(unittest.TestCase):
 
 class GpuTests(unittest.TestCase):
     def test_multi_gpu_merge_and_selection(self):
-        from deskpanel_gpu import parse_gpu_rows,merge_gpus,load_display_selection,save_display_selection
+        from deskpanel.monitoring.gpu import parse_gpu_rows,merge_gpus,load_display_selection,save_display_selection
         import json
         amd={"id":"/gpu-amd/0","vendor":"amd","name":"AMD Radeon","usage_pct":63,"temp_c":55}
         nv={"id":"/gpu-nvidia/0","vendor":"nvidia","name":"NVIDIA GeForce MX","usage_pct":None,"temp_c":None}
@@ -114,7 +118,7 @@ class GpuTests(unittest.TestCase):
             sampler.set_gpu_display(None)
             self.assertIsNone(load_display_selection(path))
     def test_amd_wddm_merge(self):
-        from deskpanel_gpu import fill_amd_temperatures
+        from deskpanel.monitoring.gpu import fill_amd_temperatures
         amd={"id":"/gpu-amd/0","vendor":"amd","name":"AMD Radeon(TM) Graphics","usage_pct":63,"temp_c":None}
         nv={"id":"nvidia:0","vendor":"nvidia","name":"NVIDIA GeForce MX","usage_pct":0,"temp_c":54}
         wddm={"names":["AMD Radeon Graphics"],"temp_c":55}
@@ -129,7 +133,7 @@ class GpuTests(unittest.TestCase):
 
     def test_amd_wddm_native_abi_and_handle_cleanup(self):
         import ctypes as C
-        import deskpanel_gpu as g
+        import deskpanel.monitoring.gpu as g
         self.assertEqual(C.sizeof(g._PerfData),64)
         self.assertEqual(g._PerfData.temperature.offset,56)
         self.assertEqual(C.sizeof(g._Adapter),20)
@@ -166,13 +170,13 @@ class GpuTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name=="nt","Windows WDDM integration")
     def test_wddm_native_query(self):
-        from deskpanel_gpu import read_wddm_amd
+        from deskpanel.monitoring.gpu import read_wddm_amd
         self.assertIsInstance(read_wddm_amd(),list)
 
     @unittest.skipUnless(os.name=="nt","Windows helper integration")
     def test_packaged_gpu_protocol(self):
         import subprocess
-        from deskpanel_gpu import parse_gpu_rows
+        from deskpanel.monitoring.gpu import parse_gpu_rows
         for exe in (Path("build/sensors/DeskPanelSensors.exe"),Path("build/sensors/framework/DeskPanelSensors.exe")):
             if exe.is_file():
                 p=subprocess.run([str(exe),"--gpu-once"],capture_output=True,text=True,errors="replace",timeout=35,check=True)

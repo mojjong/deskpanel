@@ -5,9 +5,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from deskpanel_studio import shortcut_from_key,choose_program,build_editor,display_names,sync_status,preview_metric_rows
-from deskpanel_layout import LayoutStore,normalize_button
-from deskpanel_control import ControlService
+from deskpanel.studio.editor import shortcut_from_key,choose_program,build_editor,display_names,sync_status,preview_metric_rows
+from deskpanel.config.layout import LayoutStore,normalize_button
+from deskpanel.control.service import ControlService
 
 rows=[{"id":"dev-a","name":"폰"},{"id":"dev-b","name":"폰"},{"id":"dev-c","name":"폰 (2)"}]
 names=display_names(rows)
@@ -35,11 +35,11 @@ assert preview_metric_rows({**snapshot,"gpu_display_ids":["nv"]})[1]==("GPU 1 ·
 assert len(preview_metric_rows({**snapshot,"gpu_display_ids":["missing"]}))==4
 assert preview_metric_rows(None)==[("CPU",None,None,True),("GPU",None,None,True),("RAM",None,None,False)]
 if os.name=="nt":
-    with patch("deskpanel_studio.windows_choose_file",return_value="selected.lnk") as picker:
+    with patch("deskpanel.studio.editor.windows_choose_file",return_value="selected.lnk") as picker:
         assert choose_program(None,"C:/Program Files")=="selected.lnk"
         assert picker.call_args.args[1]=="C:/Program Files"
 else:
-    with patch("deskpanel_studio.filedialog.askopenfilename",return_value="selected.lnk") as picker:
+    with patch("deskpanel.studio.editor.filedialog.askopenfilename",return_value="selected.lnk") as picker:
         assert choose_program(None,"C:/Program Files")=="selected.lnk"
         assert picker.call_args.kwargs["initialdir"]=="C:/Program Files"
         assert "*.lnk" in str(picker.call_args.kwargs["filetypes"])
@@ -52,7 +52,7 @@ print("PASS shortcut allowlist, direct file chooser and layout color/icon valida
 
 # Persistent, independent page snapshots preserve both layouts and only use
 # registered local actions. Reopening the store simulates a Studio restart.
-from deskpanel_presets import UserPresetStore
+from deskpanel.config.presets import UserPresetStore
 with TemporaryDirectory() as tmp:
     ctl=ControlService(tmp)
     aid=ctl.add("단축키","keys","CTRL+S")
@@ -181,7 +181,7 @@ if os.name=="nt":
             device_combo.event_generate("<MouseWheel>",delta=-120);root.update()
             assert device_combo.get()==previous
             # Actual custom dropdown opens without system selection and closes via Escape.
-            from deskpanel_dialog import RoundedCombobox, RoundedButton, PopupWindow
+            from deskpanel.studio.dialog import RoundedCombobox, RoundedButton, PopupWindow
             assert isinstance(device_combo,RoundedCombobox) and isinstance(plus,RoundedButton)
             active=device_combo.get();device_combo._open();root.update()
             assert device_combo._dropdown is not None and device_combo._dropdown.overrideredirect()
@@ -201,11 +201,11 @@ if os.name=="nt":
             root.geometry("1100x650");root.update()
             print("PASS closed combo wheel guard, inspector scrolling, expandable ordered actions and reset")
             b("디자인").invoke();root.update()
-            with patch("deskpanel_studio.colorchooser.askcolor",return_value=((51,102,153),"#336699")):b("배경색").invoke()
+            with patch("deskpanel.studio.editor.colorchooser.askcolor",return_value=((51,102,153),"#336699")):b("배경색").invoke()
             root.update()
             assert any(isinstance(w,tk.Label) and "볼륨 업" in w.cget("text") and w.cget("bg")=="#336699" for w in children(outer))
             assert not any(isinstance(w,ttk.Combobox) and any(str(v).startswith("기본 / 프로그램 자동") for v in w["values"]) for w in children(outer))
-            with patch("deskpanel_studio.choose_button_icon",return_value=("glyph","★","","normal")):
+            with patch("deskpanel.studio.editor.choose_button_icon",return_value=("glyph","★","","normal")):
                 b("아이콘 모음").invoke();root.update()
             assert any(isinstance(w,tk.Label) and "★" in w.cget("text") and "볼륨 업" in w.cget("text") for w in children(outer))
             b("저장 및 동기화").invoke();root.update()
@@ -215,13 +215,13 @@ if os.name=="nt":
             b("기본").invoke();b("저장 및 동기화").invoke()
             row=layouts.get(did)["layout"]["pages"][0]["hybrid"][0]
             assert row["color"]=="" and row["icon"]=="★"
-            with patch("deskpanel_studio.choose_button_icon",return_value=("glyph","⏻","","normal")) as picker:
+            with patch("deskpanel.studio.editor.choose_button_icon",return_value=("glyph","⏻","","normal")) as picker:
                 b("아이콘 모음").invoke();root.update()
                 assert picker.call_args.kwargs["initial_glyph"]=="★"
             assert any(isinstance(w,tk.Label) and w.cget("text")=="볼륨 업" and w.cget("image") for w in children(outer))
             b("저장 및 동기화").invoke()
             assert layouts.get(did)["layout"]["pages"][0]["hybrid"][0]["icon"]=="⏻"
-            with patch("deskpanel_studio.choose_button_icon",return_value=("library","star","#f87171","large")):
+            with patch("deskpanel.studio.editor.choose_button_icon",return_value=("library","star","#f87171","large")):
                 b("아이콘 모음").invoke();root.update()
             b("저장 및 동기화").invoke();root.update()
             icon_row=layouts.get(did)["layout"]["pages"][0]["hybrid"][0]
@@ -242,7 +242,7 @@ if os.name=="nt":
             assert layouts.get(did)["layout"]["auto_profile"] is True
             # Real Tk manual registration handles Alt+1 even when WM_SYSKEYDOWN
             # is swallowed by Windows. No key events are sent to other programs.
-            from deskpanel_studio import capture_shortcut
+            from deskpanel.studio.editor import capture_shortcut
             capture_errors=[]
             def manual_alt():
                 win=next((w for w in children(outer) if isinstance(w,tk.Toplevel) and w.title()=="단축키 등록"),None)
@@ -263,8 +263,8 @@ if os.name=="nt":
             root.after(250,manual_alt)
             assert capture_shortcut(outer)=="ALT+1" and not capture_errors,capture_errors
             # Exercise the actual gallery and confirmation dialog, not just mocked editor callbacks.
-            from deskpanel_studio import choose_button_icon
-            from deskpanel_dialog import work_area, messagebox
+            from deskpanel.studio.editor import choose_button_icon
+            from deskpanel.studio.dialog import work_area, messagebox
             errors=[]
             def interact_gallery():
                 win=next((w for w in children(outer) if isinstance(w,tk.Toplevel) and w.title()=="아이콘 모음"),None)
@@ -308,8 +308,8 @@ if os.name=="nt":
             assert not messagebox.askyesno("테스트 확인","실행할까요?",parent=outer)
             # Restore a portable profile via actual PC editor callbacks. Review is
             # mocked to avoid a blocking interactive prompt on CI; no app executes.
-            from deskpanel_profiles import make_backup,write_json,read_json
-            from deskpanel_app_icon import png_data,digest
+            from deskpanel.config.profiles import make_backup,write_json,read_json
+            from deskpanel.control.app_icon import png_data,digest
             from PIL import Image
             aid="custom_0000000000000042"
             path=Path(tmp)/"restore-test.exe";path.write_bytes(b"MZ")
@@ -317,19 +317,19 @@ if os.name=="nt":
             action={"id":aid,"kind":"app","label":"복원 프로그램","icon":"◇","path":str(path),"icon_data":icon,"icon_digest":digest(icon)}
             layout={"pages":[{"name":"복원","profile":"","buttons":[],"hybrid":[{"label":"복원 프로그램","ids":[aid]}]}]}
             bundle=Path(tmp)/"profile.json";write_json(bundle,make_backup(layout,[action]))
-            with patch("deskpanel_studio.filedialog.askopenfilename",return_value=str(bundle)),patch("deskpanel_studio.review_import",return_value=True),patch("deskpanel_studio.messagebox.showinfo"),patch("deskpanel_studio.messagebox.showwarning"):
+            with patch("deskpanel.studio.editor.filedialog.askopenfilename",return_value=str(bundle)),patch("deskpanel.studio.editor.review_import",return_value=True),patch("deskpanel.studio.editor.messagebox.showinfo"),patch("deskpanel.studio.editor.messagebox.showwarning"):
                 b("복원").invoke();root.update()
             b("저장 및 동기화").invoke();root.update()
             assert layouts.get(did)["layout"]["pages"][0]["hybrid"][0]["ids"]==[aid]
             assert control.actions()[aid]["icon_data"]==icon
             assert not control.approved({"id":did})
             output=Path(tmp)/"roundtrip.json"
-            with patch("deskpanel_studio.filedialog.asksaveasfilename",return_value=str(output)),patch("deskpanel_studio.messagebox.showinfo"):
+            with patch("deskpanel.studio.editor.filedialog.asksaveasfilename",return_value=str(output)),patch("deskpanel.studio.editor.messagebox.showinfo"):
                 b("백업").invoke()
             assert read_json(output)["actions"][0]["id"]==aid
             # Register website on the real editor and persist the selected browser/mode.
             control.favicon_extractor=lambda _:icon
-            with patch("deskpanel_studio.choose_website",return_value=("유튜브",{"url":"https://youtube.com","browser":"whale","open_mode":"window"})):
+            with patch("deskpanel.studio.editor.choose_website",return_value=("유튜브",{"url":"https://youtube.com","browser":"whale","open_mode":"window"})):
                 menu=next(w for w in children(outer) if isinstance(w,tk.Menu) and w.index("end") is not None and any(w.type(i)=="command" and w.entrycget(i,"label")=="웹사이트 등록" for i in range(w.index("end")+1)))
                 menu.invoke(next(i for i in range(menu.index("end")+1) if menu.type(i)=="command" and menu.entrycget(i,"label")=="웹사이트 등록"))
             control.fill_icons(wait=True)
@@ -372,7 +372,7 @@ if os.name=="nt":
             pp=next(w for w in children(win) if isinstance(w,ttk.Combobox) and "사용자 · 내 프로그램" in w["values"])
             assert pp.get()=="사용자 · 내 프로그램"
             assert str(preset_button("프리셋 편집").cget("state"))=="normal"
-            with patch("deskpanel_studio.messagebox.askyesno",return_value=False):
+            with patch("deskpanel.studio.editor.messagebox.askyesno",return_value=False):
                 preset_button("새 페이지 추가").invoke();root.update()
             b("저장 및 동기화").invoke();root.update()
             pages=layouts.get(did)["layout"]["pages"]
@@ -396,7 +396,7 @@ if os.name=="nt":
 
 # Verify navigation through the real Studio shell, not just editor refresh.
 if os.name=="nt":
-    from deskpanel_window import build_dashboard
+    from deskpanel.studio.window import build_dashboard
     root=tk.Tk()
     try:
         with TemporaryDirectory() as tmp:

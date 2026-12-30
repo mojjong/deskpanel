@@ -9,8 +9,9 @@ import sys
 import threading
 from tkinter import TclError
 from pathlib import Path
-from deskpanel_layout import default_layout, normalize_layout, default_button, DEVICE_ID
-from deskpanel_native_dialog_owner import register_owner,clear_owner,dismiss_popups,file_dialog_parent
+from deskpanel.resources import asset_root
+from deskpanel.config.layout import default_layout, normalize_layout, default_button, DEVICE_ID
+from deskpanel.studio.dialog_owner import register_owner,clear_owner,dismiss_popups,file_dialog_parent
 
 LIMIT = 3_500_000
 REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -35,14 +36,14 @@ class StudioBridge:
     def snapshot(self, sample, settings):
         # A bounded view model, not config records, pairing tokens or execution paths.
         hardware=(sample or {}).get("hardware") or {}
-        from deskpanel_window import inventory_label
+        from deskpanel.studio.window import inventory_label
         def metric(name,data,model=""):
             return {"name":name,"usage":data.get("usage_pct"),"temp":data.get("temp_c"),"model":model}
         result=[metric("CPU",(sample or {}).get("cpu") or {},inventory_label(hardware.get("cpu")))]
         result += [metric(str(g.get("name") or "GPU")[:70],g) for g in ((sample or {}).get("gpus") or [])[:4]]
         if len(result)==1:result.append(metric("GPU",{}))
         result.append(metric("RAM",(sample or {}).get("memory") or {},inventory_label(hardware.get("memory"))))
-        from deskpanel_window import inventory_label
+        from deskpanel.studio.window import inventory_label
         devices=self.rows()
         hint=None
         # Read just the selected paired device. Unchanged revision avoids copying
@@ -57,7 +58,7 @@ class StudioBridge:
                 "board":inventory_label(hardware.get("boards")),"layout_revision":hint}
 
     def actions(self):
-        from deskpanel_button_icons import action_icon,auto_image
+        from deskpanel.studio.button_icons import action_icon,auto_image
         rows=[]
         with self.control.lock:
             for a in self.control.actions().values():
@@ -92,7 +93,7 @@ class StudioBridge:
                     and self.layouts.get(dev,revision,dev)["revision"]==revision)
         try:
             if not valid_target():return result("error",stale)
-            from deskpanel_control_dialog import register_action
+            from deskpanel.studio.control_dialog import register_action
             aid=register_action(self.root,self.control,kind,validate=valid_target)
             if aid is None:return result("cancelled","동작 등록 취소")
             # A phone may change its revision during a native picker or icon
@@ -109,15 +110,15 @@ class StudioBridge:
             return result("error","동작을 등록할 수 없습니다. 설정을 확인해 주세요.")
 
     def auxiliary(self,msg):
-        from deskpanel_presets import PRESETS,UserPresetStore,create_preset
-        from deskpanel_profiles import make_backup,write_json,read_json,plan_restore,commit_actions
+        from deskpanel.config.presets import PRESETS,UserPresetStore,create_preset
+        from deskpanel.config.profiles import make_backup,write_json,read_json,plan_restore,commit_actions
         from tkinter import filedialog
         dev=msg["device"]; typ=msg["type"]
         store=UserPresetStore(self.control.path.parent)
         def result(kind,**kw):return {"type":kind,"device":dev,**kw}
         if typ=="actions_refresh" and set(msg)=={"type","device"}:return result("action_list",actions=self.actions())
         if typ=="asset_validate" and set(msg)=={"type","device","image"}:
-            from deskpanel_layout import image_data
+            from deskpanel.config.layout import image_data
             return result("image_valid",image=image_data(msg["image"]))
         if typ=="presets" and set(msg)=={"type","device"}:
             return result("presets",items=[
@@ -165,7 +166,7 @@ class StudioBridge:
             write_json(p,bundle)
             return result("notice",message="프로필 백업 완료 · 페어링/기기 권한은 포함하지 않음")
         if typ=="restore" and set(msg)=={"type","device","revision"} and self.root is not None:
-            from deskpanel_studio import review_import
+            from deskpanel.studio.editor import review_import
             if type(msg["revision"]) is not int or self.layouts.get(dev)["revision"]!=msg["revision"]:
                 raise ValueError("다른 기기에서 설정이 변경되었습니다.")
             with file_dialog_parent(self.root) as owner:
@@ -214,7 +215,7 @@ class PreviewHost:
     def __init__(self, root, data_dir, bridge, fallback, commands=None):
         self.root,self.bridge,self.fallback=root,bridge,fallback
         self.commands=commands or {}
-        base=Path(getattr(sys,"_MEIPASS",Path(__file__).resolve().parent))
+        base=asset_root()
         host=base/"studio"/"DeskPanelStudioHost.exe"
         if not host.is_file() and not getattr(sys,"frozen",False):host=base/"build"/"studio"/"DeskPanelStudioHost.exe"
         assets=base/"studio_webview"/"assets"

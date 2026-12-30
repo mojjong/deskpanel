@@ -30,7 +30,8 @@ dist/
 Thumbs.db
 
 # Generated public build metadata
-deskpanel_build_info.py
+/deskpanel/windows/build_info.py
+/deskpanel/monitoring/sensor_manifest.py
 
 
 # Locally approved devices and actions

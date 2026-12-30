@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import deskpanel_sensor_bridge as bridge
+import deskpanel.monitoring.sensor_bridge as bridge
 
 if os.name != "nt":
     print("SKIP Windows-only integration")

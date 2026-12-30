@@ -5,4 +5,4 @@ version = re.search(r'versionName = "([^"]+)"', text).group(1)
 pin = os.environ.get("DESKPANEL_CERT_SHA256", "").lower()
 if not re.fullmatch(r"[0-9a-f]{64}", pin):
     raise SystemExit("Persistent release certificate fingerprint is missing")
-Path("deskpanel_build_info.py").write_text(f"VERSION = {version!r}\nSIGNER_SHA256 = {pin!r}\n", encoding="utf-8")
+Path("deskpanel/windows/build_info.py").write_text(f"VERSION = {version!r}\nSIGNER_SHA256 = {pin!r}\n", encoding="utf-8")

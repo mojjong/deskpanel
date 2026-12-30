@@ -15,7 +15,7 @@ import sys
 import time
 
 try:
-    from deskpanel_sensor_manifest import FILES
+    from deskpanel.monitoring.sensor_manifest import FILES
 except ImportError:
     FILES = {}
 
@@ -42,7 +42,7 @@ def bridge_dir():
     return Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / ("DeskPetSensorBridge-v1-" + sid)
 
 def bridge_read(directory=None):
-    from deskpanel_sensors import parse_reading
+    from deskpanel.monitoring.sensors import parse_reading
     directory = directory if directory is not None else bridge_dir()
     if directory is None:
         return None

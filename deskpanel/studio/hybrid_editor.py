@@ -2,9 +2,9 @@
 import tkinter as tk
 from tkinter import ttk
 
-from deskpanel_dialog import (ACCENT, BG, EDGE, FONT, MUTED, PANEL, TEXT,
+from deskpanel.studio.dialog import (ACCENT, BG, EDGE, FONT, MUTED, PANEL, TEXT,
                               RoundedCombobox, center_dialog, popup)
-from deskpanel_layout import HYBRID_WIDGETS, normalize_hybrid_panel
+from deskpanel.config.layout import HYBRID_WIDGETS, normalize_hybrid_panel
 
 
 NAMES = {"clock": "시계 · 날씨", "monitor": "PC 상태", "touchpad": "터치패드"}

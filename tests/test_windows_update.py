@@ -8,9 +8,9 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.x509.oid import NameOID
 from urllib.parse import parse_qs, urlsplit
-from deskpanel_tray import app_pair_link
-import deskpanel_update as updater
-from deskpanel_update import verify_manifest, payload, select_release, version, allowed_url
+from deskpanel.studio.tray import app_pair_link
+import deskpanel.windows.update as updater
+from deskpanel.windows.update import verify_manifest, payload, select_release, version, allowed_url
 
 class UpdateTests(unittest.TestCase):
     def test_app_qr(self):

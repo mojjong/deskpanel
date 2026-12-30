@@ -3,8 +3,8 @@ import tempfile
 from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from deskpanel_layout import LayoutStore, default_layout, normalize_layout
-from deskpanel_studio import swap_slots, slot_value, set_slot
+from deskpanel.config.layout import LayoutStore, default_layout, normalize_layout
+from deskpanel.studio.editor import swap_slots, slot_value, set_slot
 a,b="dev-00000001","dev-00000002"
 with tempfile.TemporaryDirectory() as tmp:
     s=LayoutStore(tmp)
@@ -52,9 +52,9 @@ print("PASS default profile backward compatibility, validation and persistence")
 
 # Bundled catalog parity, license notices, validation and profile round-trip.
 import json,re
-from deskpanel_button_icons import CATALOG,MASKS,LICENSE,BUILTINS, name_icon, action_icon, auto_image, search_icons, icon_image
-from deskpanel_layout import normalize_button
-from deskpanel_profiles import make_backup
+from deskpanel.studio.button_icons import CATALOG,MASKS,LICENSE,BUILTINS, name_icon, action_icon, auto_image, search_icons, icon_image
+from deskpanel.config.layout import normalize_button
+from deskpanel.config.profiles import make_backup
 root=Path(__file__).resolve().parents[1]
 html=(root/"index.html").read_text(encoding="utf-8")
 web=json.loads(re.search(r"var BUTTON_ICON_DATA=(.*?);\n",html).group(1))
@@ -97,7 +97,7 @@ for invalid in ({"icon_key":"__proto__"},{"icon_tint":"url(x)"},{"icon_scale":{}
     else:raise AssertionError(invalid)
 print("PASS 197 bundled icons, license parity, search/name rules, PNG priority, custom color/size persistence and backup")
 
-from deskpanel_dialog import centered_bounds
+from deskpanel.studio.dialog import centered_bounds
 assert centered_bounds((0,0,1920,1040),720,400)==(600,320,720,400)
 assert centered_bounds((-1920,0,0,1040),720,400)==(-1320,320,720,400)
 assert centered_bounds((50,60,650,480),900,500)==(50,60,600,420)

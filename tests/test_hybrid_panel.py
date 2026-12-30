@@ -7,10 +7,10 @@ from tempfile import TemporaryDirectory
 from tkinter import ttk
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from deskpanel_control import ControlService
-from deskpanel_layout import LayoutStore, default_layout, normalize_hybrid_panel, normalize_layout
-from deskpanel_profiles import make_backup, plan_restore
-from deskpanel_studio import build_editor
+from deskpanel.control.service import ControlService
+from deskpanel.config.layout import LayoutStore, default_layout, normalize_hybrid_panel, normalize_layout
+from deskpanel.config.profiles import make_backup, plan_restore
+from deskpanel.studio.editor import build_editor
 
 
 BASE = {"order":["clock","monitor","touchpad"], "hidden":["touchpad"],

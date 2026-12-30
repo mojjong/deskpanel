@@ -4,7 +4,7 @@ import sys
 import unittest
 import uuid
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from deskpanel_startup import get_startup,set_startup,startup_command
+from deskpanel.windows.startup import get_startup,set_startup,startup_command
 
 class StartupTest(unittest.TestCase):
     def test_quoted_path(self):

@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from deskpanel_control import ControlService, parse_shortcut, POWER, BASE, EXTRA, execute, send_keys
+from deskpanel.control.service import ControlService, parse_shortcut, POWER, BASE, EXTRA, execute, send_keys
 from unittest.mock import patch
 with TemporaryDirectory() as tmp:
     calls=[]
@@ -36,7 +36,7 @@ with TemporaryDirectory() as tmp:
     assert parse_shortcut("LEFT")==[0x25]
     assert parse_shortcut("ENTER")==[0x0D]
     assert parse_shortcut("ALT+CTRL+1")==[0x11,0x12,0x31]
-    from deskpanel_profiles import clean_action
+    from deskpanel.config.profiles import clean_action
     for shortcut in ("ALT+1","F5","NUM1","SPACE","LEFT","ENTER","ESC","TAB","A","1"):
         row=clean_action({"id":"custom_0000000000000001","kind":"keys","label":"test","keys":parse_shortcut(shortcut)})
         assert row["keys"]==parse_shortcut(shortcut)
@@ -55,13 +55,13 @@ with TemporaryDirectory() as tmp:
         s.set_approved([d["id"]],False)
         row=next(a for a in s.status(d)["actions"] if a["id"]==aid)
         assert row["kind"]=="keys" and not row["pro"] and not row["preset"]
-        with patch("deskpanel_control.time.monotonic",return_value=100+i):
+        with patch("deskpanel.control.service.time.monotonic",return_value=100+i):
             assert s.run(d,request)[0]==200
         assert calls[-1]["keys"]==expected
-        with patch("deskpanel_control.normal_windows",return_value=True),patch("deskpanel_control.send_keys") as keys:
+        with patch("deskpanel.control.service.normal_windows",return_value=True),patch("deskpanel.control.service.send_keys") as keys:
             execute(calls[-1]);keys.assert_called_once_with(expected)
         api=MagicMock()
-        with patch("deskpanel_control.ctypes.windll",api,create=True):
+        with patch("deskpanel.control.service.ctypes.windll",api,create=True):
             send_keys(calls[-1]["keys"])
         extended={0x5B,0x25,0x27}
         assert [c.args for c in api.user32.keybd_event.call_args_list]==[
@@ -79,7 +79,7 @@ with TemporaryDirectory() as tmp:
     assert s.run(d,request)[0]==403
     s.set_approved(["approved","other"],False)
     assert all(a in {x["id"] for x in s.status(d)["actions"]} for a in POWER)
-    with patch("deskpanel_control.time.monotonic",return_value=100):
+    with patch("deskpanel.control.service.time.monotonic",return_value=100):
         code,challenge=s.run(d,request)
         assert code==428 and not calls
         assert s.run(d,{"id":"macro","actions":["mute","power_shutdown"]})[0]==400
@@ -91,13 +91,13 @@ with TemporaryDirectory() as tmp:
         assert s.run(d,confirmed)[0]==409 and len(calls)==1
         req={"id":"restart","actions":["power_restart"]}
         code,c=s.run(d,req);assert code==428
-    with patch("deskpanel_control.time.monotonic",return_value=131):
+    with patch("deskpanel.control.service.time.monotonic",return_value=131):
         assert s.run(d,{**req,"confirmation":c["confirmation"]})[0]==403
         assert len(calls)==1
         code,c=s.run(d,req);assert code==428
         assert s.run(d,{**req,"confirmation":c["confirmation"]})[0]==200 and calls[-1]["operation"]=="restart"
     for n,action in enumerate(("power_sleep","power_lock")):
-        with patch("deskpanel_control.time.monotonic",return_value=140+n):
+        with patch("deskpanel.control.service.time.monotonic",return_value=140+n):
             assert s.run(d,{"id":action,"actions":[action]})[0]==200
             assert calls[-1]["operation"]==POWER[action][2]
     code,c=s.run(d,{"id":"revoke","actions":["power_shutdown"]});assert code==428
@@ -107,13 +107,13 @@ with TemporaryDirectory() as tmp:
 print("PASS builtin power whitelist, no macros, confirmation binding/expiry/replay/revocation, sleep/lock dispatch")
 
 # Mock actual Windows APIs: tests never shut down, restart, sleep or lock the runner.
-from deskpanel_power import execute_power
-with patch("deskpanel_power.shutdown_command",side_effect=lambda restart:["system32/shutdown.exe","/r" if restart else "/s","/t","0"]),patch("deskpanel_power.subprocess.run") as run:
+from deskpanel.control.power import execute_power
+with patch("deskpanel.control.power.shutdown_command",side_effect=lambda restart:["system32/shutdown.exe","/r" if restart else "/s","/t","0"]),patch("deskpanel.control.power.subprocess.run") as run:
     execute_power("shutdown");execute_power("restart")
     assert run.call_args_list[0].args[0]==["system32/shutdown.exe","/s","/t","0"]
     assert run.call_args_list[1].args[0]==["system32/shutdown.exe","/r","/t","0"]
     assert all(x.kwargs["shell"] is False for x in run.call_args_list)
-with patch("deskpanel_power.suspend") as sleep:
+with patch("deskpanel.control.power.suspend") as sleep:
     execute_power("sleep");sleep.assert_called_once()
 print("PASS fixed command dispatch (mocked, no actual power operation)")
 
@@ -127,12 +127,12 @@ result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadT
 if not result.wasSuccessful():raise SystemExit(1)
 
 # Close request reports actual matched window outcomes, not silent success.
-from deskpanel_local_targets import close_program, CloseRequestError
+from deskpanel.control.local_targets import close_program, CloseRequestError
 from unittest.mock import patch
 with TemporaryDirectory() as tmp:
     exe=Path(tmp)/"program.exe";exe.touch()
     other=Path(tmp)/"other";other.mkdir();other=other/"program.exe";other.touch()
-    with patch("deskpanel_local_targets.visible_program_windows",return_value=[(1,11,str(exe)),(2,12,str(other)),(3,13,str(exe))]),patch("deskpanel_local_targets.post_window_close",side_effect=[True,False]) as post:
+    with patch("deskpanel.control.local_targets.visible_program_windows",return_value=[(1,11,str(exe)),(2,12,str(other)),(3,13,str(exe))]),patch("deskpanel.control.local_targets.post_window_close",side_effect=[True,False]) as post:
         assert close_program(str(exe))=={"close_requested":1,"close_failed":1}
         assert [c.args[:2] for c in post.call_args_list]==[(1,11),(3,13)]
     svc=ControlService(Path(tmp)/"service",runner=lambda action:close_program(action["path"]),available=lambda:True)
@@ -144,7 +144,7 @@ with TemporaryDirectory() as tmp:
         ("blocked",[(1,11,str(exe))],False,403,"close_blocked"),
         ("success",[(1,11,str(exe))],True,200,None)):
         svc.last=0
-        with patch("deskpanel_local_targets.visible_program_windows",return_value=windows),patch("deskpanel_local_targets.post_window_close",return_value=allowed):
+        with patch("deskpanel.control.local_targets.visible_program_windows",return_value=windows),patch("deskpanel.control.local_targets.post_window_close",return_value=allowed):
             code,result=svc.run(dev,{"id":rid,"actions":[aid]})
             assert code==status,(code,result)
             assert result==({"error":error} if error else {"ok":True,"close_requested":1,"close_failed":0}),result
@@ -152,8 +152,8 @@ print("PASS exact executable close, partial failure, no window, blocked and succ
 
 # Automatic IDs are derived from registered openers, no extra action slots or
 # persistent target paths in layouts. Old buttons therefore gain automatic close.
-from deskpanel_local_targets import auto_close_id,app_close_candidates,close_launched_app,close_precise_local,_PRECISE_CLOSE_PS
-from deskpanel_layout import normalize_button
+from deskpanel.control.local_targets import auto_close_id,app_close_candidates,close_launched_app,close_precise_local,_PRECISE_CLOSE_PS
+from deskpanel.config.layout import normalize_button
 from types import SimpleNamespace
 import os, subprocess, base64
 with TemporaryDirectory() as tmp:
@@ -188,15 +188,15 @@ with TemporaryDirectory() as tmp:
     assert app_close_candidates(ids[app_id],windows,set())==[windows[1]]
     assert app_close_candidates(ids[app_id],[windows[2],windows[3]],{14})==[windows[3]]
     assert app_close_candidates(ids[app_id],[windows[2]],set())==[]
-    with patch("deskpanel_local_targets.visible_program_windows",return_value=windows),patch("deskpanel_local_targets.observed_pids",return_value=set()),patch("deskpanel_local_targets.post_window_close",return_value=True) as post:
+    with patch("deskpanel.control.local_targets.visible_program_windows",return_value=windows),patch("deskpanel.control.local_targets.observed_pids",return_value=set()),patch("deskpanel.control.local_targets.post_window_close",return_value=True) as post:
         assert close_launched_app(ids[app_id])["close_requested"]==1
         post.assert_called_once_with(2,12,str(gui))
-    with patch("deskpanel_local_targets.visible_program_windows",return_value=windows+[(5,15,str(gui))]),patch("deskpanel_local_targets.observed_pids",return_value=set()),patch("deskpanel_local_targets.post_window_close") as post:
+    with patch("deskpanel.control.local_targets.visible_program_windows",return_value=windows+[(5,15,str(gui))]),patch("deskpanel.control.local_targets.observed_pids",return_value=set()),patch("deskpanel.control.local_targets.post_window_close") as post:
         try:close_launched_app(ids[app_id])
         except CloseRequestError as exc:assert exc.code=="close_ambiguous"
         else:raise AssertionError("ambiguous launch")
         post.assert_not_called()
-    with patch("deskpanel_local_targets.subprocess.run",return_value=SimpleNamespace(returncode=0,stdout="ok\n")) as run:
+    with patch("deskpanel.control.local_targets.subprocess.run",return_value=SimpleNamespace(returncode=0,stdout="ok\n")) as run:
         assert close_precise_local(ids[file_id])["close_requested"]==1
         args,kwargs=run.call_args
         assert kwargs["env"]["DESKPANEL_CLOSE_TARGET"]==str(file.resolve())
@@ -209,7 +209,7 @@ with TemporaryDirectory() as tmp:
         else:raise AssertionError("unsupported file")
         assert run.call_count==2
     for error in ("close_unsaved","close_ambiguous","program_not_running","close_blocked"):
-        with patch("deskpanel_local_targets.subprocess.run",return_value=SimpleNamespace(returncode=0,stdout=error)):
+        with patch("deskpanel.control.local_targets.subprocess.run",return_value=SimpleNamespace(returncode=0,stdout=error)):
             try:close_precise_local(ids[file_id])
             except CloseRequestError as exc:assert exc.code==error
             else:raise AssertionError(error)

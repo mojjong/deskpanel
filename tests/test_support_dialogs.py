@@ -15,9 +15,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from PIL import Image, ImageDraw, ImageGrab
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from deskpanel_dialog import popup, configure_theme, center_dialog
-from deskpanel_tray import app_pair_link
-import deskpanel_support_dialogs as ui
+from deskpanel.studio.dialog import popup, configure_theme, center_dialog
+from deskpanel.studio.tray import app_pair_link
+import deskpanel.studio.support_dialogs as ui
 
 URLS=["http://192.0.2.10:8765/#pair=DEMO-ONE","http://192.0.2.11:8765/#pair=DEMO-ONE"]
 NEW=["http://192.0.2.11:8765/#pair=DEMO-TWO"]

@@ -12,9 +12,9 @@ from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from deskpanel_agent import add_device, revoke_device
-from deskpanel_control import ControlService
-from deskpanel_pointer import Input, ModifierActive, inject_mouse, mouse_events, pointer_events
+from deskpanel.agent import add_device, revoke_device
+from deskpanel.control.service import ControlService
+from deskpanel.control.pointer import Input, ModifierActive, inject_mouse, mouse_events, pointer_events
 from smoke_test import SmokeDirectory, launch, request, stop, wait_metrics
 
 
@@ -30,7 +30,7 @@ class PointerControls(unittest.TestCase):
         self.open = {"pointer": "open", "device": self.dev["id"], "pc_session": self.pc}
 
     def send(self, body, at=100.0, device=None):
-        with patch("deskpanel_control.time.monotonic", return_value=at):
+        with patch("deskpanel.control.service.time.monotonic", return_value=at):
             return self.service.run(device or self.dev, body, self.pc)
 
     def start(self):
@@ -287,7 +287,7 @@ class PointerHttp(unittest.TestCase):
     def test_live_http_control(self):
         # Exercise the real HTTP handler/paired-token store/metrics session; replace only
         # machine availability and the final OS calls in this test process. No product test mode.
-        bridge = """import deskpanel_agent as a
+        bridge = """import deskpanel.agent as a
 class FakeOS(a.ControlService):
     def __init__(self, path):
         super().__init__(path, available=lambda:True, runner=lambda _:None, pointer_runner=lambda _:None)

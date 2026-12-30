@@ -87,7 +87,7 @@ def windows_adapters():
     """Read native metadata; None is an error, {} is valid no-address data."""
     if os.name != "nt": return {}
     try:
-        from deskpanel_windows_adapters import read_adapter_rows
+        from deskpanel.network.windows_adapters import read_adapter_rows
         return adapter_index(read_adapter_rows())
     except (OSError, ValueError, TypeError, AttributeError, OverflowError):
         return None

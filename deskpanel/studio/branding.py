@@ -1,5 +1,6 @@
 """Render Windows and Studio branding from the Android launcher source."""
 from pathlib import Path
+from deskpanel.resources import asset_root
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -12,7 +13,7 @@ def _launcher_files():
     if getattr(sys,"frozen",False):
         folder=Path(sys._MEIPASS)/"brand"
         return tuple(folder/name for name in ICON_FILES)
-    res=Path(__file__).resolve().parent/"android"/"app"/"src"/"main"/"res"
+    res=asset_root()/"android"/"app"/"src"/"main"/"res"
     return res/"drawable"/ICON_FILES[0],res/"values"/ICON_FILES[1]
 
 

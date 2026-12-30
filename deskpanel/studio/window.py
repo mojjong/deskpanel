@@ -3,7 +3,7 @@ import math
 import os
 import tkinter as tk
 from tkinter import ttk
-from deskpanel_dialog import action_button, configure_theme
+from deskpanel.studio.dialog import action_button, configure_theme
 
 BG = "#101c21"
 PANEL = "#17282e"
@@ -221,7 +221,7 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
     button(right,"진단 로그",show_logs).pack(fill="x",padx=13,pady=(9,9))
 
     if layouts is not None and control is not None:
-        from deskpanel_studio import build_editor
+        from deskpanel.studio.editor import build_editor
         editor,refresh_editor=build_editor(host,layouts,control,devices,show_control,metrics=lambda:preview_snapshot,active=lambda:active_view=="editor" and not static_nav)
         editor.grid(row=0,column=0,sticky="nsew")
     else:

@@ -7,11 +7,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from deskpanel_agent import add_device,load_devices,device_records,find_device_by_token,rename_device,revoke_device
-from deskpanel_control import ControlService
-from deskpanel_layout import LayoutStore
-from deskpanel_dialog import popup,configure_theme
-import deskpanel_control_dialog as ui
+from deskpanel.agent import add_device,load_devices,device_records,find_device_by_token,rename_device,revoke_device
+from deskpanel.control.service import ControlService
+from deskpanel.config.layout import LayoutStore
+from deskpanel.studio.dialog import popup,configure_theme
+import deskpanel.studio.control_dialog as ui
 
 
 def main():
@@ -133,7 +133,7 @@ def main():
             # footer in the expanded manual mode.
             win.destroy();root.update()
             assert not root.winfo_viewable()
-            import deskpanel_studio as studio
+            import deskpanel.studio.editor as studio
             results=[]
             def modal_check(callback):
                 modal=next(w for w in root.winfo_children() if isinstance(w,tk.Toplevel))

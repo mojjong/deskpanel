@@ -4,7 +4,7 @@ import os
 import re
 import uuid
 from pathlib import Path
-from deskpanel_control import BASE, EXTRA, KEY_NAMES, parse_shortcut
+from deskpanel.control.service import BASE, EXTRA, KEY_NAMES, parse_shortcut
 
 # Each row is (display label, glyph, approved key combination or builtin action).
 PRESETS={
@@ -62,7 +62,7 @@ class UserPresetStore:
 
     @staticmethod
     def clean_page(page):
-        from deskpanel_layout import normalize_layout
+        from deskpanel.config.layout import normalize_layout
         if not isinstance(page, dict):
             raise ValueError("프리셋 페이지 형식 오류")
         return normalize_layout({"pages": [page]})["pages"][0]
@@ -99,7 +99,7 @@ class UserPresetStore:
         return {"name":name,"process":process,"buttons":clean}
 
     def list(self):
-        from deskpanel_layout import MAX_LAYOUT_BYTES
+        from deskpanel.config.layout import MAX_LAYOUT_BYTES
         try:
             with self.path.open("rb") as f:
                 raw = f.read(MAX_USER_PRESETS * MAX_LAYOUT_BYTES + 1)

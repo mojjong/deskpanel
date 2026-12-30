@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import deskpanel_hardware as hw
+import deskpanel.monitoring.hardware as hw
 
 sample = {
     "cpu": [{"Manufacturer": "AuthenticAMD", "Name": "AMD Ryzen 7 7800X3D", "SerialNumber": "private"}],
@@ -35,7 +35,7 @@ with patch.object(hw.sys, "platform", "win32"), patch.object(hw.shutil, "which",
 print("PASS CPU, RAM, mainboard, GPU inventory; repeated DIMMs, unknown fields, bounded collection and privacy")
 
 # The PC dashboard shares the inventory, but not the editor's layout.
-from deskpanel_window import inventory_label, gpu_inventory
+from deskpanel.studio.window import inventory_label, gpu_inventory
 assert inventory_label(parsed["cpu"]) == "AMD Ryzen 7 7800X3D"
 assert inventory_label(parsed["memory"]) == "Samsung M323R2GA3BB0-CQK ×2"
 assert inventory_label(parsed["boards"]) == "ASUS TUF GAMING B650-PLUS"
@@ -43,7 +43,7 @@ assert inventory_label(gpu_inventory([{"vendor": "nvidia", "name": "GeForce RTX 
 assert inventory_label(None) == "미확인"
 if sys.platform == "win32":
     import tkinter as tk
-    from deskpanel_window import build_dashboard
+    from deskpanel.studio.window import build_dashboard
     root = tk.Tk()
     root.withdraw()
     try:

@@ -2,7 +2,7 @@
 import ctypes
 import os
 from pathlib import Path
-from deskpanel_programs import local_path
+from deskpanel.control.programs import local_path
 
 DOCUMENT_EXTENSIONS={".xlsx",".xls",".docx",".doc",".pptx",".ppt",".pdf",".csv",".txt",".hwp",".hwpx",".png",".jpg",".jpeg",".gif",".webp",".bmp",".odt",".ods",".odp"}
 def target_fields(kind,value,verify=True):
@@ -84,7 +84,7 @@ def close_program(path):
 def target_icon(kind,path):
     """Compact original file-type illustration, cached by the same PNG transport."""
     from PIL import Image,ImageDraw
-    from deskpanel_app_icon import png_data
+    from deskpanel.control.app_icon import png_data
     im=Image.new("RGBA",(128,128));d=ImageDraw.Draw(im)
     if kind=="folder":
         d.rounded_rectangle((10,35,118,112),radius=12,fill="#e5af53")

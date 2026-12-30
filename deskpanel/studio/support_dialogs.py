@@ -8,7 +8,7 @@ import tkinter as tk
 from tkinter import ttk
 from urllib.parse import urlsplit
 from PIL import ImageTk
-from deskpanel_dialog import (BG, PANEL, FIELD, EDGE, TEXT, MUTED, ACCENT, FONT,
+from deskpanel.studio.dialog import (BG, PANEL, FIELD, EDGE, TEXT, MUTED, ACCENT, FONT,
                               RoundedCombobox, action_button, messagebox, work_area)
 
 SELECTED = "#23423d"

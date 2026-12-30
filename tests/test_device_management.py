@@ -5,10 +5,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import deskpanel_agent as a
-from deskpanel_layout import LayoutStore
-from deskpanel_control import ControlService
-from deskpanel_app_icon import png_data,digest
+import deskpanel.agent as a
+from deskpanel.config.layout import LayoutStore
+from deskpanel.control.service import ControlService
+from deskpanel.control.app_icon import png_data,digest
 from PIL import Image
 
 with TemporaryDirectory() as tmp:

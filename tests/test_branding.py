@@ -6,9 +6,9 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from deskpanel_tray import app_pair_link
-from deskpanel_startup import VALUE
-from deskpanel_update import REPO, select_release
+from deskpanel.studio.tray import app_pair_link
+from deskpanel.windows.startup import VALUE
+from deskpanel.windows.update import REPO, select_release
 
 class BrandingTest(unittest.TestCase):
     def test_android_identity(self):
@@ -49,7 +49,7 @@ class BrandingTest(unittest.TestCase):
         self.assertIsNone(select_release([rel], "0.5.0-beta.30"))
 
     def test_windows_icon_uses_android_launcher(self):
-        from deskpanel_icon import make_icon,_launcher_files
+        from deskpanel.studio.branding import make_icon,_launcher_files
         from PIL import ImageColor
         ns="{http://schemas.android.com/apk/res/android}"
         fg,bg=_launcher_files()

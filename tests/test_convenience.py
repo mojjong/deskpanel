@@ -2,11 +2,11 @@ import sys, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from deskpanel_control import ControlService, execute
-from deskpanel_layout import normalize_button,normalize_layout
-from deskpanel_presets import create_preset,PRESETS
-from deskpanel_profiles import make_backup,plan_restore,commit_actions,referenced
-from deskpanel_local_targets import target_fields,open_local
+from deskpanel.control.service import ControlService, execute
+from deskpanel.config.layout import normalize_button,normalize_layout
+from deskpanel.config.presets import create_preset,PRESETS
+from deskpanel.config.profiles import make_backup,plan_restore,commit_actions,referenced
+from deskpanel.control.local_targets import target_fields,open_local
 
 class ConvenienceTests(unittest.TestCase):
     def test_presets_and_guard(self):
@@ -19,9 +19,9 @@ class ConvenienceTests(unittest.TestCase):
             self.assertEqual(p,create_preset(s,"excel","excel.exe"))
             aid=p["buttons"][0]["ids"][0];d={"id":"approved"}
             s.set_approved([d["id"]],True)
-            with patch("deskpanel_control.foreground",return_value="chrome.exe"):
+            with patch("deskpanel.control.service.foreground",return_value="chrome.exe"):
                 self.assertEqual(s.run(d,{"id":"wrong","actions":[aid]}),(409,{"error":"wrong_program"}))
-            with patch("deskpanel_control.foreground",return_value="excel.exe"):
+            with patch("deskpanel.control.service.foreground",return_value="excel.exe"):
                 self.assertEqual(s.run(d,{"id":"right","actions":[aid]})[0],200)
             self.assertEqual(len(calls),1)
             self.assertEqual(calls[0]["target_process"],"excel.exe")
@@ -54,8 +54,8 @@ class ConvenienceTests(unittest.TestCase):
             self.assertEqual(plan.layout["pages"][0]["buttons"][0]["hold_id"],cid)
             with self.assertRaises(ValueError):normalize_button({"ids":[aid],"hold_id":"power_shutdown"})
             with self.assertRaises(ValueError):normalize_button({"ids":["power_sleep"],"hold_id":cid})
-            with patch("deskpanel_local_targets.os.startfile",create=True) as start:
+            with patch("deskpanel.control.local_targets.os.startfile",create=True) as start:
                 open_local(s.actions()[fid]);start.assert_called_once_with(str(document.resolve()))
-            with patch("deskpanel_control.normal_windows",return_value=True),patch("deskpanel_control.close_program") as close:
+            with patch("deskpanel.control.service.normal_windows",return_value=True),patch("deskpanel.control.service.close_program") as close:
                 execute(s.actions()[cid]);close.assert_called_once_with(str(exe.resolve()))
 if __name__=="__main__":unittest.main()

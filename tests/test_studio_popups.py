@@ -12,11 +12,11 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from deskpanel_button_icons import CATALOG, MASKS, BUILTINS, RULES
-from deskpanel_control import ControlService
-from deskpanel_layout import LayoutStore
-from deskpanel_presets import UserPresetStore
-from deskpanel_webview_studio import StudioBridge
+from deskpanel.studio.button_icons import CATALOG, MASKS, BUILTINS, RULES
+from deskpanel.control.service import ControlService
+from deskpanel.config.layout import LayoutStore
+from deskpanel.config.presets import UserPresetStore
+from deskpanel.studio.webview import StudioBridge
 from PIL import Image
 
 A,B="dev-12345678","dev-87654321"
@@ -176,11 +176,11 @@ def main():
                 handle("backup")
             assert backup.exists();assert_modal("message-dialog");page.click("#message-apply")
             before=draft();page.click("#restore")
-            with patch("tkinter.filedialog.askopenfilename",return_value=str(backup)),patch("deskpanel_studio.review_import",return_value=False):
+            with patch("tkinter.filedialog.askopenfilename",return_value=str(backup)),patch("deskpanel.studio.editor.review_import",return_value=False):
                 handle("restore")
             assert draft()==before
             page.click("#restore")
-            with patch("tkinter.filedialog.askopenfilename",return_value=str(backup)),patch("deskpanel_studio.review_import",return_value=True):
+            with patch("tkinter.filedialog.askopenfilename",return_value=str(backup)),patch("deskpanel.studio.editor.review_import",return_value=True):
                 handle("restore")
             assert_modal("message-dialog");page.click("#message-apply");assert page.evaluate("state().dirty")
             # Narrow viewport + forced colors. No modal horizontally overflows,

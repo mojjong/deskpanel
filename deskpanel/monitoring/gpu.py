@@ -9,7 +9,7 @@ import threading
 import sys
 import time
 from pathlib import Path
-from deskpanel_sensors import helper_paths
+from deskpanel.monitoring.sensors import helper_paths
 
 def value(x, low, high):
     return float(x) if type(x) in (int,float) and math.isfinite(x) and low<=x<=high else None

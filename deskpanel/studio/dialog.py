@@ -27,7 +27,7 @@ def work_area(owner):
             u.GetMonitorInfoW.restype=wintypes.BOOL
             u.GetAncestor.argtypes=[wintypes.HWND,wintypes.UINT]
             u.GetAncestor.restype=wintypes.HWND
-            from deskpanel_native_dialog_owner import anchor_hwnd
+            from deskpanel.studio.dialog_owner import anchor_hwnd
             hwnd=anchor_hwnd(owner) or owner.winfo_toplevel().winfo_id()
             monitor=u.MonitorFromWindow(hwnd,2)
             mi=MonitorInfo();mi.cbSize=ctypes.sizeof(mi)
@@ -62,7 +62,7 @@ def center_dialog(win, owner):
                 x,y,_,_=centered_bounds(work_area(owner),r.right-r.left,r.bottom-r.top)
                 u.SetWindowPos(hwnd,None,x,y,0,0,0x0001|0x0004|0x0010)
         except (OSError,AttributeError,tk.TclError):pass
-        from deskpanel_native_dialog_owner import present_popup
+        from deskpanel.studio.dialog_owner import present_popup
         present_popup(win,owner)
 
 # Nine-slice images keep the 8px corners intact when geometry expands.
@@ -346,18 +346,18 @@ class PopupWindow(tk.Toplevel):
 
     def grab_set(self):
         super().grab_set()
-        from deskpanel_native_dialog_owner import lock_modal
+        from deskpanel.studio.dialog_owner import lock_modal
         lock_modal(self)
 
     def grab_release(self):
         try:return super().grab_release()
         finally:
-            from deskpanel_native_dialog_owner import unlock_modal
+            from deskpanel.studio.dialog_owner import unlock_modal
             unlock_modal(self)
 
     def _release_web_owner(self,event):
         if event.widget is self:
-            from deskpanel_native_dialog_owner import unlock_modal
+            from deskpanel.studio.dialog_owner import unlock_modal
             unlock_modal(self)
 
     def title(self,string=None):

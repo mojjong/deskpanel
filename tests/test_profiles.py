@@ -9,10 +9,10 @@ from unittest.mock import patch
 from PIL import Image
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from deskpanel_app_icon import png_data, digest
-from deskpanel_control import ControlService
-from deskpanel_layout import LayoutStore, default_layout
-from deskpanel_profiles import (MARKER, commit_actions, make_backup, migrate_legacy, plan_restore,
+from deskpanel.control.app_icon import png_data, digest
+from deskpanel.control.service import ControlService
+from deskpanel.config.layout import LayoutStore, default_layout
+from deskpanel.config.profiles import (MARKER, commit_actions, make_backup, migrate_legacy, plan_restore,
                                read_json, write_json, referenced)
 
 A="custom_0000000000000001"

@@ -9,7 +9,7 @@ from tkinter import ttk
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from deskpanel_window import _configure_changed, _MetricStrip, ACCENT, build_dashboard
+from deskpanel.studio.window import _configure_changed, _MetricStrip, ACCENT, build_dashboard
 
 
 class DirtyPaint(unittest.TestCase):
@@ -53,8 +53,8 @@ def walk(widget):
 @unittest.skipUnless(os.name == "nt" or os.environ.get("DISPLAY"), "no graphical display")
 class StudioNavigation(unittest.TestCase):
     def setUp(self):
-        from deskpanel_control import ControlService
-        from deskpanel_layout import LayoutStore
+        from deskpanel.control.service import ControlService
+        from deskpanel.config.layout import LayoutStore
         self.root = tk.Tk()
         self.addCleanup(self.root.destroy)
         # Capture exceptions; Tk's default callback handler otherwise logs without failing tests.
@@ -105,7 +105,7 @@ class StudioNavigation(unittest.TestCase):
         self.assertTrue(self.devices.called)
         # The same normalized revision and changes to an unrelated action must
         # not destroy the preview or shift the selected user profile.
-        from deskpanel_layout import default_layout, normalize_layout
+        from deskpanel.config.layout import default_layout, normalize_layout
         layout = normalize_layout(default_layout())
         ok, saved = self.store.save(self.did, 0, layout)
         self.assertTrue(ok)

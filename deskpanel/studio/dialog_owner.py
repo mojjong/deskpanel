@@ -176,7 +176,7 @@ def file_dialog_parent(root):
     if not external_owner(root):
         yield root;return
     import tkinter as tk
-    from deskpanel_dialog import popup,center_dialog,BG,PANEL,EDGE,TEXT,MUTED,ACCENT,FONT
+    from deskpanel.studio.dialog import popup,center_dialog,BG,PANEL,EDGE,TEXT,MUTED,ACCENT,FONT
     helper=None
     root._deskpanel_file_dialog_depth=getattr(root,"_deskpanel_file_dialog_depth",0)+1
     try:

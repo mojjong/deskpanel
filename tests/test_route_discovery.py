@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import deskpanel_routes as r
+import deskpanel.network.routes as r
 
 class RouteTests(unittest.TestCase):
     def test_routes(self):
@@ -65,7 +65,7 @@ class RouteTests(unittest.TestCase):
         self.assertIsNone(r.route_proof([{"token_hash":key}],nonce,"00"*32,"192.168.42.10",8765,routes))
 class NativeAdapterTests(unittest.TestCase):
     def test_x64_sdk_prefix_and_ipv4_metadata(self):
-        from deskpanel_windows_adapters import _Adapter, _AddressNode, _SocketAddress, read_adapter_rows
+        from deskpanel.network.windows_adapters import _Adapter, _AddressNode, _SocketAddress, read_adapter_rows
         if C.sizeof(C.c_void_p)!=8:self.skipTest("x64 ABI")
         self.assertEqual((_Adapter.description.offset,_Adapter.friendly_name.offset,
                           _Adapter.gateway.offset,C.sizeof(_Adapter)),(64,72,208,216))
@@ -123,7 +123,7 @@ class NativeAdapterTests(unittest.TestCase):
             self.assertIn(("100.100.12.5","100.69.40.81"),dest)
 
     def test_native_errors_and_buffer_bounds(self):
-        from deskpanel_windows_adapters import _Adapter, read_adapter_rows
+        from deskpanel.network.windows_adapters import _Adapter, read_adapter_rows
         if C.sizeof(C.c_void_p)!=8:self.skipTest("x64 ABI")
         for status in (232,1228):
             self.assertEqual(read_adapter_rows(lambda *_:status),[])
@@ -171,7 +171,7 @@ class NativeAdapterTests(unittest.TestCase):
             self.assertEqual(native.call_count,7)
 
     def test_windows_wrapper_prefers_native_and_distinguishes_failure(self):
-        with patch.object(r.os,"name","nt"),patch("deskpanel_windows_adapters.read_adapter_rows",return_value=[]) as read,patch.object(r.subprocess,"run") as run:
+        with patch.object(r.os,"name","nt"),patch("deskpanel.network.windows_adapters.read_adapter_rows",return_value=[]) as read,patch.object(r.subprocess,"run") as run:
             self.assertEqual(r.windows_adapters(),{})
             read.side_effect=OSError("unavailable")
             self.assertIsNone(r.windows_adapters())

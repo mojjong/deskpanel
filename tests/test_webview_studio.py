@@ -6,9 +6,9 @@ import unittest
 from unittest.mock import Mock,patch
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from deskpanel_control import ControlService
-from deskpanel_layout import LayoutStore,default_layout
-from deskpanel_webview_studio import StudioBridge
+from deskpanel.control.service import ControlService
+from deskpanel.config.layout import LayoutStore,default_layout
+from deskpanel.studio.webview import StudioBridge
 
 class BridgeTest(unittest.TestCase):
     def setUp(self):
@@ -62,7 +62,7 @@ class BridgeTest(unittest.TestCase):
             if kind=="shortcut":return control.add("찾기","keys","CTRL+F")
             return control.add("편집기","app",str(path))
         for kind,stored_kind in (("shortcut","keys"),("program","app")):
-            with self.subTest(kind=kind),patch("deskpanel_control_dialog.register_action",side_effect=local_registration,create=True) as dialog:
+            with self.subTest(kind=kind),patch("deskpanel.studio.control_dialog.register_action",side_effect=local_registration,create=True) as dialog:
                 result=self.register(kind=kind)
                 dialog.assert_called_once()
                 self.assertEqual((result["type"],result["status"],result["device"],result["revision"],result["request_id"]),
@@ -81,7 +81,7 @@ class BridgeTest(unittest.TestCase):
         self.bridge.root=Mock()
         self.msg("request")
         self.devices.append({"id":"dev-87654321","name":"다른 기기","live":True})
-        with patch("deskpanel_control_dialog.register_action",create=True) as dialog:
+        with patch("deskpanel.studio.control_dialog.register_action",create=True) as dialog:
             cases=({"kind":"exec"},{"kind":"website"},{"kind":[]},{"revision":True},{"revision":-1},
                    {"revision":1},{"revision":0.0},{"request_id":"x"*65},{"request_id":"\n"},
                    {"path":"C:/unknown.exe"},{"keys":"CTRL+X"},{"command":"something"},
@@ -103,12 +103,12 @@ class BridgeTest(unittest.TestCase):
     def test_direct_registration_cancel_and_native_failure(self):
         self.bridge.root=Mock()
         self.msg("request")
-        with patch("deskpanel_control_dialog.register_action",return_value=None,create=True):
+        with patch("deskpanel.studio.control_dialog.register_action",return_value=None,create=True):
             result=self.register()
             self.assertEqual(result["status"],"cancelled")
             self.assertEqual(result["request_id"],"r_123")
             self.assertNotIn("id",result)
-        with patch("deskpanel_control_dialog.register_action",side_effect=OSError("private path"),create=True):
+        with patch("deskpanel.studio.control_dialog.register_action",side_effect=OSError("private path"),create=True):
             result=self.register()
             self.assertEqual(result["status"],"error")
             self.assertNotIn("private path",str(result))
@@ -126,7 +126,7 @@ class BridgeTest(unittest.TestCase):
             # Simulates a phone CAS update while the native picker is open.
             self.assertFalse(validate())
             raise ValueError("changed revision")
-        with patch("deskpanel_control_dialog.register_action",side_effect=stale_before_commit,create=True):
+        with patch("deskpanel.studio.control_dialog.register_action",side_effect=stale_before_commit,create=True):
             self.assertEqual(self.register()["status"],"error")
         self.assertEqual(self.control.config["actions"],[])
         self.msg("request")
@@ -135,7 +135,7 @@ class BridgeTest(unittest.TestCase):
             self.devices.clear()
             self.assertFalse(validate())
             raise ValueError("removed device")
-        with patch("deskpanel_control_dialog.register_action",side_effect=revoked_before_commit,create=True):
+        with patch("deskpanel.studio.control_dialog.register_action",side_effect=revoked_before_commit,create=True):
             self.assertEqual(self.register(revision=1)["status"],"error")
         self.assertEqual(self.control.config["actions"],[])
         self.assertEqual(self.store.get("dev-12345678")["revision"],1)
@@ -149,7 +149,7 @@ class BridgeTest(unittest.TestCase):
             aid=control.add("찾기","keys","CTRL+F")
             self.store.save("dev-12345678",0,default_layout())
             return aid
-        with patch("deskpanel_control_dialog.register_action",side_effect=race_after_local_confirm,create=True):
+        with patch("deskpanel.studio.control_dialog.register_action",side_effect=race_after_local_confirm,create=True):
             result=self.register()
         self.assertEqual(result["status"],"error")
         self.assertNotIn("id",result)
@@ -217,7 +217,7 @@ class BridgeTest(unittest.TestCase):
 
     def test_backup_restore_dialog_cancel_and_no_path_in_messages(self):
         from unittest.mock import Mock,patch
-        from deskpanel_profiles import read_json
+        from deskpanel.config.profiles import read_json
         self.bridge.root=Mock()
         path=Path(self.tmp.name)/"selected.json"
         layout=default_layout()
@@ -232,10 +232,10 @@ class BridgeTest(unittest.TestCase):
         with patch("tkinter.filedialog.asksaveasfilename",return_value=str(path)):
             self.assertEqual(self.msg("backup",layout=layout)["type"],"notice")
         backup=read_json(path);self.assertEqual(set(backup),{"format","version","layout","actions"})
-        with patch("tkinter.filedialog.askopenfilename",return_value=str(path)),patch("deskpanel_studio.review_import",return_value=False):
+        with patch("tkinter.filedialog.askopenfilename",return_value=str(path)),patch("deskpanel.studio.editor.review_import",return_value=False):
             self.assertEqual(self.msg("restore",revision=0)["type"],"notice")
         self.assertEqual(self.store.get("dev-12345678")["revision"],0)
-        with patch("tkinter.filedialog.askopenfilename",return_value=str(path)),patch("deskpanel_studio.review_import",return_value=True):
+        with patch("tkinter.filedialog.askopenfilename",return_value=str(path)),patch("deskpanel.studio.editor.review_import",return_value=True):
             result=self.msg("restore",revision=0)
         self.assertEqual(result["type"],"restored")
         self.assertEqual(self.store.get("dev-12345678")["revision"],0)
@@ -262,12 +262,12 @@ class BridgeTest(unittest.TestCase):
 
     def test_renderer_launch_uses_legacy_client_size(self):
         from unittest.mock import Mock,patch
-        from deskpanel_webview_studio import PreviewHost
+        from deskpanel.studio.webview import PreviewHost
         root=Mock()
         root.minsize.return_value=(1445,680)
         root.state.return_value="withdrawn"
         root.winfo_viewable.return_value=False
-        with patch("deskpanel_webview_studio.subprocess.Popen") as spawn,patch("deskpanel_webview_studio.threading.Thread"):
+        with patch("deskpanel.studio.webview.subprocess.Popen") as spawn,patch("deskpanel.studio.webview.threading.Thread"):
             host=PreviewHost(root,self.tmp.name,self.bridge,Mock())
         args=spawn.call_args.args[0]
         self.assertEqual(args[args.index("--client-size")+1],"1445x721")

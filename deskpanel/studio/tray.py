@@ -3,6 +3,7 @@ import ctypes
 import json
 import os
 from pathlib import Path
+from deskpanel.resources import asset_root
 import queue
 import sys
 import threading
@@ -30,15 +31,15 @@ def set_console(show):
 
 def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None, sampler=None, *, hidden=False, instance=None, connection_urls=(), paired_count=lambda:0, control=None, devices=lambda:[], layouts=None, rename_device=lambda did,name:False, revoke_device=lambda did:False, routes=lambda:[]):
     import tkinter as tk
-    from deskpanel_dialog import popup, configure_theme, messagebox, center_dialog
-    from deskpanel_support_dialogs import build_pair_dialog, build_logs_dialog, build_gpu_dialog, cpu_status_details
+    from deskpanel.studio.dialog import popup, configure_theme, messagebox, center_dialog
+    from deskpanel.studio.support_dialogs import build_pair_dialog, build_logs_dialog, build_gpu_dialog, cpu_status_details
     import pystray
     from PIL import ImageTk
-    from deskpanel_icon import make_icon
-    from deskpanel_startup import get_startup, set_startup, initialize_startup
-    from deskpanel_window import build_dashboard
-    from deskpanel_desktop import LOG
-    from deskpanel_update import VERSION, SIGNER_SHA256, available_update, fetch_update, launch_update
+    from deskpanel.studio.branding import make_icon
+    from deskpanel.windows.startup import get_startup, set_startup, initialize_startup
+    from deskpanel.studio.window import build_dashboard
+    from deskpanel.windows.desktop import LOG
+    from deskpanel.windows.update import VERSION, SIGNER_SHA256, available_update, fetch_update, launch_update
 
     root=tk.Tk()
     root.withdraw()
@@ -110,7 +111,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
     def quit_agent():
         nonlocal exiting
         if exiting: return
-        from deskpanel_native_dialog_owner import file_dialog_active
+        from deskpanel.studio.dialog_owner import file_dialog_active
         if file_dialog_active(root):
             notify("파일 선택 창에서 선택 또는 취소한 뒤 종료해 주세요.")
             return
@@ -142,7 +143,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         if web_enabled:
             try:
                 if web_preview is None:
-                    from deskpanel_webview_studio import PreviewHost,StudioBridge
+                    from deskpanel.studio.webview import PreviewHost,StudioBridge
                     web_preview=PreviewHost(root,data_dir,StudioBridge(layouts,control,devices,root),fallback_studio, commands=web_commands())
                 web_preview.show()
                 return
@@ -160,7 +161,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         fn()
 
     def hide_dashboard():
-        from deskpanel_native_dialog_owner import file_dialog_active
+        from deskpanel.studio.dialog_owner import file_dialog_active
         if file_dialog_active(root):return
         if control_window is not None and control_window.winfo_exists(): control_window.destroy()
         if qr_window is not None and qr_window.winfo_exists(): qr_window.destroy()
@@ -171,7 +172,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         nonlocal log_window
         if log_window is not None and log_window.winfo_exists():
             log_window.lift()
-            from deskpanel_native_dialog_owner import present_popup
+            from deskpanel.studio.dialog_owner import present_popup
             present_popup(log_window,root)
             return
         log_window=popup(root)
@@ -185,9 +186,9 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         if not control: return
         if control_window is not None and control_window.winfo_exists():
             control_window.lift()
-            from deskpanel_native_dialog_owner import present_popup
+            from deskpanel.studio.dialog_owner import present_popup
             present_popup(control_window,root);return
-        from deskpanel_control_dialog import build_control_dialog
+        from deskpanel.studio.control_dialog import build_control_dialog
         win=popup(root);control_window=win
         win.title("DeskPanel · PC 제어 권한")
         if root.winfo_viewable():win.transient(root)
@@ -207,7 +208,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         firewall_busy=True
         def task():
             try:
-                from deskpanel_usb_firewall import setup_usb_firewall
+                from deskpanel.network.usb_firewall import setup_usb_firewall
                 setup_usb_firewall(port)
                 post(lambda:firewall_done(None))
             except Exception as exc:
@@ -219,7 +220,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         nonlocal firewall_busy
         firewall_busy=False
         if exiting:return
-        from deskpanel_routes import log_line
+        from deskpanel.network.routes import log_line
         if error:
             log_line("USB 방화벽 설정 실패/취소: "+error)
             messagebox.showerror("USB 방화벽",error,parent=root,heading="설정을 완료하지 못했습니다")
@@ -231,7 +232,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         nonlocal qr_window
         if qr_window is not None and qr_window.winfo_exists():
             qr_window.lift()
-            from deskpanel_native_dialog_owner import present_popup
+            from deskpanel.studio.dialog_owner import present_popup
             present_popup(qr_window,root);return
         urls=pair_urls()
         if not urls: return
@@ -303,7 +304,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         nonlocal driver_busy
         if not can_startup or sampler is None or not sampler.cpu_driver_needed():
             if manual:
-                from deskpanel_sensors import driver_installed
+                from deskpanel.monitoring.sensors import driver_installed
                 state = driver_installed()
                 messagebox.showinfo("CPU 온도", ("PawnIO 드라이버가 이미 등록되어 있습니다. 중복 설치하지 않습니다." if state is True else "추가 드라이버 설치가 필요하지 않거나 아직 센서를 확인 중입니다.") + "\n센서 상태: " + (str(sampler.sensor_status) if sampler else "unknown"),parent=root,
                     heading="CPU 온도 센서 상태",details=cpu_status_details(sampler,state),tone="info")
@@ -322,7 +323,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         driver_busy=True
         def task():
             try:
-                from deskpanel_sensors import install_driver
+                from deskpanel.monitoring.sensors import install_driver
                 install_driver()
                 sampler.sensor_reader.restart()
                 post(lambda: driver_done(None))
@@ -342,7 +343,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         nonlocal bridge_busy
         if not can_startup or sampler is None or bridge_busy:
             return
-        from deskpanel_sensors import driver_installed
+        from deskpanel.monitoring.sensors import driver_installed
         if not remove and driver_installed() is not True:
             if manual: setup_driver(True)
             return
@@ -363,7 +364,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         bridge_busy=True
         def task():
             try:
-                from deskpanel_sensor_bridge import setup_bridge
+                from deskpanel.monitoring.sensor_bridge import setup_bridge
                 setup_bridge(remove)
                 sampler.sensor_reader.restart()
                 post(lambda: bridge_done(None, remove))
@@ -388,7 +389,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
             root.after(15000,check_driver)
 
     def show_sensor_licenses():
-        p=Path(getattr(sys,"_MEIPASS",Path(__file__).resolve().parent))/"sensors"/"licenses"
+        p=asset_root()/"sensors"/"licenses"
         if p.is_dir():
             os.startfile(str(p))
         else:

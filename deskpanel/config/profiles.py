@@ -7,13 +7,13 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
-from deskpanel_app_icon import digest
-from deskpanel_control import KEYS, parse_shortcut
-from deskpanel_layout import DEVICE_ID, image_data, normalize_layout
-from deskpanel_programs import local_path, validate_arguments
-from deskpanel_websites import website_fields
-from deskpanel_local_targets import target_fields
-from deskpanel_presets import process_name
+from deskpanel.control.app_icon import digest
+from deskpanel.control.service import KEYS, parse_shortcut
+from deskpanel.config.layout import DEVICE_ID, image_data, normalize_layout
+from deskpanel.control.programs import local_path, validate_arguments
+from deskpanel.control.websites import website_fields
+from deskpanel.control.local_targets import target_fields
+from deskpanel.config.presets import process_name
 
 FORMAT = "deskpanel-profile"
 VERSION = 2

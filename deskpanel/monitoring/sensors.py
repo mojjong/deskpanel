@@ -4,13 +4,14 @@ import json
 import math
 import os
 from pathlib import Path
+from deskpanel.resources import asset_root
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import urllib.request
-from deskpanel_sensor_bridge import bridge_read
+from deskpanel.monitoring.sensor_bridge import bridge_read
 
 def is_admin():
     if os.name != "nt": return False
@@ -24,7 +25,7 @@ DRIVER_SHA256 = "1f519a22e47187f70a1379a48ca604981c4fcf694f4e65b734aaa74a9fba303
 DRIVER_SIZE = 3410960
 
 def helper_paths():
-    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / "sensors"
+    base = asset_root() / "sensors"
     candidates = [base / "framework" / "DeskPanelSensors.exe", base / "DeskPanelSensors.exe"]
     return [p for p in candidates if p.is_file()] if os.name == "nt" else []
 

@@ -16,4 +16,4 @@ for p in sorted(root.rglob("*")):
     files[name] = hashlib.sha256(p.read_bytes()).hexdigest()
 if "DeskPanelSensors.exe" not in files or not any("LibreHardwareMonitor" in name for name in files):
     raise SystemExit("Framework helper incomplete")
-Path("deskpanel_sensor_manifest.py").write_text("FILES = " + repr(files) + "\n", encoding="utf-8")
+Path("deskpanel/monitoring/sensor_manifest.py").write_text("FILES = " + repr(files) + "\n", encoding="utf-8")

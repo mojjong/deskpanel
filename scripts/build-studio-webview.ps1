@@ -6,8 +6,11 @@ $root=(Get-Item -LiteralPath (Join-Path $PSScriptRoot "..")).FullName
 & $Python (Join-Path $root "scripts/generate-studio-icons.py")
 if($LASTEXITCODE -ne 0){throw "Studio icon data generation failed"}
 $brandIcon=Join-Path $root "build/DeskPanelStudio.ico"
-& $Python (Join-Path $root "deskpanel_icon.py") --output $brandIcon --png (Join-Path $root "studio_webview/assets/brand.png")
-if($LASTEXITCODE -ne 0){throw "Launcher artwork generation failed"}
+Push-Location -LiteralPath $root
+try {
+ & $Python -m deskpanel.studio.branding --output $brandIcon --png (Join-Path $root "studio_webview/assets/brand.png")
+ if($LASTEXITCODE -ne 0){throw "Launcher artwork generation failed"}
+} finally { Pop-Location }
 $version="1.0.3537.50"
 if(-not $SdkDirectory){
  $SdkDirectory=Join-Path $root "build/webview2-sdk-$version"

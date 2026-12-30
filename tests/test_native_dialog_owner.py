@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import deskpanel_native_dialog_owner as native
+import deskpanel.studio.dialog_owner as native
 
 class User32:
     def __init__(self):

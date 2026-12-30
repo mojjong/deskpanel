@@ -9,11 +9,11 @@ from pathlib import Path
 from unittest.mock import patch, Mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from PIL import Image
-from deskpanel_app_icon import digest
-from deskpanel_control import ControlService, execute
-from deskpanel_layout import default_layout
-from deskpanel_profiles import make_backup, plan_restore, commit_actions
-import deskpanel_websites as web
+from deskpanel.control.app_icon import digest
+from deskpanel.control.service import ControlService, execute
+from deskpanel.config.layout import default_layout
+from deskpanel.config.profiles import make_backup, plan_restore, commit_actions
+import deskpanel.control.websites as web
 
 class Websites(unittest.TestCase):
     def setUp(self):
@@ -44,7 +44,7 @@ class Websites(unittest.TestCase):
                     self.assertEqual(run.call_args.args[0],expected)
                     self.assertFalse(run.call_args.kwargs["shell"])
                 with self.assertRaises(ValueError):web.open_website({"url":url,"browser":"edge"})
-                with patch("deskpanel_control.normal_windows",return_value=True):
+                with patch("deskpanel.control.service.normal_windows",return_value=True):
                     execute({"kind":"website","url":url,"browser":"chrome","open_mode":"window"})
                     self.assertEqual(run.call_args.args[0],[str(chrome),"--new-window",url])
         with patch.object(web,"default_browser",return_value=None),patch.object(web.os,"startfile",create=True) as start:

@@ -9,16 +9,16 @@ import queue
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, colorchooser, scrolledtext
-from deskpanel_dialog import RoundedCombobox, popup, askstring, work_area, center_dialog, configure_theme, action_button, messagebox, FIELD
-from deskpanel_layout import default_layout, default_button, normalize_layout, normalize_button, normalize_hybrid_panel
-from deskpanel_hybrid_editor import HybridPreview, choose_hybrid_panel
-from deskpanel_control import parse_shortcut, POWER, CONFIRM_POWER, foreground
-from deskpanel_programs import desktop_folder, discover_shortcuts, windows_choose_file
-from deskpanel_presets import PRESETS, create_preset, UserPresetStore
-from deskpanel_local_targets import DOCUMENT_EXTENSIONS, auto_close_id
-from deskpanel_websites import BROWSERS, installed_browsers, default_browser, website_fields
-from deskpanel_button_icons import CATALOG, DEFAULT_COLOR, SCALES, action_icon, auto_image as builtin_auto_image, icon_image
-from deskpanel_profiles import make_backup, plan_restore, read_json, write_json, commit_actions, referenced
+from deskpanel.studio.dialog import RoundedCombobox, popup, askstring, work_area, center_dialog, configure_theme, action_button, messagebox, FIELD
+from deskpanel.config.layout import default_layout, default_button, normalize_layout, normalize_button, normalize_hybrid_panel
+from deskpanel.studio.hybrid_editor import HybridPreview, choose_hybrid_panel
+from deskpanel.control.service import parse_shortcut, POWER, CONFIRM_POWER, foreground
+from deskpanel.control.programs import desktop_folder, discover_shortcuts, windows_choose_file
+from deskpanel.config.presets import PRESETS, create_preset, UserPresetStore
+from deskpanel.control.local_targets import DOCUMENT_EXTENSIONS, auto_close_id
+from deskpanel.control.websites import BROWSERS, installed_browsers, default_browser, website_fields
+from deskpanel.studio.button_icons import CATALOG, DEFAULT_COLOR, SCALES, action_icon, auto_image as builtin_auto_image, icon_image
+from deskpanel.config.profiles import make_backup, plan_restore, read_json, write_json, commit_actions, referenced
 
 # Text symbols are supported by Windows and Android without an icon font download.
 ICONS=(("기본 / 프로그램 자동",""),("재생","▶"),("일시정지","Ⅱ"),("정지","■"),("이전","⏮"),("다음","⏭"),("음악","♫"),
@@ -62,7 +62,7 @@ def shortcut_from_key(key, modifiers):
     return value
 
 def capture_shortcut(parent):
-    from deskpanel_control import KEYS, KEY_NAMES, MODIFIERS
+    from deskpanel.control.service import KEYS, KEY_NAMES, MODIFIERS
     win=popup(parent);win.title("단축키 등록");win.resizable(False,False)
     if parent.winfo_toplevel().winfo_viewable():win.transient(parent.winfo_toplevel())
     value=tk.StringVar();hint=tk.StringVar(value="입력 칸을 클릭한 뒤 키를 누르세요.")
@@ -306,7 +306,7 @@ def swap_slots(page,mode,first,second):
 def choose_button_icon(parent,data_path,initial_key="",initial_tint="",initial_scale="normal",preview_name="",preview_bg="",fallback_key="",initial_glyph=""):
     """Local catalog and live button preview. No network or executable paths."""
     from PIL import ImageTk
-    from deskpanel_button_icons import CATALOG,DEFAULT_COLOR,SCALES,LICENSE,icon_image,search_icons
+    from deskpanel.studio.button_icons import CATALOG,DEFAULT_COLOR,SCALES,LICENSE,icon_image,search_icons
     pref_path=Path(data_path)/"icon-preferences.json"
     try:
         prefs=json.loads(pref_path.read_text(encoding="utf-8"))
@@ -560,7 +560,7 @@ def review_import(parent, additions):
     view=scrolledtext.ScrolledText(card,wrap="word",height=12,bg=FIELD,fg=TEXT,font=(FONT,10))
     view.pack(fill="both",expand=True,padx=12,pady=(0,12))
     view.tag_configure("name",font=(FONT,11,"bold"),foreground=ACCENT)
-    from deskpanel_control import KEYS
+    from deskpanel.control.service import KEYS
     rev={v:k for k,v in KEYS.items()}
     for a in additions:
         view.insert("end",a["label"]+"\n","name")
@@ -1329,12 +1329,12 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
             select_registered(aid)
         except (OSError,ValueError) as e:messagebox.showerror("등록",str(e),parent=outer)
     def register_close():
-        from deskpanel_local_targets import visible_program_windows
+        from deskpanel.control.local_targets import visible_program_windows
         row=action_rows.get(actions.get(combos[0].get(),""),{})
         paths=[]
         if row.get("kind") in ("folder","file"):return messagebox.showinfo("자동 닫기","파일·폴더는 자동 닫기로 정확한 대상만 닫을 수 있습니다.",parent=outer)
         if row.get("kind")=="app":
-            from deskpanel_local_targets import app_close_candidates
+            from deskpanel.control.local_targets import app_close_candidates
             try:paths.extend(dict.fromkeys(w[2] for w in app_close_candidates(row,visible_program_windows(),set())))
             except OSError:pass
             if row["path"] not in paths:paths.append(row["path"])

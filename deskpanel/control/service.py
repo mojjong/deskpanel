@@ -10,13 +10,13 @@ import subprocess
 import threading
 import time
 import uuid
-from deskpanel_app_icon import extract_icon, digest
-from deskpanel_programs import resolve_program, local_path, validate_arguments
-from deskpanel_pointer import PointerSessions, inject_mouse
-from deskpanel_power import execute_power
-from deskpanel_websites import website_fields, open_website, extract_favicon
-from deskpanel_button_icons import file_icon
-from deskpanel_local_targets import target_fields, open_local, close_program, target_icon, CloseRequestError, auto_close_id, track_launch, close_automatic
+from deskpanel.control.app_icon import extract_icon, digest
+from deskpanel.control.programs import resolve_program, local_path, validate_arguments
+from deskpanel.control.pointer import PointerSessions, inject_mouse
+from deskpanel.control.power import execute_power
+from deskpanel.control.websites import website_fields, open_website, extract_favicon
+from deskpanel.studio.button_icons import file_icon
+from deskpanel.control.local_targets import target_fields, open_local, close_program, target_icon, CloseRequestError, auto_close_id, track_launch, close_automatic
 
 BASE = {
     "volume_up": ("볼륨 업", "+", (0xAF,)),

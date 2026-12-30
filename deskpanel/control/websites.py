@@ -12,8 +12,8 @@ import subprocess
 import time
 from html.parser import HTMLParser
 from urllib.parse import urlsplit, urlunsplit, urljoin, quote
-from deskpanel_programs import local_path
-from deskpanel_app_icon import png_data
+from deskpanel.control.programs import local_path
+from deskpanel.control.app_icon import png_data
 
 BROWSERS = {
     "chrome": ("Chrome", "chrome.exe", r"Google\Chrome\Application\chrome.exe"),

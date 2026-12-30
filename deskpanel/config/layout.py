@@ -8,8 +8,8 @@ import os
 import re
 import threading
 from pathlib import Path
-from deskpanel_control import BASE, ID, POWER
-from deskpanel_button_icons import CATALOG, SCALES
+from deskpanel.control.service import BASE, ID, POWER
+from deskpanel.studio.button_icons import CATALOG, SCALES
 
 MAX_LAYOUT_BYTES = 512 * 1024
 DEVICE_ID = re.compile(r"dev-[0-9a-f]{8}")

@@ -6,8 +6,8 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from tkinter import ttk, filedialog
-from deskpanel_dialog import BG,PANEL,FIELD,EDGE,TEXT,MUTED,ACCENT,FONT,popup,center_dialog,work_area,askstring,messagebox
-from deskpanel_studio import display_names, choose_program, capture_shortcut, choose_website, installed_apps
+from deskpanel.studio.dialog import BG,PANEL,FIELD,EDGE,TEXT,MUTED,ACCENT,FONT,popup,center_dialog,work_area,askstring,messagebox
+from deskpanel.studio.editor import display_names, choose_program, capture_shortcut, choose_website, installed_apps
 
 ACTION_NAMES={"app":"프로그램","keys":"단축키","website":"웹사이트","file":"파일","folder":"폴더","app_close":"프로그램 닫기"}
 
@@ -54,7 +54,7 @@ class DeviceRows(tk.Frame):
 @contextmanager
 def visible_picker_parent(win):
     """Keep visible permission owner alive through the synchronous OS picker."""
-    from deskpanel_native_dialog_owner import lock_modal,unlock_modal
+    from deskpanel.studio.dialog_owner import lock_modal,unlock_modal
     root=win._root();previous=win.protocol("WM_DELETE_WINDOW")
     already_locked=bool(getattr(win,"_deskpanel_modal_token",None))
     root._deskpanel_file_dialog_depth=getattr(root,"_deskpanel_file_dialog_depth",0)+1
@@ -109,7 +109,7 @@ def picker_parent(parent):
     if isinstance(parent,tk.Toplevel) and parent.winfo_viewable():
         with visible_picker_parent(parent) as owner:yield owner
     else:
-        from deskpanel_native_dialog_owner import file_dialog_parent
+        from deskpanel.studio.dialog_owner import file_dialog_parent
         with file_dialog_parent(parent._root()) as owner:yield owner
 
 

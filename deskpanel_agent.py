@@ -1038,7 +1038,7 @@ def main(diagnostic_output=False):
                 if not device: return self.control_reply(401,{"error":"unauthorized"})
                 if self.headers.get("Content-Type","").split(";")[0].strip().lower()!="application/json":
                     return self.control_reply(415,{"error":"json_required"})
-                status,result=control.run(device,self.read_json())
+                status,result=control.run(device,self.read_json(),pc_session=sampler.session_id)
                 return self.control_reply(status,result)
             if path != "/api/v1/pair":
                 return self.reply(404, b"Not found", "text/plain")

@@ -15,6 +15,34 @@ MAX_LAYOUT_BYTES = 512 * 1024
 DEVICE_ID = re.compile(r"dev-[0-9a-f]{8}")
 COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 
+HYBRID_WIDGETS = ("clock", "monitor", "touchpad")
+
+
+def normalize_hybrid_panel(panel):
+    """Canonical device-wide hybrid widgets. No executable or per-button settings."""
+    if not isinstance(panel, dict):
+        raise ValueError("하이브리드 위젯 설정 형식 오류")
+    order = panel.get("order", list(HYBRID_WIDGETS))
+    hidden = panel.get("hidden", ["touchpad"])
+    if (not isinstance(order, list) or len(order) != len(HYBRID_WIDGETS)
+            or any(w not in order for w in HYBRID_WIDGETS)):
+        raise ValueError("각 위젯을 순서에 한 번씩 지정하세요.")
+    if (not isinstance(hidden, list) or any(w not in HYBRID_WIDGETS for w in hidden)
+            or len(set(hidden)) != len(hidden) or len(hidden) >= len(order)):
+        raise ValueError("표시할 위젯을 한 개 이상 선택하세요.")
+    width = panel.get("width", 38)
+    side = panel.get("side", "left")
+    sensitivity = panel.get("sensitivity", 1)
+    if type(width) is not int or not 30 <= width <= 60:
+        raise ValueError("위젯 영역 너비는 30~60% 정수만 지정할 수 있습니다.")
+    if side not in ("left", "right"):
+        raise ValueError("위젯 위치는 왼쪽 또는 오른쪽이어야 합니다.")
+    if type(sensitivity) not in (int, float) or not 0.5 <= sensitivity <= 3:
+        raise ValueError("터치패드 감도는 0.5~3배로 지정하세요.")
+    return {"order": order[:], "hidden": [w for w in HYBRID_WIDGETS if w in hidden],
+            "width": width, "side": side, "sensitivity": sensitivity}
+
+
 def default_layout():
     return {"pages":[{"name":"기본","profile":"","buttons":[],"hybrid":[]}]}
 
@@ -112,6 +140,11 @@ def normalize_layout(data):
                       "buttons":[normalize_button(b) for b in buttons],
                       "hybrid":[normalize_button(b) for b in hybrid]})
     result={"pages":pages}
+    if "hybrid_panel" in data:
+        panel = normalize_hybrid_panel(data["hybrid_panel"])
+        # Keep beta.55 layouts and no-op saves byte-compatible at defaults.
+        if panel != normalize_hybrid_panel({}):
+            result["hybrid_panel"] = panel
     default=data.get("default_page",0)
     if type(default) is not int or not 0<=default<len(pages):raise ValueError("기본 프로필 범위 오류")
     if default:result["default_page"]=default

@@ -34,6 +34,8 @@ jobs:
         run: python tests/test_app_icon_ui.py
       - name: Check touch page navigation and button appearance
         run: python tests/test_page_swipe.py
+      - name: Check Hybrid widget layouts and pointer gestures
+        run: python tests/test_hybrid_pad_ui.py
       - name: Check live connection recovery
         run: python tests/test_connection_resilience.py
       - name: Check USB route discovery and pairing proof

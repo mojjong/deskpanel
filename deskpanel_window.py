@@ -1,5 +1,6 @@
 """Native Tk desktop dashboard, backed by the existing tray agent."""
 import math
+import os
 import tkinter as tk
 from tkinter import ttk
 from deskpanel_dialog import action_button, configure_theme
@@ -38,6 +39,36 @@ def gpu_inventory(gpus, fallback):
     makers = {"amd": "AMD", "nvidia": "NVIDIA", "intel": "Intel"}
     return [{"manufacturer": makers.get(g.get("vendor"), ""), "model": g.get("name", "")}
             for g in gpus] if gpus else fallback
+
+
+def _configure_changed(widget, **options):
+    changed = {k: v for k, v in options.items() if str(widget.cget(k)) != str(v)}
+    if changed:
+        widget.configure(**changed)
+
+
+class _MetricStrip:
+    """Keep both Tk canvas items alive between samples and on resize."""
+    def __init__(self, canvas):
+        self.canvas = canvas
+        self.track = canvas.create_rectangle(0, 0, 1, 5, fill=EDGE, width=0)
+        self.fill = canvas.create_rectangle(0, 0, 0, 5, fill=ACCENT, width=0)
+        self.last = (1, 0, ACCENT)
+        self.value = (None, ACCENT)
+        canvas.bind("<Configure>", lambda e: self.paint(*self.value, width=e.width))
+
+    def paint(self, pct, color, width=None):
+        self.value = (pct, color)
+        width = max(1, self.canvas.winfo_width() if width is None else width)
+        pixels = round(width * max(0, min(100, pct or 0)) / 100)
+        old_width, old_pixels, old_color = self.last
+        if width != old_width:
+            self.canvas.coords(self.track, 0, 0, width, 5)
+        if pixels != old_pixels:
+            self.canvas.coords(self.fill, 0, 0, pixels, 5)
+        if color != old_color:
+            self.canvas.itemconfigure(self.fill, fill=color)
+        self.last = (width, pixels, color)
 
 
 def build_dashboard(root, version, image, *, show_pair, check_update, toggle_auto,
@@ -83,6 +114,12 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
     body.grid(row=0,column=0,sticky="nsew")
     editor=None; refresh_editor=lambda:None; nav_buttons={};preview_snapshot=None
     active_view=None
+    # Opt-in A/B probe only. After first paint keep page data static; normal
+    # navigation, focus, widget stacking and resizing are unchanged.
+    static_nav=os.environ.get("DESKPANEL_STUDIO_STATIC_NAV")=="1"
+    editor_initialized=False
+    dashboard_initialized=False
+    dashboard_pending=False
     refresh_job=None
     latest_dashboard=None
     def switch(view):
@@ -101,19 +138,22 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
         (editor if view=="editor" else body).tkraise()
         if previous is not None:
             nav_buttons[view].focus_set()
-        # Refresh stale data after the page switch, not inside the click.
-        # Visibility alone cannot identify the page at the top of this stack.
+        # Let queued geometry/paint handlers drain, then schedule new work in
+        # a separate timer turn. Cancel either stage if the user switches again.
         def refresh_visible():
-            nonlocal refresh_job
+            nonlocal refresh_job,editor_initialized
             refresh_job=None
             if active_view!=view or not root.winfo_viewable():return
             if view=="editor":
                 refresh_editor()
-            elif latest_dashboard is not None:
-                snapshot,kwargs=latest_dashboard
-                update(snapshot,**kwargs)
-        if view=="editor" or latest_dashboard is not None:
-            refresh_job=root.after_idle(refresh_visible)
+                editor_initialized=True
+            elif dashboard_pending:
+                paint_dashboard()
+        def queue_after_paint():
+            nonlocal refresh_job
+            refresh_job=root.after(0,refresh_visible)
+        if (view=="editor" and not (static_nav and editor_initialized)) or (view=="dashboard" and dashboard_pending):
+            refresh_job=root.after_idle(queue_after_paint)
     def menu(t,view,fn):
         b=button(nav,t,fn);b.pack(fill="x",padx=8,pady=4);nav_buttons[view]=b
     label(nav,"DESKPANEL",11,MUTED,bold=True).pack(pady=(14,9))
@@ -131,19 +171,19 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
         label(frame,name,11,MUTED,bold=True).pack(anchor="w",padx=14,pady=(10,0))
         model=label(frame,"미확인",10,TEXT,wraplength=185,justify="left",anchor="w")
         model.pack(fill="x",padx=14,pady=(3,1))
-        frame.bind("<Configure>",lambda e,l=model:l.configure(wraplength=max(80,e.width-30)))
+        frame.bind("<Configure>",lambda e,l=model:_configure_changed(l,wraplength=max(80,e.width-30)))
         value=label(frame,"—",27,bold=True);value.pack(anchor="w",padx=14)
         strip=tk.Canvas(frame,bg=PANEL,height=5,highlightthickness=0)
         strip.pack(fill="x",padx=14,pady=(3,5))
         sub=label(frame,"측정 대기",10,MUTED);sub.pack(anchor="w",padx=14,pady=(0,9))
-        metric.append((value,sub,strip,model))
+        metric.append((value,sub,_MetricStrip(strip),model))
 
     board=tk.Frame(body,bg=PANEL,highlightthickness=1,highlightbackground=EDGE)
     board.grid(row=1,column=0,columnspan=3,sticky="ew",pady=(0,12))
     label(board,"메인보드",11,MUTED,bold=True).pack(side="left",padx=(14,12),pady=9)
     board_model=label(board,"미확인",11,TEXT,anchor="w",justify="left")
     board_model.pack(side="left",fill="x",expand=True,padx=(0,14),pady=9)
-    board.bind("<Configure>",lambda e:board_model.configure(wraplength=max(120,e.width-125)))
+    board.bind("<Configure>",lambda e:_configure_changed(board_model,wraplength=max(120,e.width-125)))
     left=tk.Frame(body,bg=PANEL,highlightthickness=1,highlightbackground=EDGE)
     left.grid(row=2,column=0,columnspan=2,sticky="nsew",padx=(0,5))
     right=tk.Frame(body,bg=PANEL,highlightthickness=1,highlightbackground=EDGE)
@@ -183,7 +223,7 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
 
     if layouts is not None and control is not None:
         from deskpanel_studio import build_editor
-        editor,refresh_editor=build_editor(host,layouts,control,devices,show_control,metrics=lambda:preview_snapshot,active=lambda:active_view=="editor")
+        editor,refresh_editor=build_editor(host,layouts,control,devices,show_control,metrics=lambda:preview_snapshot,active=lambda:active_view=="editor" and not static_nav)
         editor.grid(row=0,column=0,sticky="nsew")
     else:
         nav_buttons["editor"].configure(state="disabled")
@@ -192,7 +232,8 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
     switch("dashboard")
 
     def update(snapshot, *, connection, paired, auto, startup, sensor, busy, latest=""):
-        nonlocal preview_snapshot,latest_dashboard
+        nonlocal preview_snapshot,latest_dashboard,dashboard_pending
+        if static_nav and dashboard_initialized:return
         preview_snapshot=snapshot
         latest_dashboard=(snapshot,dict(connection=connection,paired=paired,auto=auto,startup=startup,sensor=sensor,busy=busy,latest=latest))
         # The shared header stays current on either page.
@@ -201,14 +242,24 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
             if available.cget("text")!=update_text:available.configure(text=update_text)
             if not available.winfo_manager():available.pack(side="left")
         elif available.winfo_manager():available.pack_forget()
-        if active_view!="dashboard":
-            # The editor receives the latest snapshot without painting the hidden dashboard.
-            return
-        av.set(auto);sv.set(startup)
-        address.configure(text=connection)
-        peers.configure(text=f"등록된 기기  {paired}대")
-        sensor_status.configure(text=sensor)
-        update_status.configure(text="업데이트 확인 / 다운로드 중…" if busy else (f"새 버전 {latest.removeprefix('v')} 설치 가능" if latest else f"현재 버전 {version}"))
+        dashboard_pending=True
+        # Hidden samples replace each other; a tick during navigation is also
+        # consumed by the one post-switch paint, not painted a second time.
+        if active_view=="dashboard" and refresh_job is None:
+            paint_dashboard()
+
+    def paint_dashboard():
+        nonlocal dashboard_pending,dashboard_initialized
+        snapshot,settings=latest_dashboard
+        dashboard_pending=False
+        dashboard_initialized=True
+        for var,key in ((av,"auto"),(sv,"startup")):
+            if var.get()!=bool(settings[key]):var.set(settings[key])
+        _configure_changed(address,text=settings["connection"])
+        _configure_changed(peers,text=f"등록된 기기  {settings['paired']}대")
+        _configure_changed(sensor_status,text=settings["sensor"])
+        latest=settings["latest"]
+        _configure_changed(update_status,text="업데이트 확인 / 다운로드 중…" if settings["busy"] else (f"새 버전 {latest.removeprefix('v')} 설치 가능" if latest else f"현재 버전 {version}"))
         data=snapshot or {}
         cpu=data.get("cpu") or {};ram=data.get("memory") or {}
         gpus=data.get("gpus") or []
@@ -219,19 +270,16 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
         temps=(cpu.get("temp_c"),maximum("temp_c"),None)
         inventory=data.get("hardware") or {}
         identities=(inventory.get("cpu"),gpu_inventory(gpus,inventory.get("gpus")),inventory.get("memory"))
-        board_model.configure(text=inventory_label(inventory.get("boards")))
+        _configure_changed(board_model,text=inventory_label(inventory.get("boards")))
         for i,(value,desc,strip,model) in enumerate(metric):
-            model.configure(text=inventory_label(identities[i]))
+            _configure_changed(model,text=inventory_label(identities[i]))
             pct=vals[i];temp=temps[i]
             color="#ff817c" if (temp is not None and temp>=85) or (pct is not None and pct>=90) else "#ffd080" if (temp is not None and temp>=75) or (pct is not None and pct>=75) else ACCENT
-            value.configure(text=fmt(pct,"%"),fg=TEXT if pct is None else color)
+            _configure_changed(value,text=fmt(pct,"%"),fg=TEXT if pct is None else color)
             if i==1 and len(gpus)>1:
-                desc.configure(text="\n".join(f'{g.get("name","GPU")[:28]}  {fmt(g.get("usage_pct"),"%")} · {fmt(g.get("temp_c"),"°C")}' for g in gpus[:4]),justify="left")
-            else:desc.configure(text=("온도 "+fmt(temp,"°C")) if i<2 else "메모리 사용률")
-            strip.delete("all")
-            w=max(1,strip.winfo_width())
-            strip.create_rectangle(0,0,w,5,fill=EDGE,width=0)
-            if pct is not None: strip.create_rectangle(0,0,w*max(0,min(100,pct))/100,5,fill=color,width=0)
+                _configure_changed(desc,text="\n".join(f'{g.get("name","GPU")[:28]}  {fmt(g.get("usage_pct"),"%")} · {fmt(g.get("temp_c"),"°C")}' for g in gpus[:4]),justify="left")
+            else:_configure_changed(desc,text=("온도 "+fmt(temp,"°C")) if i<2 else "메모리 사용률")
+            strip.paint(pct,color)
     root.update_idletasks()
     # Respect the actual system font/DPI request instead of clipping controls.
     width=max(1080,requested_width+12,root.winfo_reqwidth()+12)

@@ -10,7 +10,8 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, colorchooser, scrolledtext
 from deskpanel_dialog import RoundedCombobox, popup, askstring, work_area, center_dialog, configure_theme, action_button, messagebox
-from deskpanel_layout import default_layout, default_button, normalize_layout, normalize_button
+from deskpanel_layout import default_layout, default_button, normalize_layout, normalize_button, normalize_hybrid_panel
+from deskpanel_hybrid_editor import HybridPreview, choose_hybrid_panel
 from deskpanel_control import parse_shortcut, POWER, CONFIRM_POWER, foreground
 from deskpanel_programs import desktop_folder, discover_shortcuts, windows_choose_file
 from deskpanel_presets import PRESETS, create_preset, UserPresetStore
@@ -798,8 +799,26 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
         editable=[a for a in rows.values() if a["kind"]!="auto_close"]
         names=display_names(editable,"동작","label")
         actions={names[a["id"]]:a["id"] for a in editable}
-        for c in combos:c.configure(values=[""]+list(actions))
-        hold_pick.configure(values=["자동 닫기","사용 안 함"]+[n for n,aid in actions.items() if aid not in POWER])
+        choices=("",*actions)
+        for c in combos:
+            if tuple(c.cget("values"))!=choices:c.configure(values=choices)
+        holds=("자동 닫기","사용 안 함",*(n for n,aid in actions.items() if aid not in POWER))
+        if tuple(hold_pick.cget("values"))!=holds:hold_pick.configure(values=holds)
+    def refresh_changed_actions():
+        # Action/icon updates do not change the geometry of the preview grid.
+        with control.lock:
+            latest=tuple((k,a.get("icon_digest","")) for k,a in control.actions().items())
+        if latest==icon_state:return
+        before=action_rows
+        refresh_actions()
+        changed={k for k in before.keys()|action_rows.keys() if before.get(k)!=action_rows.get(k)}
+        for i,key in enumerate(grid_buttons):
+            v=cell(i)
+            ids=v.get("ids") or []
+            if ids and ids[0] in changed:render_button(key,v)
+        if grid_buttons:
+            v=cell(selected)
+            if changed.intersection(v.get("ids",[])) or v.get("hold_id") in changed:load_form()
     def refresh_pages():
         auto_profile_var.set(data.get("auto_profile",True))
         page_pick.configure(values=[f'{i+1}. {p["name"]}{" (기본)" if i==data.get("default_page",0) else ""}' for i,p in enumerate(data["pages"])])
@@ -813,6 +832,16 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
         revision=row["revision"];data=row["layout"] or default_layout();dirty=False;page_index=0;selected=0
         note.set(sync_note() if d else "먼저 QR로 앱을 연결하세요")
         refresh_actions();refresh_pages();draw()
+    def check_device_revision(row):
+        nonlocal revision
+        if row["revision"]==revision:return
+        # An acknowledgement may advance the revision with an identical
+        # payload. In that case preserve the current page, slot and widgets.
+        if (row["layout"] or default_layout())==data:
+            revision=row["revision"]
+            set_status(sync_note())
+        else:
+            load_device(current_id,row)
     def update_device_picker():
         names=display_names(records)
         labels=tuple(f'{"연결됨" if d.get("live") else "연결 대기"} · {names[d["id"]]}' for d in records)
@@ -820,6 +849,8 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
         idx=next((i for i,d in enumerate(records) if d["id"]==current_id),-1)
         if idx>=0 and picker.current()!=idx:picker.current(idx)
         return idx
+    def set_status(text):
+        if note.get()!=text:note.set(text)
     def sync_note():
         d=next((d for d in records if d["id"]==current_id),None)
         return sync_status(d,revision,control.approved(d))
@@ -833,19 +864,16 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
             if not dirty and saved_form==form_signature() and not has_open_action_row():
                 try:
                     row=layouts.get(old,revision,old)
-                    if row["revision"]!=revision:load_device(old,row)
-                    else:
-                        with control.lock:
-                            latest=tuple((k,a.get("icon_digest","")) for k,a in control.actions().items())
-                        if latest!=icon_state:refresh_actions();draw()
-                        note.set(sync_note())
-                except (OSError,ValueError,KeyError,TypeError):note.set("기기 설정 읽기 실패")
+                    check_device_revision(row)
+                    refresh_changed_actions()
+                    set_status(sync_note())
+                except (OSError,ValueError,KeyError,TypeError):set_status("기기 설정 읽기 실패")
         elif records and confirm_discard():
             picker.current(0);load_device(records[0]["id"])
         elif not records and old and confirm_discard():
             device.set("");load_device("")
         elif not records and not old and not dirty and saved_form==form_signature():
-            note.set("먼저 QR로 앱을 연결하세요")
+            set_status("먼저 QR로 앱을 연결하세요")
     def select_device(_=None):
         i=picker.current()
         if i>=0 and confirm_discard():load_device(records[i]["id"])
@@ -882,7 +910,7 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
     metric_host=None;metric_widgets=[];metric_key=()
     def refresh_preview_metrics():
         nonlocal metric_widgets,metric_key
-        if metric_host is None or not metric_host.winfo_exists():return
+        if metric_host is None or not metric_host.winfo_exists() or not metric_host.winfo_manager():return
         rows=preview_metric_rows(metrics())
         key=tuple(r[0] for r in rows)
         if key!=metric_key:
@@ -961,23 +989,43 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
         metric_host=None;metric_key=();metric_widgets=[]
         for c in preview.winfo_children():c.destroy()
         grid_buttons=[];photos=[]
-        label(preview,"DESKPANEL  ·  "+{"pet":"펫","hybrid":"하이브리드","control":"컨트롤"}[mode.get()],10,ACCENT,"#080e10").pack(pady=7)
+        if mode.get()=="hybrid":
+            titlebar=tk.Frame(preview,bg="#080e10");titlebar.pack(fill="x",padx=8)
+            label(titlebar,"DESKPANEL  ·  하이브리드",10,ACCENT,"#080e10").pack(side="left",pady=7)
+        else:
+            label(preview,"DESKPANEL  ·  "+("펫" if mode.get()=="pet" else "컨트롤"),10,ACCENT,"#080e10").pack(pady=7)
         area=tk.Frame(preview,bg="#080e10");area.pack(fill="both",expand=True,padx=8,pady=(0,8))
         area.rowconfigure(0,weight=1)
         area.columnconfigure(0,weight=38,uniform="screen")
         area.columnconfigure(1,weight=62,uniform="screen")
-        if mode.get() in ("pet","hybrid"):
-            left=tk.Frame(area,bg=PANEL);left.grid(row=0,column=0,columnspan=2 if mode.get()=="pet" else 1,sticky="nsew",padx=(0,5))
-            if mode.get()=="pet":label(left,"픽셀 펫",17,ACCENT,PANEL).pack(padx=12,pady=(30,5))
+        if mode.get()=="pet":
+            left=tk.Frame(area,bg=PANEL);left.grid(row=0,column=0,columnspan=2,sticky="nsew",padx=(0,5))
+            label(left,"픽셀 펫",17,ACCENT,PANEL).pack(padx=12,pady=(30,5))
             label(left,"12:34",27,ACCENT,PANEL).pack(padx=9,pady=(10,2))
             label(left,"12월 27일 · 일요일",10,MUTED,PANEL).pack(padx=7,pady=(0,4))
             label(left,"구름 조금   −8°C",11,TEXT,PANEL).pack(padx=7,pady=(0,5))
             metric_host=tk.Frame(left,bg=PANEL);metric_host.pack(fill="both",expand=True,padx=5,pady=(0,5))
             metric_host.columnconfigure(0,weight=1)
             refresh_preview_metrics()
-        if mode.get()=="pet":
             label(preview,"펫 모드는 제어 버튼을 표시하지 않습니다.",10,MUTED,"#080e10").pack(pady=4);load_form();return
         grid=tk.Frame(area,bg="#080e10");grid.grid(row=0,column=1 if mode.get()=="hybrid" else 0,columnspan=1 if mode.get()=="hybrid" else 2,sticky="nsew")
+        if mode.get()=="hybrid":
+            strip=HybridPreview(area,grid,label)
+            strip.apply(data.get("hybrid_panel",{}))
+            metric_host=strip.widgets["monitor"]
+            refresh_preview_metrics()
+            def edit_widgets():
+                layout_at_open=data
+                original=normalize_hybrid_panel(data.get("hybrid_panel",{}))
+                picked=choose_hybrid_panel(outer,original)
+                if picked is None or picked==original:return
+                # Ignore stale dialogs if a pairing/revision changed while open.
+                if data is not layout_at_open or not area.winfo_exists():
+                    messagebox.showwarning("위젯 설정","기기 설정이 바뀌었습니다. 다시 열어 주세요.",parent=outer)
+                    return
+                data["hybrid_panel"]=picked
+                strip.apply(picked);refresh_preview_metrics();mark()
+            btn(titlebar,"위젯 설정",edit_widgets).pack(side="right")
         cols=3 if mode.get()=="hybrid" else 5
         for i in range(cols):grid.columnconfigure(i,weight=1,uniform="col")
         for i in range(3):grid.rowconfigure(i,weight=1,uniform="row")
@@ -1354,24 +1402,21 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
     for c in combos[1:]:c.bind("<<ComboboxSelected>>",lambda _:refresh_sample())
     refresh_actions();refresh_pages();draw()
     def follow_app():
-        nonlocal icon_state,records
+        nonlocal records
         # An obscured page remains mapped to avoid Windows repaint flicker.
         # Its background work must be gated by the selected navigation page.
         if active() and outer.winfo_viewable():
             refresh_preview_metrics()
             records=devices()
             update_device_picker()
-            if current_id and not dirty and saved_form==form_signature():note.set(sync_note())
+            if current_id and not dirty and saved_form==form_signature():set_status(sync_note())
             if saved_form==form_signature() and not has_open_action_row():
-                with control.lock:
-                    latest=tuple((k,a.get("icon_digest","")) for k,a in control.actions().items())
-                if latest!=icon_state:
-                    icon_state=latest;refresh_actions();draw()
+                refresh_changed_actions()
                 if current_id and not dirty:
                     try:
                         row=layouts.get(current_id,revision,current_id)
-                        if row["revision"]!=revision:load_device(current_id,row)
-                    except (OSError,ValueError,KeyError,TypeError):note.set("기기 설정 읽기 실패")
+                        check_device_revision(row)
+                    except (OSError,ValueError,KeyError,TypeError):set_status("기기 설정 읽기 실패")
         outer.after(3000,follow_app)
     outer.after(3000,follow_app)
     return outer,refresh_devices

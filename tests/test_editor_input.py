@@ -438,3 +438,8 @@ if os.name=="nt":
             assert dashboard.winfo_viewable() and heading.winfo_viewable()
             print("PASS Studio navigation stacks mapped pages without remapping, skips inactive polling and retains preview/form")
     finally:root.destroy()
+
+# Run the hybrid widget workflow on the existing Windows Studio CI entry point.
+from test_hybrid_panel import model as check_panel_model, studio as check_panel_studio
+check_panel_model()
+if os.name=="nt" or os.environ.get("DISPLAY"):check_panel_studio()

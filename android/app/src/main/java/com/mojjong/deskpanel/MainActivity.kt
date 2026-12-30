@@ -70,7 +70,7 @@ class MainActivity : Activity() {
     private var setupCode: EditText? = null
     private var setupStatus: TextView? = null
     private var pendingPairLink: String? = null
-    private var resumed = false
+    @Volatile private var resumed = false
     private var batteryRegistered = false
     private var batteryLevel: Int? = null
     private var batteryState = "unknown"
@@ -145,6 +145,18 @@ class MainActivity : Activity() {
     private val iconBusy = java.util.concurrent.atomic.AtomicBoolean(false)
     private val layoutWorker = Executors.newSingleThreadExecutor()
     private val layoutBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+    // One pointer request at a time, independent of pairing/status and slow Studio actions.
+    private val pointerWorker = Executors.newSingleThreadExecutor()
+    private val pointerBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val pointerLock = Any()
+    private var pointerGeneration = 0L
+    private var pointerLease = ""
+    private var pointerCall: okhttp3.Call? = null
+    private fun invalidatePointer() = synchronized(pointerLock) {
+        pointerGeneration++
+        pointerLease = ""
+        pointerCall?.cancel()
+    }
     private val controlBusy = java.util.concurrent.atomic.AtomicBoolean(false)
     private val http = OkHttpClient.Builder()
         .connectTimeout(3, TimeUnit.SECONDS)
@@ -265,6 +277,72 @@ class MainActivity : Activity() {
         } catch (_: RuntimeException) { /* resume still retries */ }
     }
 
+    private fun pointerRequest(current: Connection, origin: okhttp3.HttpUrl, payload: String,
+                               json: JSONObject, complete: (Int, String) -> Unit) {
+        val started = android.os.SystemClock.elapsedRealtime()
+        val op = json.optString("pointer")
+        val changed = """{"error":"pointer_session_changed"}"""
+        if (op !in setOf("open", "close", "move", "scroll", "click")) {
+            complete(400, """{"error":"invalid_pointer"}"""); return
+        }
+        val generation = synchronized(pointerLock) {
+            if (!pageReady || !resumed || connection !== current || current.routes.active?.url != origin ||
+                (op != "open" && (pointerLease.isEmpty() || pointerLease != json.optString("session")))) {
+                complete(409, changed); return
+            }
+            if (!pointerBusy.compareAndSet(false, true)) { complete(429, """{"error":"busy"}"""); return }
+            if (op == "open") pointerLease = ""
+            pointerGeneration
+        }
+        fun same() = pageReady && resumed && connection === current && current.routes.active?.url == origin &&
+            pointerGeneration == generation
+        try {
+            pointerWorker.execute {
+                var code = 503
+                var result = """{"error":"control_failed"}"""
+                try {
+                    val req = Request.Builder().url(origin.newBuilder().addPathSegments("api/v1/control").build())
+                        .header("Authorization", "Bearer ${current.token}")
+                        .header("Cache-Control", "no-store")
+                        .post(payload.toRequestBody("application/json".toMediaType())).build()
+                    val call = http.newCall(req)
+                    call.timeout().timeout(if (op == "open") 1500L else 650L, TimeUnit.MILLISECONDS)
+                    val valid = synchronized(pointerLock) {
+                        if (same() && android.os.SystemClock.elapsedRealtime() - started <= 250) {
+                            pointerCall = call; true
+                        } else false
+                    }
+                    if (valid) {
+                        call.execute().use { res ->
+                            if (res.code in 300..399) {
+                                code = 502; result = """{"error":"redirect_blocked"}"""
+                            } else {
+                                result = readLimited(res.body).toString(Charsets.UTF_8)
+                                code = res.code
+                            }
+                        }
+                    } else { code = 409; result = changed }
+                } catch (_: Exception) {
+                    // There may be an effect if the reply was lost. Never retry.
+                } finally {
+                    synchronized(pointerLock) {
+                        pointerCall = null
+                        if (!same()) { code = 409; result = changed }
+                        else if (code == 200 && op == "open") {
+                            val lease = runCatching { JSONObject(result).getString("session") }.getOrNull()
+                            if (lease != null && lease.matches(Regex("[0-9a-f]{32}"))) pointerLease = lease
+                            else { code = 409; result = changed }
+                        } else if (op == "close" || code == 401 || code == 403) pointerLease = ""
+                        pointerBusy.set(false)
+                    }
+                    complete(code, result)
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            pointerBusy.set(false); complete(503, """{"error":"control_failed"}""")
+        }
+    }
+
     private inner class NativeBridge {
         @JavascriptInterface fun control(requestId: String, payload: String) {
             if (!requestId.matches(Regex("[a-z0-9_]{1,48}")) || payload.length > 2048) return
@@ -277,6 +355,8 @@ class MainActivity : Activity() {
             }
             if (current == null) { complete(401, """{"error":"not_paired"}"""); return }
             if (activeOrigin == null) { complete(503, """{"error":"route_unavailable"}"""); return }
+            val pointer = if (payload.isNotEmpty()) runCatching { JSONObject(payload) }.getOrNull()?.takeIf { it.has("pointer") } else null
+            if (pointer != null) { pointerRequest(current, activeOrigin, payload, pointer, ::complete); return }
             if (!controlBusy.compareAndSet(false,true)) { complete(429, """{"error":"busy"}"""); return }
             try {
                 worker.execute {
@@ -404,6 +484,7 @@ class MainActivity : Activity() {
     // cannot be reused by the new profile. Native bridges reject requests until ready.
     private fun reloadConnection(profile: PcProfile?) {
         pageReady = false
+        invalidatePointer()
         connection = profile?.let { Connection(it) }
         reloadMode = if (profile == null) "sim" else "live"
         web.stopLoading()
@@ -417,7 +498,7 @@ class MainActivity : Activity() {
         val dialog = AlertDialog.Builder(this).setTitle("PC 연결 프로필")
             .setAdapter(android.widget.ArrayAdapter(this, R.layout.dp_profile_row, labels)) { _, which ->
                 val selected = list[which]
-                if (selected.id == current) { connection?.routes?.invalidate(); updatePage("live") }
+                if (selected.id == current) { connection?.routes?.invalidate(); invalidatePointer(); updatePage("live") }
                 else synchronized(profileLock) {
                     if (profiles.select(selected.id)) reloadConnection(profiles.active()) else storageError()
                 }
@@ -490,6 +571,7 @@ class MainActivity : Activity() {
 
     private fun networkChanged() {
         connection?.routes?.invalidate()
+        invalidatePointer()
         runOnUiThread { if (resumed && !isDestroyed) routeListener.start() }
         requestKick()
     }
@@ -693,6 +775,7 @@ class MainActivity : Activity() {
                         if (prior?.url != route.url || prior?.kind != route.kind)
                             android.util.Log.i("DeskPanelNet", "LIVE ${route.kind.uppercase()} PC ${route.url.host}:${route.url.port}")
                         routes.accept(route)
+                        if (prior?.url != route.url && connection === current) invalidatePointer()
                         if (routes.verified && prior?.url != route.url) {
                             synchronized(profileLock) {
                                 if (connection === current) profiles.saveRoutes(current.profile.id, routes.serialized(), route.url)
@@ -705,10 +788,11 @@ class MainActivity : Activity() {
                     }
                     // Don't resend credentials to another host after revocation; only a fresh
                     // successful cryptographic proof can select an alternate.
-                    if (res.code == 401) { error = "unauthorized"; routes.failed(route) }
+                    if (res.code == 401) error = "unauthorized"
                     else error = "pc_io"
                 }
             } catch (e: Exception) { error = MetricsFailure.code(e); recovered = error }
+            if (routes.active?.url == route.url && connection === current) invalidatePointer()
             routes.failed(route)
             return null
         }
@@ -728,6 +812,7 @@ class MainActivity : Activity() {
                 if (remaining() > 1100 && recovered.isNotEmpty() && MetricsFailure.retryable(recovered))
                     sample(confirmed, 1000)?.let { return it }
             }
+            if (routes.active?.url == active.url && connection === current) invalidatePointer()
             routes.failed(active)
             excluded.add(active.url)
         }
@@ -825,6 +910,7 @@ class MainActivity : Activity() {
     }
     override fun onPause() {
         resumed = false
+        invalidatePointer()
         stopBattery()
         routeListener.stop()
         if (weatherDelegate.isInitialized()) weather.stop()
@@ -852,6 +938,8 @@ class MainActivity : Activity() {
         picker?.onReceiveValue(null)
         picker = null
         http.dispatcher.cancelAll()
+        invalidatePointer()
+        pointerWorker.shutdownNow()
         worker.shutdownNow()
         layoutWorker.shutdownNow()
         iconWorker.shutdownNow()

@@ -12,6 +12,7 @@ import time
 import uuid
 from deskpanel_app_icon import extract_icon, digest
 from deskpanel_programs import resolve_program, local_path, validate_arguments
+from deskpanel_pointer import PointerSessions, inject_mouse
 from deskpanel_power import execute_power
 from deskpanel_websites import website_fields, open_website, extract_favicon
 from deskpanel_button_icons import file_icon
@@ -122,7 +123,7 @@ def foreground():
     except Exception: return ""
 
 class ControlService:
-    def __init__(self,data_dir,runner=execute,available=normal_windows,icon_extractor=extract_icon, favicon_extractor=extract_favicon):
+    def __init__(self,data_dir,runner=execute,available=normal_windows,icon_extractor=extract_icon, favicon_extractor=extract_favicon, pointer_runner=inject_mouse):
         self.path=Path(data_dir)/"control.json"
         self.runner=runner
         self.icon_extractor=icon_extractor
@@ -133,6 +134,8 @@ class ControlService:
         self.last=0.0
         self.seen={}
         self.confirmations={}
+        self.pointer=PointerSessions()
+        self.pointer_runner=pointer_runner
         self.config={"approved":[],"actions":[],"foreground":False}
         try:
             cfg=json.loads(self.path.read_text(encoding="utf-8"))
@@ -156,6 +159,7 @@ class ControlService:
     def set_approved(self,ids,foreground_enabled):
         with self.lock:
             self.confirmations.clear()
+            self.pointer.clear()
             self.config["approved"]=list(dict.fromkeys(ids))[:100]
             self.config["foreground"]=bool(foreground_enabled)
             self.save()
@@ -246,12 +250,19 @@ class ControlService:
         with self.lock:
             allowed=self.approved(device)
             return {"allowed":allowed,"available":self.available(),
+                    **({"pointer_v":1} if allowed else {}),
                     "device":device["id"] if device else "",
                     "actions":[{**{k:a[k] for k in ("id","label","icon")}, "kind":a["kind"], "file_icon":file_icon(a.get("path","")) if a["kind"]=="file" else "", "preset":bool(a.get("target_process")), "auto_close_id":auto_close_id(a), "automatic":a["kind"]=="auto_close", "pro":a["id"].startswith("custom_") and a["kind"]=="keys", "icon_digest":a.get("icon_digest","") if a["kind"] in ("app","website","file","folder") else ""} for a in self.actions().values() if a["kind"]!="auto_close" and (allowed or (device and a["id"] in visible_ids and a["kind"] in ("app","website","file","folder")))],
                     "foreground_enabled":bool(allowed and self.config["foreground"]),
                     "foreground":foreground() if allowed and self.config["foreground"] else ""}
 
-    def run(self,device,body):
+    def run(self,device,body,pc_session=None):
+        if isinstance(body,dict) and "pointer" in body:
+            if not self.lock.acquire(blocking=False): return 429,{"error":"busy"}
+            try:
+                if not self.approved(device): return 403,{"error":"control_not_approved"}
+                return self.pointer.run(device["id"],body,pc_session,int(time.monotonic()*1000),self.pointer_runner)
+            finally: self.lock.release()
         if not isinstance(body,dict) or set(body) not in ({"id","actions"},{"id","actions","confirmation"}):
             return 400,{"error":"invalid_request"}
         rid=body["id"]; ids=body["actions"]; confirmation=body.get("confirmation")

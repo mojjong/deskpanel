@@ -22,7 +22,7 @@ jobs:
           python-version: '3.12'
       - name: Install Chromium UI testing tools
         run: |
-          python -m pip install playwright==1.55.0 psutil
+          python -m pip install playwright==1.55.0 psutil pillow==11.3.0 cryptography==45.0.7
           python -m playwright install --with-deps chromium
       - name: Check native layout at phone landscape sizes
         run: python tests/test_native_layout.py
@@ -38,6 +38,10 @@ jobs:
         run: python tests/test_hybrid_pad_ui.py
       - name: Verify PC Studio preview widget drag editing
         run: python tests/test_studio_widget_drag.py
+      - name: Verify Studio popup transactions and action registration bridge
+        run: python tests/test_studio_popups.py
+      - name: Verify Android remote control status and errors
+        run: python tests/test_control_status_ui.py
       - name: Check delayed touchpad session and route recovery
         run: python tests/test_pointer_connection.py
       - name: Check accessible high contrast settings checkboxes

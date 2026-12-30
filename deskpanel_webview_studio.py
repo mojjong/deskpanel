@@ -3,15 +3,19 @@ import copy
 import json
 import os
 import queue
+import re
 import subprocess
 import sys
 import threading
 from tkinter import TclError
 from pathlib import Path
-from deskpanel_layout import default_layout, normalize_layout, default_button
+from deskpanel_layout import default_layout, normalize_layout, default_button, DEVICE_ID
 from deskpanel_native_dialog_owner import register_owner,clear_owner,dismiss_popups,file_dialog_parent
 
 LIMIT = 3_500_000
+REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+SAFE_JS_INTEGER = (1 << 53) - 1
+REGISTER_KINDS = {"shortcut":"keys", "program":"app"}
 
 class StudioBridge:
     """Allowlisted local editor operations and paired layout CAS. Never runs actions."""
@@ -20,8 +24,13 @@ class StudioBridge:
         self.watched_device=None;self.watched_revision=None
 
     def rows(self):
-        return [{"id":d["id"],"name":str(d.get("name") or "기기")[:80],"live":bool(d.get("live"))}
-                for d in self.devices() if isinstance(d,dict) and isinstance(d.get("id"),str)]
+        rows=[]
+        for d in self.devices():
+            if not isinstance(d,dict) or not isinstance(d.get("id"),str):continue
+            ack=d.get("ack")
+            rows.append({"id":d["id"],"name":str(d.get("name") or "기기")[:80],"live":bool(d.get("live")),
+                         "ack":ack if type(ack) is int and 0<=ack<=SAFE_JS_INTEGER else -1})
+        return rows
 
     def snapshot(self, sample, settings):
         # A bounded view model, not config records, pairing tokens or execution paths.
@@ -58,6 +67,46 @@ class StudioBridge:
                 rows.append({"id":a["id"],"label":a["label"],"icon":a.get("icon","◇"),"kind":a["kind"],
                              "icon_key":icon,"image":image if isinstance(image,str) and len(image)<=33000 and image.startswith("data:image/png;base64,") else ""})
         return rows
+
+    def register_action(self,msg):
+        """Collect a new local action through a native dialog, never execute it.
+
+        The request cannot provide a key sequence, filesystem path, or command.
+        Only the selected paired device and the currently loaded layout revision
+        are accepted; the editor retains ownership of its unsaved slot draft.
+        """
+        dev,revision,request_id,kind=(msg.get(k) for k in ("device","revision","request_id","kind"))
+        if (not isinstance(dev,str) or not DEVICE_ID.fullmatch(dev) or
+                type(revision) is not int or not 0<=revision<=SAFE_JS_INTEGER or
+                not isinstance(request_id,str) or not REQUEST_ID.fullmatch(request_id)):
+            return {"type":"error","message":"잘못된 요청"}
+        def result(status,message,**extra):
+            return {"type":"action_registered","device":dev,"revision":revision,
+                    "request_id":request_id,"status":status,"message":message,**extra}
+        if (set(msg)!={"type","device","revision","request_id","kind"} or
+                not isinstance(kind,str) or kind not in REGISTER_KINDS or self.root is None):
+            return result("error","지원하지 않는 동작 등록 요청입니다.")
+        stale="편집 대상 또는 설정이 변경되었습니다. 다시 선택하세요."
+        def valid_target():
+            return (self.watched_device==dev and dev in {d["id"] for d in self.rows()}
+                    and self.layouts.get(dev,revision,dev)["revision"]==revision)
+        try:
+            if not valid_target():return result("error",stale)
+            from deskpanel_control_dialog import register_action
+            aid=register_action(self.root,self.control,kind,validate=valid_target)
+            if aid is None:return result("cancelled","동작 등록 취소")
+            # A phone may change its revision during a native picker or icon
+            # extraction. Never assign a newly registered action to a stale slot.
+            if not valid_target():
+                return result("error","동작은 등록되었지만 설정이 변경되어 버튼에 추가하지 않았습니다.")
+            actions=self.actions()
+            if not isinstance(aid,str) or not aid.startswith("custom_") or not any(
+                    a["id"]==aid and a["kind"]==REGISTER_KINDS[kind] for a in actions):
+                return result("error","등록한 동작을 확인할 수 없습니다.")
+            return result("ok","동작 등록 완료 · 저장 및 동기화 필요",id=aid,actions=actions)
+        except (OSError,ValueError,KeyError,TypeError,TclError):
+            # Do not forward arbitrary native exceptions (which may include paths).
+            return result("error","동작을 등록할 수 없습니다. 설정을 확인해 주세요.")
 
     def auxiliary(self,msg):
         from deskpanel_presets import PRESETS,UserPresetStore,create_preset
@@ -135,6 +184,7 @@ class StudioBridge:
     def handle(self, msg):
         if not isinstance(msg,dict):return {"type":"error","message":"잘못된 요청"}
         dev=msg.get("device"); typ=msg.get("type")
+        if typ=="register_action":return self.register_action(msg)
         if typ not in ("request","save","presets","preset_add","preset_save","preset_delete","backup","restore","asset_validate","actions_refresh") or not isinstance(dev,str):
             return {"type":"error","message":"잘못된 요청"}
         if dev not in {d["id"] for d in self.rows()}:
@@ -247,7 +297,7 @@ class PreviewHost:
                 if isinstance(name,str) and name in self.commands:
                     try:self.commands[name]();self.send({"type":"notice","message":"처리 완료","native":True})
                     except Exception:self.send({"type":"notice","message":"설정을 처리할 수 없습니다.","native":True})
-            elif kind in ("request","save","presets","preset_add","preset_save","preset_delete","backup","restore","asset_validate","actions_refresh") and self.ready:
+            elif kind in ("request","save","presets","preset_add","preset_save","preset_delete","backup","restore","asset_validate","actions_refresh","register_action") and self.ready:
                 self.send(self.bridge.handle(msg))
         if self.ready and self.snapshot_pending is not None:
             self.send(self.snapshot_pending);self.snapshot_pending=None

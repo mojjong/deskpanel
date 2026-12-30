@@ -94,6 +94,10 @@ jobs:
         run: python tests/test_webview_studio.py
       - name: Test native Studio popup owner and modal lifecycle
         run: python tests/test_native_dialog_owner.py
+      - name: Test native PC permission and action registry
+        run: python tests/test_control_dialog.py
+      - name: Verify native pairing, sensor and diagnostic popup behavior
+        run: python tests/test_support_dialogs.py
       - name: Build optional WebView2 Studio preview
         shell: pwsh
         run: ./scripts/build-studio-webview.ps1

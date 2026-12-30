@@ -186,7 +186,11 @@ class ControlService:
                     data=target_icon(kind,a["path"])
                     if data:a.update(icon_data=data,icon_digest=digest(data))
             else: raise ValueError("지원되지 않는 등록 형식")
-            self.config["actions"].append(a);self.save()
+            self.config["actions"].append(a)
+            try:self.save()
+            except Exception:
+                self.config["actions"].remove(a)
+                raise
         if kind=="website":
             # Network I/O must never block the local editor or the control lock.
             threading.Thread(target=self.fill_icons,kwargs={"action_id":a["id"],"wait":True},daemon=True).start()

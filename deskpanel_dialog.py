@@ -135,6 +135,25 @@ def _install_checkbox_style(root, st):
                foreground=[("disabled", MUTED), ("selected", TEXT), ("!selected", MUTED)])
 
 
+
+def _install_radio_style(root,st):
+    # Distinct full-color dot, outline, disabled and keyboard focus states.
+    pixels=max(16,round(root.winfo_fpixels("14p")))
+    images=[]
+    for selected,disabled in ((False,False),(True,False),(False,True),(True,True)):
+        im=Image.new("RGBA",(88,72));draw=ImageDraw.Draw(im)
+        edge="#648a81" if disabled else ACCENT if selected else MUTED
+        draw.ellipse((4,4,67,67),fill=BG,outline=edge,width=7)
+        if selected:draw.ellipse((19,19,52,52),fill=edge)
+        images.append(ImageTk.PhotoImage(im.resize((round(pixels*22/18),pixels),Image.Resampling.LANCZOS),master=root))
+    root._deskpanel_images.extend(images)
+    indicator="DeskPanel.Radio.indicator"
+    st.element_create(indicator,"image",images[0],("disabled","selected",images[3]),("disabled",images[2]),("selected",images[1]),sticky="")
+    st.layout("TRadiobutton",[("Radiobutton.padding",{"sticky":"nsew","children":[("Radiobutton.focus",{"sticky":"nsew","children":[(indicator,{"side":"left","sticky":""}),("Radiobutton.label",{"side":"left","sticky":"w"})]})]})])
+    for name,background in (("TRadiobutton",BG),("Panel.TRadiobutton",PANEL)):
+        st.configure(name,background=background,foreground=TEXT,padding=(4,3),focuscolor=ACCENT,focusthickness=2)
+        st.map(name,background=[("active",background)],foreground=[("disabled",MUTED),("selected",TEXT),("!selected",MUTED)])
+
 def _install_rounded_styles(root,st):
     root._deskpanel_images=[];root._deskpanel_button_styles={}
     for name,fill,fg,edge,font in (("TButton",FIELD,TEXT,EDGE,(FONT,10)),("Accent.TButton",ACCENT,BG,ACCENT,(FONT,10,"bold"))):
@@ -281,6 +300,7 @@ def configure_theme(parent):
     st.configure("TScrollbar",background=FIELD,arrowcolor=MUTED,gripcount=0)
     _install_rounded_styles(root,st)
     _install_checkbox_style(root,st)
+    _install_radio_style(root,st)
     for key,value in (("background",FIELD),("foreground",TEXT),("selectBackground","#31564e"),("selectForeground",TEXT),("font",(FONT,10))):
         root.option_add("*TCombobox*Listbox."+key,value)
 
@@ -397,7 +417,9 @@ def action_button(parent,text,command,primary=False,**kwargs):
         opts.update(kwargs);return tk.Button(parent,**opts)
     return RoundedButton(parent,text,command,primary,**kwargs)
 
-def _modal(title,message,parent,*,question=False,entry=False,initialvalue="",kind="info"):
+def _modal(title,message,parent,*,question=False,entry=False,initialvalue="",kind="info",
+           heading="",details=(),affirmative="확인",negative="취소",tone=None):
+    """Uniform Studio message card; presentation never changes the result."""
     if parent is None:parent=tk._default_root
     if parent is None:
         from tkinter import messagebox as native
@@ -406,46 +428,66 @@ def _modal(title,message,parent,*,question=False,entry=False,initialvalue="",kin
     win=popup(owner);win.title(title);win.resizable(False,False)
     if owner.winfo_viewable():win.transient(owner)
     result=[None if entry else False if question else "ok"]
-    tk.Frame(win.body,bg=BG,height=12).pack()
+    tone=tone if tone in ("info","success","warning","error","danger") else kind
+    palette={"info":(ACCENT,"#203c38","안내"),"success":(ACCENT,"#203c38","완료"),
+             "warning":("#f0c48b","#3b3025","확인 필요"),"error":("#ff9b94","#3d292b","오류"),
+             "danger":("#ff9b94","#3d292b","주의")}
+    color,tint,badge=palette.get(tone,palette["info"])
+    if entry:badge="입력";color=ACCENT;tint="#203c38"
+    l,t,r,b=work_area(owner);wrap=max(220,min(435,r-l-88))
+    panel=tk.Frame(win.body,bg=PANEL,highlightthickness=1,highlightbackground=EDGE)
+    panel.pack(fill="both",expand=True,padx=17,pady=(16,8))
+    bar=tk.Frame(panel,bg=PANEL);bar.pack(fill="x",padx=13,pady=(12,7))
+    tk.Label(bar,text=badge,bg=tint,fg=color,font=(FONT,9,"bold"),padx=8,pady=4).pack(side="left")
+    if heading:
+        tk.Label(bar,text=str(heading),bg=PANEL,fg=TEXT,font=(FONT,11,"bold"),wraplength=wrap-92,justify="left",anchor="w").pack(side="left",fill="x",expand=True,padx=(9,0))
     if len(str(message))>430:
-        content=scrolledtext.ScrolledText(win.body,width=55,height=8,wrap="word",font=(FONT,10))
-        content.pack(fill="both",expand=True,padx=18,pady=(0,10));content.insert("1.0",str(message));content.configure(state="disabled")
+        content=scrolledtext.ScrolledText(panel,width=max(28,min(55,wrap//7)),height=8,wrap="word",font=(FONT,10),bg=FIELD,fg=TEXT)
+        content.pack(fill="both",expand=True,padx=13,pady=(0,10));content.insert("1.0",str(message));content.configure(state="disabled")
     else:
-        tk.Label(win.body,text=str(message),wraplength=440,justify="left",anchor="w",bg=BG,fg=TEXT,font=(FONT,10)).pack(fill="x",padx=18,pady=(0,12))
+        tk.Label(panel,text=str(message),wraplength=wrap,justify="left",anchor="w",bg=PANEL,fg=TEXT,font=(FONT,10)).pack(fill="x",padx=13,pady=(0,10))
+    for caption,description in details:
+        detail=tk.Frame(panel,bg=FIELD);detail.pack(fill="x",padx=13,pady=(0,5))
+        tk.Label(detail,text=str(caption),bg=FIELD,fg=MUTED,font=(FONT,9),anchor="w").pack(fill="x",padx=9,pady=(5,0))
+        tk.Label(detail,text=str(description),bg=FIELD,fg=TEXT,font=(FONT,10),wraplength=wrap-18,justify="left",anchor="w").pack(fill="x",padx=9,pady=(0,5))
     value=tk.StringVar(value=initialvalue)
     field=None
     if entry:
-        field=ttk.Entry(win.body,textvariable=value,width=48);field.pack(fill="x",padx=18,pady=(0,10));field.selection_range(0,"end")
+        field=ttk.Entry(panel,textvariable=value,width=max(28,min(48,wrap//8)))
+        field.pack(fill="x",padx=13,pady=(0,13),ipady=4);field.selection_range(0,"end")
     def close(accepted=False):
         if accepted:result[0]=value.get() if entry else True if question else "ok"
         win.destroy()
-    row=tk.Frame(win.body,bg=BG);row.pack(fill="x",padx=18,pady=(3,16))
-    row.columnconfigure(0,weight=1,uniform="actions")
-    yes=action_button(row,"확인",lambda:close(True),True);yes.grid(row=0,column=0,sticky="ew",padx=(0,3) if question or entry else 0)
+    row=tk.Frame(win.body,bg=BG);row.pack(fill="x",padx=17,pady=(5,16))
+    # Keep explicit Cancel as initial focus on every confirmation; no Enter
+    # shortcut can accept a danger/approval confirmation without user choice.
+    yes=action_button(row,affirmative,lambda:close(True),True,
+                      **({"bg":"#733b3a","fg":"#ffe9e6","highlightbackground":"#c56e67"} if question and tone=="danger" else {}))
+    yes.pack(side="right")
     no=None
     if question or entry:
-        row.columnconfigure(1,weight=1,uniform="actions")
-        no=action_button(row,"취소",lambda:close(False));no.grid(row=0,column=1,sticky="ew",padx=(3,0))
-    win.protocol("WM_DELETE_WINDOW",close);win.bind("<Escape>",lambda _:close(False))
-    # No Enter shortcut on dangerous confirmations: default focus is Cancel.
-    if entry:win.bind("<Return>",lambda _:close(True))
-    elif not question:win.bind("<Return>",lambda _:close(True))
+        no=action_button(row,negative,lambda:close(False));no.pack(side="right",padx=(0,7))
+    win.protocol("WM_DELETE_WINDOW",close);win.bind("<Escape>",lambda _:(close(False),"break")[1])
+    if entry or not question:win.bind("<Return>",lambda _:(close(True),"break")[1])
     win.update_idletasks();center_dialog(win,owner);win.grab_set()
     (field or no or yes).focus_set()
     owner.wait_window(win)
     if previous is not None and previous.winfo_exists():previous.grab_set()
     return result[0]
 
+def _presentation(kwargs):
+    return {k:kwargs[k] for k in ("heading","details","affirmative","negative","tone") if k in kwargs}
+
 def askstring(title,prompt,**kwargs):
-    return _modal(title,prompt,kwargs.get("parent"),entry=True,initialvalue=kwargs.get("initialvalue",""))
+    return _modal(title,prompt,kwargs.get("parent"),entry=True,initialvalue=kwargs.get("initialvalue",""),**_presentation(kwargs))
 
 class DialogMessages:
     def askyesno(self,title,message,**kwargs):
-        return _modal(title,message,kwargs.get("parent"),question=True,kind="warning")
+        return _modal(title,message,kwargs.get("parent"),question=True,kind="warning",**_presentation(kwargs))
     def showinfo(self,title,message,**kwargs):
-        return _modal(title,message,kwargs.get("parent"))
+        return _modal(title,message,kwargs.get("parent"),**_presentation(kwargs))
     def showwarning(self,title,message,**kwargs):
-        return _modal(title,message,kwargs.get("parent"),kind="warning")
+        return _modal(title,message,kwargs.get("parent"),kind="warning",**_presentation(kwargs))
     def showerror(self,title,message,**kwargs):
-        return _modal(title,message,kwargs.get("parent"),kind="error")
+        return _modal(title,message,kwargs.get("parent"),kind="error",**_presentation(kwargs))
 messagebox=DialogMessages()

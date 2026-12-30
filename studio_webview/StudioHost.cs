@@ -86,7 +86,7 @@ sealed class StudioForm : Form {
           if(row==null||!row.ContainsKey("type"))return;
           string type=row["type"] as string;
           if(type=="ready"&&!ready){ready=true;Emit(new {type="ready",hwnd=Handle.ToInt64()});}
-          else if(ready&&!standalone&&(type=="request"||type=="save"||type=="action"||type=="presets"||type=="preset_add"||type=="preset_save"||type=="preset_delete"||type=="backup"||type=="restore"||type=="asset_validate"||type=="actions_refresh")){if(ownerPid>0&&(type=="action"||type=="backup"||type=="restore"))AllowSetForegroundWindow((uint)ownerPid);output.WriteLine(message);}
+          else if(ready&&!standalone&&(type=="request"||type=="save"||type=="action"||type=="presets"||type=="preset_add"||type=="preset_save"||type=="preset_delete"||type=="backup"||type=="restore"||type=="asset_validate"||type=="actions_refresh"||type=="register_action")){if(ownerPid>0&&(type=="action"||type=="backup"||type=="restore"||type=="register_action"))AllowSetForegroundWindow((uint)ownerPid);output.WriteLine(message);}
         }catch(Exception ex){if(ex is IOException)ExitHost();}
       };
       core.Navigate(Origin+"/index.html"+(standalone?"?standalone=1":""));
@@ -105,7 +105,7 @@ sealed class StudioForm : Form {
         if(type=="quit"){ExitHost();return;}
         if(type=="show"){Show();if(WindowState==FormWindowState.Minimized)WindowState=lastNonMinimized;Activate();return;}
         if(type=="hide"){Hide();return;}
-        if(ready&&(type=="snapshot"||type=="layout"||type=="saved"||type=="error"||type=="presets"||type=="preset_page"||type=="restored"||type=="notice"||type=="image_valid"||type=="action_list"))web.CoreWebView2.PostWebMessageAsJson(message);
+        if(ready&&(type=="snapshot"||type=="layout"||type=="saved"||type=="error"||type=="presets"||type=="preset_page"||type=="restored"||type=="notice"||type=="image_valid"||type=="action_list"||type=="action_registered"))web.CoreWebView2.PostWebMessageAsJson(message);
       }catch(InvalidOperationException){ExitHost();}catch(ArgumentException){}}));}
     }catch(IOException){}finally{try{BeginInvoke(new Action(ExitHost));}catch(InvalidOperationException){}}
   }

@@ -9,7 +9,7 @@ import queue
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, colorchooser, scrolledtext
-from deskpanel_dialog import RoundedCombobox, popup, askstring, work_area, center_dialog, configure_theme, action_button, messagebox
+from deskpanel_dialog import RoundedCombobox, popup, askstring, work_area, center_dialog, configure_theme, action_button, messagebox, FIELD
 from deskpanel_layout import default_layout, default_button, normalize_layout, normalize_button, normalize_hybrid_panel
 from deskpanel_hybrid_editor import HybridPreview, choose_hybrid_panel
 from deskpanel_control import parse_shortcut, POWER, CONFIRM_POWER, foreground
@@ -63,25 +63,30 @@ def shortcut_from_key(key, modifiers):
 
 def capture_shortcut(parent):
     from deskpanel_control import KEYS, KEY_NAMES, MODIFIERS
-    win=popup(parent);win.title("단축키 등록");win.transient(parent.winfo_toplevel());win.resizable(False,False)
-    ttk.Label(win.body,text="직접 입력 또는 수동 지정",padding=12).pack()
+    win=popup(parent);win.title("단축키 등록");win.resizable(False,False)
+    if parent.winfo_toplevel().winfo_viewable():win.transient(parent.winfo_toplevel())
     value=tk.StringVar();hint=tk.StringVar(value="입력 칸을 클릭한 뒤 키를 누르세요.")
     method=tk.StringVar(value="capture")
-    modes=ttk.Frame(win.body);modes.pack(padx=14,pady=4)
+    card=tk.Frame(win.body,bg=PANEL,highlightthickness=1,highlightbackground=EDGE)
+    card.pack(fill="both",expand=True,padx=16,pady=(14,7))
+    tk.Label(card,text="단축키 조합",bg=PANEL,fg=TEXT,font=(FONT,12,"bold"),anchor="w").pack(fill="x",padx=12,pady=(12,3))
+    tk.Label(card,text="직접 입력 또는 수동 지정 · 등록만 하고 실행하지 않습니다.",bg=PANEL,fg=MUTED,font=(FONT,9),anchor="w",wraplength=390,justify="left").pack(fill="x",padx=12,pady=(0,8))
+    modes=ttk.Frame(card);modes.pack(fill="x",padx=12,pady=4)
     ttk.Radiobutton(modes,text="직접 입력",value="capture",variable=method,command=lambda:change_method()).pack(side="left",padx=8)
     ttk.Radiobutton(modes,text="수동 지정",value="manual",variable=method,command=lambda:change_method()).pack(side="left",padx=8)
-    field=ttk.Entry(win.body,textvariable=value,state="readonly",width=39,justify="center")
-    field.pack(padx=14,pady=4,ipady=10)
-    manual=ttk.Frame(win.body)
+    field=ttk.Entry(card,textvariable=value,state="readonly",width=39,justify="center")
+    field.pack(fill="x",padx=12,pady=6,ipady=10)
+    manual=tk.Frame(card,bg=PANEL)
     manual.columnconfigure(0,weight=1)
     modifiers={m:tk.BooleanVar(win) for m in ("CTRL","ALT","SHIFT")}
-    toggles=ttk.Frame(manual);toggles.grid(row=0,column=0,pady=(0,6))
-    for m,var in modifiers.items():ttk.Checkbutton(toggles,text=m,variable=var,command=lambda:manual_changed()).pack(side="left",padx=7)
+    toggles=tk.Frame(manual,bg=PANEL);toggles.grid(row=0,column=0,pady=(0,6))
+    for m,var in modifiers.items():ttk.Checkbutton(toggles,text=m,variable=var,style="Panel.TCheckbutton",command=lambda:manual_changed()).pack(side="left",padx=7)
     key_var=tk.StringVar(win,value="1")
     selector=RoundedCombobox(manual,textvariable=key_var,values=[k for k in KEYS if k not in MODIFIERS],state="readonly",width=20)
     selector.grid(row=1,column=0);selector.bind("<<ComboboxSelected>>",lambda _:manual_changed())
-    ttk.Label(win.body,textvariable=hint,wraplength=380,padding=10).pack()
-    buttons=ttk.Frame(win.body);buttons.pack(pady=(0,12))
+    hint_label=tk.Label(card,textvariable=hint,bg=PANEL,fg=MUTED,wraplength=380,justify="left",anchor="w",font=(FONT,9))
+    hint_label.pack(fill="x",padx=12,pady=(5,12))
+    buttons=tk.Frame(win.body,bg=BG);buttons.pack(fill="x",padx=16,pady=(4,14))
     result=[]
     def update_combo(key,mods):
         try:
@@ -93,10 +98,15 @@ def capture_shortcut(parent):
         update_combo(key_var.get(),{m for m,v in modifiers.items() if v.get()})
     def change_method():
         if method.get()=="manual":
-            manual.pack(before=buttons,fill="x",padx=14,pady=5)
+            manual.pack(before=hint_label,fill="x",padx=12,pady=5)
             manual_changed();selector.focus_set()
         else:
             manual.pack_forget();value.set("");hint.set("예: Alt + 1 또는 F5");ok.configure(state="disabled");field.focus_force()
+        # Tk geometry is set explicitly when first centered. Resize after
+        # mounting/unmounting the manual controls so the footer stays visible.
+        win.update_idletasks()
+        win.geometry(f"{win.winfo_reqwidth()}x{win.winfo_reqheight()}")
+        win.update_idletasks();center_dialog(win,parent)
     def windows_modifiers():
         import ctypes
         u=ctypes.windll.user32
@@ -116,8 +126,8 @@ def capture_shortcut(parent):
         return "break"
     def accept():
         if value.get():result.append(value.get());win.destroy()
-    ok=ttk.Button(buttons,text="등록",command=accept,state="disabled");ok.pack(side="left",padx=4)
-    ttk.Button(buttons,text="취소",command=win.destroy).pack(side="left")
+    ok=ttk.Button(buttons,text="등록",style="Accent.TButton",command=accept,state="disabled");ok.pack(side="right")
+    ttk.Button(buttons,text="취소",command=win.destroy).pack(side="right",padx=(0,7))
     field.bind("<KeyPress>",press)
     if os.name=="nt":
         # Tk may lose WM_SYSKEYDOWN (Alt+number). Poll only while the local
@@ -497,21 +507,26 @@ def choose_button_icon(parent,data_path,initial_key="",initial_tint="",initial_s
 
 def choose_website(parent):
     """Local registration only. No website navigation or network request during editing."""
-    win=popup(parent);win.title("웹사이트 등록");win.transient(parent.winfo_toplevel())
+    win=popup(parent);win.title("웹사이트 등록")
+    if parent.winfo_toplevel().winfo_viewable():win.transient(parent.winfo_toplevel())
     win.resizable(False,False)
     result=[]
     browser_options={"기본 브라우저":"default",**{BROWSERS[k][0]:k for k in installed_browsers()}}
     name=tk.StringVar();url=tk.StringVar();browser=tk.StringVar(value="기본 브라우저");mode=tk.StringVar(value="새 탭")
-    form=ttk.Frame(win.body,padding=14);form.pack(fill="both",expand=True)
-    for i,(label,var) in enumerate((("버튼 이름",name),("웹사이트 주소",url))):
-        ttk.Label(form,text=label).grid(row=i,column=0,sticky="w",pady=5,padx=(0,12))
-        entry=ttk.Entry(form,textvariable=var,width=42);entry.grid(row=i,column=1,sticky="ew",pady=5)
-        if i==1:entry.focus_set()
-    ttk.Label(form,text="브라우저").grid(row=2,column=0,sticky="w",pady=5)
-    RoundedCombobox(form,textvariable=browser,values=list(browser_options),state="readonly").grid(row=2,column=1,sticky="ew",pady=5)
-    ttk.Label(form,text="열기 방식").grid(row=3,column=0,sticky="w",pady=5)
-    RoundedCombobox(form,textvariable=mode,values=["새 탭","새 창"],state="readonly").grid(row=3,column=1,sticky="ew",pady=5)
-    ttk.Label(form,text="예: https://www.youtube.com\n설치된 브라우저만 표시됩니다. 파비콘은 등록 후 자동 조회합니다.\n기본 브라우저가 지원되지 않으면 새 창은 브라우저를 직접 선택하세요.",wraplength=410).grid(row=4,column=0,columnspan=2,sticky="w",pady=8)
+    form=tk.Frame(win.body,bg=PANEL,highlightthickness=1,highlightbackground=EDGE)
+    form.pack(fill="both",expand=True,padx=16,pady=(14,7));form.columnconfigure((0,1),weight=1)
+    def label(text,row,column=0,span=1,bold=False,color=TEXT):
+        tk.Label(form,text=text,bg=PANEL,fg=color,font=(FONT,10,"bold" if bold else "normal"),anchor="w",justify="left",wraplength=410).grid(row=row,column=column,columnspan=span,sticky="ew",padx=12,pady=(7,3))
+    label("실행할 웹사이트",0,span=2,bold=True)
+    label("버튼 이름",1,span=2)
+    ttk.Entry(form,textvariable=name,width=45).grid(row=2,column=0,columnspan=2,sticky="ew",padx=12,ipady=3)
+    label("웹사이트 주소",3,span=2)
+    address_entry=ttk.Entry(form,textvariable=url,width=45);address_entry.grid(row=4,column=0,columnspan=2,sticky="ew",padx=12,ipady=3);address_entry.focus_set()
+    label("브라우저",5);label("열기 방식",5,column=1)
+    RoundedCombobox(form,textvariable=browser,values=list(browser_options),state="readonly",width=18).grid(row=6,column=0,sticky="ew",padx=(12,5))
+    modes=ttk.Frame(form);modes.grid(row=6,column=1,sticky="ew",padx=(5,12))
+    for v in ("새 탭","새 창"):ttk.Radiobutton(modes,text=v,value=v,variable=mode).pack(side="left",padx=4)
+    label("예: https://www.youtube.com\n설치된 브라우저만 표시됩니다. 파비콘은 등록 후 자동 조회합니다.\n기본 브라우저가 지원되지 않으면 새 창은 브라우저를 직접 선택하세요.",7,span=2,color=MUTED)
     def accept():
         try:
             data=website_fields({"url":url.get().strip(),"browser":browser_options[browser.get()],"open_mode":"window" if mode.get()=="새 창" else "tab"})
@@ -521,30 +536,34 @@ def choose_website(parent):
             label=name.get().strip() or urlsplit(data["url"]).hostname
             result.append((label[:35],data));win.destroy()
         except (ValueError,KeyError) as e:messagebox.showwarning("웹사이트 등록",str(e),parent=win)
-    footer=ttk.Frame(form);footer.grid(row=5,column=0,columnspan=2,sticky="e",pady=(6,0))
-    ttk.Button(footer,text="등록",style="Accent.TButton",command=accept).pack(side="left",padx=4)
-    ttk.Button(footer,text="취소",command=win.destroy).pack(side="left")
+    footer=tk.Frame(win.body,bg=BG);footer.pack(fill="x",padx=16,pady=(4,14))
+    ttk.Button(footer,text="등록",style="Accent.TButton",command=accept).pack(side="right")
+    ttk.Button(footer,text="취소",command=win.destroy).pack(side="right",padx=(0,7))
     win.protocol("WM_DELETE_WINDOW",win.destroy);center_dialog(win,parent);win.grab_set();parent.wait_window(win)
     return result[0] if result else None
 
 
 def review_import(parent, additions):
-    """Show exact executable paths, arguments and shortcut keys before registration."""
-    if not additions:
-        return True
+    """Disclose exact executable paths, options and keys before registration."""
+    if not additions:return True
     result=False
-    win=popup(parent)
-    win.title("프로필 동작 복원 확인")
+    win=popup(parent);win.title("프로필 동작 복원 확인")
     if parent.winfo_toplevel().winfo_viewable():win.transient(parent.winfo_toplevel())
-    win.geometry("720x380")
-    ttk.Label(win.body,text=f"새 사용자 동작 {len(additions)}개를 등록합니다. 실행 파일과 옵션을 확인하세요.",
-              wraplength=660).pack(anchor="w",padx=12,pady=10)
-    view=scrolledtext.ScrolledText(win.body,wrap="word",height=12)
-    view.pack(fill="both",expand=True,padx=12,pady=4)
+    win.geometry("720x470")
+    card=tk.Frame(win.body,bg=PANEL,highlightthickness=1,highlightbackground=EDGE)
+    card.pack(fill="both",expand=True,padx=16,pady=(14,7))
+    head=tk.Frame(card,bg=PANEL);head.pack(fill="x",padx=12,pady=(12,5))
+    tk.Label(head,text="확인 필요",bg="#3b3025",fg="#f0c48b",font=(FONT,9,"bold"),padx=8,pady=4).pack(side="left")
+    tk.Label(head,text=f"새 사용자 동작 {len(additions)}개를 등록합니다.",bg=PANEL,fg=TEXT,font=(FONT,12,"bold")).pack(side="left",padx=8)
+    tk.Label(card,text="실행 파일과 아래 세부 정보를 확인하세요. 등록 시 동작을 실행하지 않습니다.",
+             bg=PANEL,fg=MUTED,font=(FONT,10),anchor="w",justify="left",wraplength=620).pack(fill="x",padx=12,pady=(0,8))
+    view=scrolledtext.ScrolledText(card,wrap="word",height=12,bg=FIELD,fg=TEXT,font=(FONT,10))
+    view.pack(fill="both",expand=True,padx=12,pady=(0,12))
+    view.tag_configure("name",font=(FONT,11,"bold"),foreground=ACCENT)
     from deskpanel_control import KEYS
     rev={v:k for k,v in KEYS.items()}
     for a in additions:
-        view.insert("end",a["label"]+"\n")
+        view.insert("end",a["label"]+"\n","name")
         if a["kind"]=="app":
             view.insert("end","  실행 파일: "+a["path"]+"\n  옵션: "+(a.get("arguments") or "(없음)")+"\n  시작 위치: "+(a.get("cwd") or "(기본)")+"\n")
         elif a["kind"]=="website":
@@ -558,14 +577,12 @@ def review_import(parent, additions):
     view.configure(state="disabled")
     def finish(value):
         nonlocal result
-        result=value
-        win.destroy()
-    footer=ttk.Frame(win.body);footer.pack(fill="x",padx=12,pady=10)
-    ttk.Button(footer,text="취소",command=lambda:finish(False)).pack(side="right",padx=5)
-    ttk.Button(footer,text="확인 및 등록",command=lambda:finish(True)).pack(side="right")
+        result=value;win.destroy()
+    footer=tk.Frame(win.body,bg=BG);footer.pack(fill="x",padx=16,pady=(4,14))
+    ttk.Button(footer,text="확인 및 등록",style="Accent.TButton",command=lambda:finish(True)).pack(side="right")
+    cancel=ttk.Button(footer,text="취소",command=lambda:finish(False));cancel.pack(side="right",padx=(0,7))
     win.protocol("WM_DELETE_WINDOW",lambda:finish(False))
-    center_dialog(win,parent);win.grab_set()
-    parent.wait_window(win)
+    center_dialog(win,parent);win.grab_set();cancel.focus_set();parent.wait_window(win)
     return result
 
 

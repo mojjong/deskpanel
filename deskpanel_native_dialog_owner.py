@@ -176,7 +176,7 @@ def file_dialog_parent(root):
     if not external_owner(root):
         yield root;return
     import tkinter as tk
-    from deskpanel_dialog import popup,center_dialog,BG,TEXT,FONT
+    from deskpanel_dialog import popup,center_dialog,BG,PANEL,EDGE,TEXT,MUTED,ACCENT,FONT
     helper=None
     root._deskpanel_file_dialog_depth=getattr(root,"_deskpanel_file_dialog_depth",0)+1
     try:
@@ -188,7 +188,11 @@ def file_dialog_parent(root):
         helper._close.pack_forget()
         helper.protocol("WM_DELETE_WINDOW",lambda:None)
         helper.bind("<Escape>",lambda _:"break")
-        tk.Label(helper.body,text="파일 선택 창에서 지정하거나 취소해 주세요.",bg=BG,fg=TEXT,font=(FONT,11)).pack(padx=24,pady=20)
+        card=tk.Frame(helper.body,bg=PANEL,highlightthickness=1,highlightbackground=EDGE)
+        card.pack(fill="both",expand=True,padx=16,pady=16)
+        tk.Label(card,text="파일 선택 중",bg=PANEL,fg=ACCENT,font=(FONT,11,"bold"),anchor="w").pack(fill="x",padx=14,pady=(12,4))
+        tk.Label(card,text="파일 선택 창에서 지정하거나 취소해 주세요.",bg=PANEL,fg=TEXT,font=(FONT,10),anchor="w").pack(fill="x",padx=14,pady=(0,5))
+        tk.Label(card,text="Windows 파일 선택 창에서만 파일을 지정합니다.",bg=PANEL,fg=MUTED,font=(FONT,9),anchor="w").pack(fill="x",padx=14,pady=(0,12))
         center_dialog(helper,root);helper.grab_set()
         yield helper
     finally:

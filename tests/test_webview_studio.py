@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock,patch
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from deskpanel_control import ControlService
@@ -21,13 +22,142 @@ class BridgeTest(unittest.TestCase):
         return self.bridge.handle({"type":typ,"device":"dev-12345678",**args})
     def test_only_exposed_fields(self):
         row=self.bridge.snapshot({"cpu":{"usage_pct":15}},{"paired":1})
-        self.assertEqual(row["devices"],[{"id":"dev-12345678","name":"테스트","live":True}])
+        self.assertEqual(row["devices"],[{"id":"dev-12345678","name":"테스트","live":True,"ack":-1}])
         data=self.msg("request")
         self.assertEqual(data["revision"],0)
         self.assertIn("volume_up",[a["id"] for a in data["actions"]])
         self.assertTrue(all("path" not in a and "keys" not in a for a in data["actions"]))
         self.assertEqual(self.msg("exec")["type"],"error")
         self.assertEqual(self.msg("request",url="file:///etc/passwd")["type"],"error")
+    def test_snapshot_exposes_only_sanitized_per_device_ack(self):
+        self.devices[0]["ack"]=4
+        self.devices.append({"id":"dev-87654321","name":"다른 기기","live":False,"ack":2,
+                             "token_hash":"SECRET","route_peers":["private"]})
+        self.assertEqual(self.bridge.snapshot({}, {})["devices"],
+                         [{"id":"dev-12345678","name":"테스트","live":True,"ack":4},
+                          {"id":"dev-87654321","name":"다른 기기","live":False,"ack":2}])
+        for invalid in (True,False,-9,0.0,"4",1<<53,{"secret":"value"}):
+            with self.subTest(ack=invalid):
+                self.devices[0]["ack"]=invalid
+                self.assertEqual(self.bridge.snapshot({}, {})["devices"][0]["ack"],-1)
+        self.devices[0]["ack"]=0
+        self.assertEqual(self.bridge.snapshot({}, {})["devices"][0]["ack"],0)
+
+    def register(self,**kwargs):
+        payload={"request_id":"r_123","revision":0,"kind":"shortcut",**kwargs}
+        return self.msg("register_action",**payload)
+
+    def test_direct_registration_uses_local_callback_only(self):
+        self.bridge.root=Mock()
+        self.msg("request")
+        self.control.runner=Mock(side_effect=AssertionError("action must not execute"))
+        self.control.pointer_runner=Mock(side_effect=AssertionError("pointer must not execute"))
+        self.control.icon_extractor=Mock(return_value=None)
+        path=Path(self.tmp.name)/"selected.exe"
+        path.touch()
+        def local_registration(parent,control,kind,validate):
+            self.assertIs(parent,self.bridge.root)
+            self.assertIs(control,self.control)
+            self.assertTrue(validate())
+            if kind=="shortcut":return control.add("찾기","keys","CTRL+F")
+            return control.add("편집기","app",str(path))
+        for kind,stored_kind in (("shortcut","keys"),("program","app")):
+            with self.subTest(kind=kind),patch("deskpanel_control_dialog.register_action",side_effect=local_registration,create=True) as dialog:
+                result=self.register(kind=kind)
+                dialog.assert_called_once()
+                self.assertEqual((result["type"],result["status"],result["device"],result["revision"],result["request_id"]),
+                                 ("action_registered","ok","dev-12345678",0,"r_123"))
+                self.assertEqual(next(a for a in result["actions"] if a["id"]==result["id"])["kind"],stored_kind)
+                self.assertTrue(all(not {"path","keys","arguments","cwd","url","token_hash"} & a.keys()
+                                    for a in result["actions"]))
+                self.assertEqual(self.store.get("dev-12345678")["revision"],0)
+        self.assertEqual(len(self.control.config["actions"]),2)
+        self.assertEqual(self.control.config["approved"],[])
+        self.assertFalse(self.control.config["foreground"])
+        self.control.runner.assert_not_called()
+        self.control.pointer_runner.assert_not_called()
+
+    def test_direct_registration_rejects_invalid_and_unselected_requests(self):
+        self.bridge.root=Mock()
+        self.msg("request")
+        self.devices.append({"id":"dev-87654321","name":"다른 기기","live":True})
+        with patch("deskpanel_control_dialog.register_action",create=True) as dialog:
+            cases=({"kind":"exec"},{"kind":"website"},{"kind":[]},{"revision":True},{"revision":-1},
+                   {"revision":1},{"revision":0.0},{"request_id":"x"*65},{"request_id":"\n"},
+                   {"path":"C:/unknown.exe"},{"keys":"CTRL+X"},{"command":"something"},
+                   {"request_id":"ok","slot":0})
+            for kwargs in cases:
+                with self.subTest(kwargs=kwargs):
+                    result=self.register(**kwargs)
+                    self.assertIn(result.get("status",result["type"]),("error",))
+            for did in ("dev-87654321","dev-11111111","../private"):
+                result=self.bridge.handle({"type":"register_action","device":did,
+                                           "request_id":"r_123","revision":0,"kind":"shortcut"})
+                self.assertEqual(result.get("status",result["type"]),"error")
+            self.bridge.root=None
+            self.assertEqual(self.register()["status"],"error")
+            dialog.assert_not_called()
+        self.assertEqual(self.control.config["actions"],[])
+        self.assertEqual(self.store.get("dev-12345678")["revision"],0)
+
+    def test_direct_registration_cancel_and_native_failure(self):
+        self.bridge.root=Mock()
+        self.msg("request")
+        with patch("deskpanel_control_dialog.register_action",return_value=None,create=True):
+            result=self.register()
+            self.assertEqual(result["status"],"cancelled")
+            self.assertEqual(result["request_id"],"r_123")
+            self.assertNotIn("id",result)
+        with patch("deskpanel_control_dialog.register_action",side_effect=OSError("private path"),create=True):
+            result=self.register()
+            self.assertEqual(result["status"],"error")
+            self.assertNotIn("private path",str(result))
+            self.assertNotIn("actions",result)
+        self.assertEqual(self.control.config["actions"],[])
+        self.assertEqual(self.store.get("dev-12345678")["revision"],0)
+
+    def test_direct_registration_checks_target_again_after_dialog(self):
+        self.bridge.root=Mock()
+        self.msg("request")
+        def stale_before_commit(parent,control,kind,validate):
+            self.assertTrue(validate())
+            ok,_=self.store.save("dev-12345678",0,default_layout())
+            self.assertTrue(ok)
+            # Simulates a phone CAS update while the native picker is open.
+            self.assertFalse(validate())
+            raise ValueError("changed revision")
+        with patch("deskpanel_control_dialog.register_action",side_effect=stale_before_commit,create=True):
+            self.assertEqual(self.register()["status"],"error")
+        self.assertEqual(self.control.config["actions"],[])
+        self.msg("request")
+        def revoked_before_commit(parent,control,kind,validate):
+            self.assertTrue(validate())
+            self.devices.clear()
+            self.assertFalse(validate())
+            raise ValueError("removed device")
+        with patch("deskpanel_control_dialog.register_action",side_effect=revoked_before_commit,create=True):
+            self.assertEqual(self.register(revision=1)["status"],"error")
+        self.assertEqual(self.control.config["actions"],[])
+        self.assertEqual(self.store.get("dev-12345678")["revision"],1)
+        self.assertEqual(self.control.config["approved"],[])
+
+    def test_direct_registration_stale_after_local_confirm_never_assigns(self):
+        self.bridge.root=Mock()
+        self.msg("request")
+        def race_after_local_confirm(parent,control,kind,validate):
+            self.assertTrue(validate())
+            aid=control.add("찾기","keys","CTRL+F")
+            self.store.save("dev-12345678",0,default_layout())
+            return aid
+        with patch("deskpanel_control_dialog.register_action",side_effect=race_after_local_confirm,create=True):
+            result=self.register()
+        self.assertEqual(result["status"],"error")
+        self.assertNotIn("id",result)
+        self.assertNotIn("actions",result)
+        self.assertEqual(len(self.control.config["actions"]),1)
+        self.assertEqual(self.store.get("dev-12345678")["layout"]["pages"][0]["buttons"],[])
+        self.assertEqual(self.control.config["approved"],[])
+
     def test_save_reload_conflict_and_device_revocation(self):
         data=self.msg("request")
         layout=data["layout"]

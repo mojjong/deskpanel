@@ -4405,6 +4405,14 @@ SOFTWARE.
   var layoutRenderedDevice='',layoutRenderedRevision=-1;
   var layoutMeta={device:'',revision:0,dirty:false},layoutSaved='',layoutBusy=false,layoutNote='',LAYOUT_MAX=523264,LAYOUT_DRAFT='deskpanel.control.conflict.v1'+deckProfileSuffix;
   var deckRemote={allowed:false,actions:[],foreground:''};
+  var deckControlState='checking',deckControlKey='';
+  var DECK_CONTROL_LABELS={
+    checking:'PC 제어 연결 확인 중', ready:'제어 허용',
+    approval:'PC에서 제어 권한 승인 필요', unavailable:'PC 일반 권한 실행 필요',
+    unpaired:'PC 미등록 · 설정에서 PC 등록', auth:'PC 인증 확인 필요 · 설정에서 PC 연결 확인',
+    route:'PC 제어 경로 확인 중', retry:'PC 제어 연결 재시도 중',
+    busy:'PC 제어 처리 중 · 잠시 대기', response:'PC 제어 응답 확인 중'
+  };
   var deckPending={}, deckBusy=false, deckRendered='', deckTimer=0, deckHash='';
   var deckMsg='', deckSeq=0,lastForeground=null,deckGesture=null,deckSuppressUntil=0,mouseHold=null;
   var APP_ICON_KEY='deskpanel.control.app-icons.v1'+deckProfileSuffix,iconCache={device:'',icons:{}},iconEpoch=0,iconBusy=false,iconBackoff={};
@@ -4719,20 +4727,56 @@ SOFTWARE.
     if(at<0)at=deckData.default_page||0;
     if(deckData.page!==at){deckData.page=at;saveDeck();}
   }
+  function validControlStatus(r){
+    return r&&r.code===200&&r.data&&typeof r.data.allowed==='boolean'&&
+      Array.isArray(r.data.actions)&&!(r.data.available===false&&r.data.allowed);
+  }
+  function controlStateFor(r){
+    if(validControlStatus(r))return r.data.allowed?'ready':r.data.available===false?'unavailable':'approval';
+    if(!r)return 'retry';
+    var code=r.code,err=r.data&&r.data.error;
+    // Native returns 401 for a local connection change as well as missing
+    // registration. Only a real authentication failure is an auth problem.
+    if(err==='connection_changed'||code===409)return 'route';
+    if(code===401)return err==='not_paired'?'unpaired':'auth';
+    if(code===429)return 'busy';
+    if(code===503)return err==='route_unavailable'?'route':'retry';
+    if(code===403&&err==='control_not_approved')return 'approval';
+    return 'response';
+  }
+  function currentControlState(){
+    return deckControlKey===layoutConnectionKey()?deckControlState:'checking';
+  }
+  function canControlDeck(){
+    return deckRemote.allowed===true&&currentControlState()==='ready';
+  }
+  function controlLabel(){return DECK_CONTROL_LABELS[currentControlState()];}
+  function loseControlApproval(r){
+    deckRemote.allowed=false;deckControlState=controlStateFor(r);
+    lastForeground=null;
+  }
   function controlStatus(){
     if(deckData.view==='pet'||deckBusy||deckGesture||mouseHold||document.hidden)return;
-    if(S.pc.source!=='live'){deckRemote={allowed:false,actions:[],foreground:''};lastForeground=null;renderDeck();return;}
+    if(S.pc.source!=='live'){
+      deckRemote={allowed:false,actions:[],foreground:''};deckControlState='checking';
+      deckControlKey='';padGrantedKey='';lastForeground=null;renderDeck();return;
+    }
     deckBusy=true;
-    var key=liveEndpoint()+'|'+liveToken()+'|'+(window.__deckNativeOrigin||'');
-    deckRequest(null).then(function(r){
-      if(key!==liveEndpoint()+'|'+liveToken()+'|'+(window.__deckNativeOrigin||''))return;
-      padGrantedKey=key;
-      deckRemote=r.code===200&&r.data? r.data:{allowed:false,actions:[],foreground:''};
-      if(!deckRemote.allowed){lastForeground=null;}
-      if(!deckRemote.allowed)deckMsg=deckRemote.available===false?'PC 일반 권한 실행 필요':'PC에서 제어 권한 승인 필요';
-      else if(deckMsg==='PC에서 제어 권한 승인 필요'||deckMsg==='PC 일반 권한 실행 필요'||deckMsg==='PC 제어 연결 대기')deckMsg='';
+    var key=layoutConnectionKey();
+    function accept(r){
+      if(S.pc.source!=='live'||key!==layoutConnectionKey())return;
+      var wasReady=canControlDeck();
+      deckControlState=controlStateFor(r);
+      deckControlKey=key;
+      // All failures disable controls until a fresh successful status.
+      // A valid non-approved status can still supply read-only icon metadata.
+      deckRemote=validControlStatus(r)?r.data:{allowed:false,actions:[],foreground:''};
+      padGrantedKey=canControlDeck()?key:'';
+      if(!canControlDeck())lastForeground=null;
+      if(!canControlDeck()||!wasReady)deckMsg='';
       followForeground();
-    }).catch(function(){deckRemote={allowed:false,actions:[],foreground:''};lastForeground=null;deckMsg='PC 제어 연결 대기';}).then(function(){deckBusy=false;renderDeck();syncAutoIcons();});
+    }
+    deckRequest(null).then(accept).catch(function(){accept(null);}).then(function(){deckBusy=false;renderDeck();syncAutoIcons();});
   }
   function confirmPower(action,run,cancel){
     var overlay=node('div','deck-power-overlay');overlay.id='deckPowerConfirm';
@@ -4754,11 +4798,11 @@ SOFTWARE.
     timer=setTimeout(function(){close(false);},30000);
   }
   function runDeck(b){
-    if(deckBusy||!deckRemote.allowed||S.pc.source!=='live'||PC.state==='offline'||(!PRO_ENABLED&&(b.ids.length!==1||(deckRemote.actions||[]).some(function(a){return a.id===b.ids[0]&&a.pro;}))))return;
+    if(deckBusy||!canControlDeck()||S.pc.source!=='live'||PC.state==='offline'||(!PRO_ENABLED&&(b.ids.length!==1||(deckRemote.actions||[]).some(function(a){return a.id===b.ids[0]&&a.pro;}))))return;
     var ids=b.ids.slice(),power=ids.some(powerAction),danger=ids.length===1&&dangerousPower(ids[0]);
     if(power&&(ids.length!==1||!(deckRemote.actions||[]).some(function(a){return a.id===ids[0];}))){deckMsg='전원 동작은 최신 PC 버전에서 단독 버튼으로 사용하세요.';renderDeck();return;}
     var key=layoutConnectionKey(),device=deckRemote.device||'';
-    function sameConnection(){return key===layoutConnectionKey()&&device===(deckRemote.device||'')&&S.pc.source==='live'&&PC.state!=='offline'&&deckRemote.allowed;}
+    function sameConnection(){return key===layoutConnectionKey()&&device===(deckRemote.device||'')&&S.pc.source==='live'&&PC.state!=='offline'&&canControlDeck();}
     function finish(){deckBusy=false;renderDeck();}
     function send(){
       if(!sameConnection()){deckMsg='연결 변경 · 전송 취소';finish();return;}
@@ -4777,7 +4821,7 @@ SOFTWARE.
       }).then(function(r){
         var err=r.data&&r.data.error;
         deckMsg=r.code===200?(r.data&&r.data.close_requested?'닫기 요청 전송 '+r.data.close_requested+'개'+(r.data.close_failed?' · 일부 창 실패':' · 저장 확인창 확인'):'동작 전송 완료'):err==='close_ambiguous'?'닫기 취소 · 대상 창 또는 탭을 하나로 확인할 수 없음':err==='close_unsaved'?'닫기 취소 · 문서를 저장한 뒤 다시 시도':err==='close_unsupported'?'닫기 미지원 · 안전하게 닫을 수 없는 파일 형식':err==='close_timeout'?'닫기 응답 지연 · PC 창 상태 확인':err==='program_not_running'?'닫을 창 없음 · PC에서 실제 실행 프로그램을 다시 지정하세요':err==='close_blocked'?'닫기 권한 실패 · 대상 프로그램 권한 확인':err==='close_target_unavailable'?'닫기 대상 파일 없음 · PC에서 다시 등록하세요':r.data&&r.data.error==='wrong_program'?'대상 프로그램을 먼저 활성화하세요':r.code===403?(r.data&&r.data.error==='control_not_approved'?'PC에서 제어 권한 승인 필요':'전원 확인 또는 제어 권한 실패'):'전송 실패 ('+r.code+') · '+(power?'동작 상태 확인':'일부 실행 가능');
-        if(r.code===403&&r.data&&r.data.error==='control_not_approved')deckRemote.allowed=false;
+        if(r.code===403&&r.data&&r.data.error==='control_not_approved')loseControlApproval(r);
       }).catch(function(){deckMsg='응답 없음 · 동작이 실행됐을 수 있음';}).then(finish);
     }
     deckBusy=true;renderDeck();
@@ -4818,16 +4862,20 @@ SOFTWARE.
     var status=document.getElementById('modeLive');status.dataset.conn=el.connChip.getAttribute('data-conn');status.textContent=status.dataset.conn==='live'&&PC.transport?({usb:'USB LIVE',lan:'Wi-Fi LIVE',tailscale:'VPN LIVE'}[PC.transport]||'LIVE'):el.connLabel.textContent;
     var msg=document.getElementById('deckMsg'),page=activePage();
     var sync=layoutMeta.dirty?'변경사항 동기화 대기':layoutNote==='PC 설정 동기화 완료'||layoutNote==='앱 설정 PC에 저장 완료'?'동기화 완료':layoutNote||'동기화 대기';
-    var permission=deckRemote.allowed?'제어 허용':'PC에서 제어 권한 승인 필요';
-    var connection=S.pc.source!=='live'?'미리보기':PC.state==='offline'?'PC 연결 대기 중':'';
+    var allowed=canControlDeck(),state=currentControlState(),permission=controlLabel();
+    // A confirmed missing registration/auth error remains actionable even
+    // when metrics also go offline; other offline states retain the LIVE label.
+    var authIssue=state==='unpaired'||state==='auth';
+    var connection=S.pc.source!=='live'?'미리보기':PC.state==='offline'&&!authIssue?'PC 연결 대기 중':'';
     var issue=/실패|충돌|부족|제한|업데이트 필요/.test(sync)?sync:'';
-    var message=deckData.view==='pet'?'':(connection||deckMsg||(!deckRemote.allowed?permission:'')||issue||(sync==='동기화 완료'?'':sync));
+    var message=deckData.view==='pet'?'':(connection||(!allowed?permission:'')||deckMsg||issue||(sync==='동기화 완료'?'':sync));
     if(msg.textContent!==message){msg.textContent=message;msg.title=message;}
-    var syncInfo=document.getElementById('deckSyncInfo');if(syncInfo)syncInfo.textContent=connection||(sync+' · '+permission);
+    var syncInfo=document.getElementById('deckSyncInfo'),summary=connection||(sync+' · '+permission);
+    if(syncInfo&&syncInfo.textContent!==summary)syncInfo.textContent=summary;
     var deckDiagnostics=document.getElementById('deckDiagnostics');if(deckDiagnostics)deckDiagnostics.textContent=(layoutMeta.device||'기기 ID 확인 대기')+' · r'+layoutMeta.revision+' · '+(layoutNote||'동기화 대기');
     renderDeckPages();
     var buttons=currentButtons(),count=deckData.view==='hybrid'?9:15;
-    var key=JSON.stringify([buttons,buttons.map(effectiveHold),buttons.map(buttonLibraryKey),deckData.view,deckBusy,deckRemote.allowed,PC.state,S.pc.source,PRO_ENABLED,iconEpoch,layoutMeta.device]);
+    var key=JSON.stringify([buttons,buttons.map(effectiveHold),buttons.map(buttonLibraryKey),deckData.view,deckBusy,allowed,state==='approval',PC.state,S.pc.source,PRO_ENABLED,iconEpoch,layoutMeta.device]);
     if(deckGesture||mouseHold)return;
     if(key===deckRendered){if(!layoutMeta.dirty){layoutRenderedDevice=layoutMeta.device;layoutRenderedRevision=layoutMeta.revision;}return;}deckRendered=key;grid.textContent='';
     for(var i=0;i<count;i++)(function(index){
@@ -4846,8 +4894,8 @@ SOFTWARE.
       else if(b&&!custom&&!automatic)renderLibraryIcon(icon,buttonLibraryKey(b),b.icon_tint,b.icon_scale);
       if(b&&!custom&&!automatic&&icon.querySelector('svg[data-deck-glyph]')){if(b.icon_tint)icon.style.color=b.icon_tint;var sz={small:.8,normal:1,large:1.25}[b.icon_scale]||1;var glyphSvg=icon.querySelector('svg');glyphSvg.style.width=(1.08*sz)+'em';glyphSvg.style.height=(1.08*sz)+'em';}
       k.appendChild(icon);k.appendChild(node('span','deck-name',b?b.label:''));
-      k.dataset.unapproved=String(!!b&&!deckRemote.allowed&&S.pc.source==='live'&&PC.state!=='offline');
-      k.disabled=(!b||deckBusy||!deckRemote.allowed||S.pc.source!=='live'||PC.state==='offline');
+      k.dataset.unapproved=String(!!b&&state==='approval'&&S.pc.source==='live'&&PC.state!=='offline');
+      k.disabled=(!b||deckBusy||!allowed||S.pc.source!=='live'||PC.state==='offline');
       var holdId=effectiveHold(b);
       if(holdId&&PRO_ENABLED){
         k.dataset.hold=holdId;
@@ -4956,7 +5004,7 @@ SOFTWARE.
       var p=deckData.hybrid_panel;
       if(deckData.view!=='hybrid'||!p||p.hidden.includes('touchpad')||document.hidden||!el.drawer.hidden)return 'inactive';
       if(S.pc.source!=='live')return 'preview';
-      if(!deckRemote.allowed)return 'approval';
+      if(!canControlDeck())return 'control';
       if(deckRemote.pointer_v!==1)return 'unsupported';
       if(padGrantedKey!==layoutConnectionKey())return 'route';
       if(!layoutMeta.device||layoutMeta.device!==deckRemote.device)return 'layout';
@@ -4970,7 +5018,7 @@ SOFTWARE.
     }
     function indicators(){
       var why=gate(),enabled=!!lease&&!lease.calibrating&&why==='ready'&&current===context();
-      var labels={inactive:'PC 터치패드 대기',preview:'미리보기 · 입력 안 함',approval:'PC에서 제어 승인 필요',
+      var labels={inactive:'PC 터치패드 대기',preview:'미리보기 · 입력 안 함',control:controlLabel(),
         unsupported:'PC 터치패드 지원 확인',route:'PC 제어 경로 확인 중',layout:'기기 설정 동기화 대기',metrics:'PC 측정 연결 확인 중'};
       var txt=enabled?(gesturesSupported()?'한/두/세 손가락 탭: 좌/우/가운데 클릭\n두 손가락: 스크롤 · 핀치 확대/축소\n세 손가락: 앱/작업 보기 · 네 손가락: 데스크톱':'한 손가락 탭: 좌클릭 · 두 손가락 탭: 우클릭\n한 손가락 이동 · 두 손가락 스크롤'):
         (labels[why]||openIssue||'PC 터치패드 연결 중');
@@ -5027,7 +5075,7 @@ SOFTWARE.
           openIssue='';nextOpen=0;
         }else{
           openIssue=res.code===200?'터치패드 응답 지연 · 연결 확인':issueFor(res,'시간 보정');
-          if(res.code===403)deckRemote.allowed=false;
+          if(res.code===403)loseControlApproval(res);
           lease=null;nextOpen=received+1200;
         }
       }).catch(function(){
@@ -5068,7 +5116,7 @@ SOFTWARE.
           if(deckRemote.pointer_clock_v===1&&rtt>CLOCK_CHECK_MS)return recalibrate(lease,k,guard);
         }else{
           openIssue=res.code===200?'터치패드 응답 지연 · 다시 연결 중':issueFor(res,'세션 열기');
-          if(res.code===403)deckRemote.allowed=false;
+          if(res.code===403)loseControlApproval(res);
           nextOpen=received+(res.code===429?800:1200);
         }
       }).catch(function(){
@@ -5094,7 +5142,7 @@ SOFTWARE.
           return recalibrate(l,current,guard);
         }
         if(res.code!==200&&res.code!==429&&!(res.code===409&&res.data&&res.data.error==='modifier_active')){
-          openIssue=issueFor(res,'입력');if(res.code===403)deckRemote.allowed=false;
+          openIssue=issueFor(res,'입력');if(res.code===403)loseControlApproval(res);
           reset();nextOpen=performance.now()+1200;
         }
       }).catch(function(){if(guard===epoch){openIssue=issueFor(null,'입력');reset();nextOpen=performance.now()+1200;}})

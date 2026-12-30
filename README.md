@@ -4,23 +4,31 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰으로 확인하고, 프로그램 실행·단축키·전원 제어를 수행하세요. 펫, 하이브리드, 컨트롤 화면과 USB/Wi-Fi/Tailscale 연결을 지원합니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.63-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.63)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.64-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.64)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpanel/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpanel/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.63**
+현재 공개 베타: **v0.5.0-beta.64**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.63/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.63/DeskPanel.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.64/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.64/DeskPanel.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpanel/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpanel/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
+
+## beta.64 · Studio 팝업 디자인 통일 및 연결 상태 개선
+
+- 위젯, PC 제어 권한, 프로필, 아이콘, 프리셋, 연결 기기·QR, 진단 및 백업/복원 팝업을 일관된 다크·민트 디자인과 명확한 확인/취소 버튼으로 정리했습니다.
+- 사용자 프리셋 신규/수정/취소를 분리하고, PC 저장본과 앱의 실제 동기화 상태를 표시합니다.
+- 버튼 편집기에서 단축키 또는 프로그램을 직접 등록하고 해당 버튼 초안에 추가할 수 있습니다. 실행 및 동기화는 별도 사용자 동작이 필요합니다.
+- Android 제어 연결 상태와 오류 안내를 구분하고 권한·인증·연결 확인이 완료되기 전에는 입력을 보내지 않습니다.
+- 기존 OS 파일 선택·시스템 확인, 제어 승인, 페어링, 저장 충돌 보호와 자동 런타임 대체 경로는 유지합니다.
 
 ## beta.63 · 백그라운드 CPU 사용량 개선
 

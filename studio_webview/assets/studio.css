@@ -23,3 +23,14 @@ nav .legacy{margin-top:auto;min-height:28px;color:var(--muted);background:transp
 .action-row select{min-width:0;flex:1}
 .action-row .remove-action{min-width:36px;text-align:center;padding:4px}
 .add-action{width:100%;margin:5px 0 2px}
+/* Widget editing uses the existing mounted preview surface, without moving the key grid. */
+#widget-drag-help{font-size:11px;flex:1;min-width:0;overflow-wrap:anywhere;text-align:right}
+.widget-settings-help{font-size:12px;margin:8px 0}
+.widget-sort{display:block;min-height:0;width:100%;border:0;cursor:grab;touch-action:none;user-select:none;text-align:center}
+.widget-sort.touchpad{display:grid;min-height:70px;border:1px dashed var(--accent)}
+.widget-sort:disabled{opacity:1;cursor:default;touch-action:auto}
+.widget-sort .widget-line{display:block;margin:10px 0}
+.widget-sort:focus-visible{outline-offset:-3px}
+.widget-sort.widget-dragging{cursor:grabbing;outline:2px dashed var(--accent);outline-offset:-3px}
+.widget-sort.widget-drop-target{outline:2px solid var(--accent);outline-offset:-3px;background:#31564e}
+@media(forced-colors:active){.widget-sort.widget-dragging,.widget-sort.widget-drop-target{outline-color:Highlight}.widget-sort.widget-drop-target{background:Highlight;color:HighlightText}}

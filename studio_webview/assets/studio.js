@@ -12,6 +12,7 @@ function checked(e,yes){if(e.checked!==!!yes)e.checked=!!yes}
 function notice(text){changed($("status"),text)}
 function options(e,rows,selected){const key=JSON.stringify(rows);if(e.dataset.key!==key){e.dataset.key=key;e.replaceChildren(...rows.map(([v,t])=>new Option(t,v)));}val(e,selected)}
 function navigate(name){if(!names.includes(name)||$("deck").dataset.page===name)return;
+ cancelWidgetDrag();
  const old=$("deck").dataset.page;
  if($(old).contains(document.activeElement))$("nav-"+name).focus();
  $(old).inert=true;$(name).inert=false;
@@ -45,7 +46,7 @@ function keyName(){return mode==="hybrid"?"hybrid":"buttons"}
 function valueAt(i){const s=state();if(!s||!profile())return {empty:true};const a=profile()[keyName()]||[];return copy(a[i]??s.defaults[i]??{empty:true})}
 function setAt(i,v){const p=profile();if(!p)return;let a=p[keyName()]||(p[keyName()]=[]);while(a.length<=i)a.push(null);a[i]=copy(v);dirty();}
 function dirty(){const s=state();if(s){s.dirty=true;notice("수정됨 · 저장 및 동기화 필요");$("save").disabled=s.saving;}}
-function editorDraftOpen(){return !!document.querySelector("dialog[open]")||!!pendingImage;}
+function editorDraftOpen(){return !!document.querySelector("dialog[open]")||!!pendingImage||!!widgetDrag;}
 function requestLayout(target){if(!target||layoutPending.has(target))return;layoutPending.add(target);send({type:"request",device:target});}
 function chooseDevice(target){
  if(target===current&&state())return;
@@ -91,19 +92,126 @@ function drawKey(b,v,i){
  b.setAttribute("aria-label",v.empty?"빈 슬롯 "+(i+1):v.label||"버튼 "+(i+1));
  b.replaceChildren(icon(v),el("span",v.empty?"빈 슬롯":v.label||"동작"));
 }
+// Hybrid preview is an editor, never the live device touchpad. Only the
+// visible widgets are sortable; hidden widgets keep their canonical positions.
+let widgetDrag=null;
+function visibleWidgets(panel){return panel.order.filter(k=>!panel.hidden.includes(k))}
+function currentPanel(){return state()?.layout.hybrid_panel||defaultPanel}
+function canMoveWidgets(){
+ const s=state();
+ return mode==="hybrid"&&$("deck").dataset.page==="editor"&&!!s&&!s.saving&&!auxBusy&&!pendingImage&&
+  !document.querySelector("dialog[open]")&&visibleWidgets(currentPanel()).length>1;
+}
+function widgetOrderAfterMove(panel,source,target){
+ const visible=visibleWidgets(panel),from=visible.indexOf(source),to=visible.indexOf(target);
+ if(from<0||to<0||from===to)return null;
+ visible.splice(to,0,...visible.splice(from,1));
+ let i=0;
+ return panel.order.map(k=>panel.hidden.includes(k)?k:visible[i++]);
+}
+function labelWidgets(panel){
+ const w=$("widgets-preview"),visible=visibleWidgets(panel);
+ for(const node of w.querySelectorAll("[data-widget]")){
+  node.setAttribute("aria-label",widgetNames[node.dataset.widget]+" · "+(visible.indexOf(node.dataset.widget)+1)+"/"+visible.length+"번째 위치");
+ }
+}
+function moveWidget(source,target){
+ if(!canMoveWidgets())return false;
+ const s=state(),panel=currentPanel(),order=widgetOrderAfterMove(panel,source,target);
+ if(!order)return false;
+ const w=$("widgets-preview"),nodes=new Map([...w.querySelectorAll("[data-widget]")].map(node=>[node.dataset.widget,node]));
+ if(visibleWidgets(panel).some(k=>!nodes.has(k)))return false;
+ // Commit only the device-wide panel order, not profile buttons or widget settings.
+ s.layout.hybrid_panel={...copy(panel),order};
+ const visible=visibleWidgets(s.layout.hybrid_panel);
+ w.append(...visible.map(k=>nodes.get(k)));
+ labelWidgets(s.layout.hybrid_panel);nodes.get(source).focus({preventScroll:true});
+ dirty();notice(widgetNames[source]+" · "+(visible.indexOf(source)+1)+"/"+visible.length+"번째 · 저장 및 동기화 필요");
+ return true;
+}
+function cancelWidgetDrag(){
+ const g=widgetDrag;if(!g)return;
+ widgetDrag=null;g.source.classList.remove("widget-dragging");g.target?.classList.remove("widget-drop-target");
+ // Native WebView focus changes can end capture before the corresponding DOM event.
+ try{if(g.source.hasPointerCapture(g.pointerId))g.source.releasePointerCapture(g.pointerId)}catch(_){}
+}
+function widgetTarget(e){
+ const n=document.elementFromPoint(e.clientX,e.clientY)?.closest("#widgets-preview [data-widget]");
+ return n&&!n.disabled?n:null;
+}
+function startWidgetDrag(e,node){
+ if(widgetDrag||!e.isPrimary||e.button!==0||node.disabled||!canMoveWidgets())return;
+ e.preventDefault();node.focus({preventScroll:true});
+ // Capture is an optimization, not a prerequisite: document handlers own the gesture.
+ try{node.setPointerCapture(e.pointerId)}catch(_){}
+ widgetDrag={source:node,target:null,pointerId:e.pointerId,x:e.clientX,y:e.clientY,moved:false,
+  device:current,context:state(),panel:JSON.stringify(currentPanel())};
+}
+function validWidgetDrag(g){
+ return g&&g.device===current&&g.context===state()&&g.panel===JSON.stringify(currentPanel())&&g.source.isConnected&&canMoveWidgets();
+}
+function trackWidgetDrag(e){
+ const g=widgetDrag;if(!g||g.pointerId!==e.pointerId)return;
+ if(!validWidgetDrag(g)||(e.pointerType!=="touch"&&!(e.buttons&1))){cancelWidgetDrag();return}
+ if(!g.moved&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<6)return;
+ if(!g.moved){g.moved=true;g.source.classList.add("widget-dragging");}
+ const candidate=widgetTarget(e),target=candidate===g.source?null:candidate;
+ if(target!==g.target){g.target?.classList.remove("widget-drop-target");g.target=target;target?.classList.add("widget-drop-target");}
+}
+function finishWidgetDrag(e){
+ const g=widgetDrag;if(!g||g.pointerId!==e.pointerId)return;
+ const target=e.button===0&&g.moved&&validWidgetDrag(g)?widgetTarget(e):null;
+ cancelWidgetDrag();
+ if(target)moveWidget(g.source.dataset.widget,target.dataset.widget);
+}
+// WebView2 can silently drop pointer capture. Central capture-phase handlers
+// still observe movement/release over keys or elsewhere in the document, and
+// a fresh pointerdown always clears any unreported outside-window release.
+document.addEventListener("pointerdown",cancelWidgetDrag,true);
+document.addEventListener("pointermove",trackWidgetDrag,true);
+document.addEventListener("pointerup",finishWidgetDrag,true);
+document.addEventListener("pointercancel",e=>{if(widgetDrag?.pointerId===e.pointerId)cancelWidgetDrag()},true);
+document.addEventListener("pointerleave",e=>{
+ if(widgetDrag?.pointerId===e.pointerId&&!widgetDrag.source.hasPointerCapture(e.pointerId))cancelWidgetDrag();
+});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)cancelWidgetDrag()});
+window.addEventListener("pagehide",cancelWidgetDrag);
+window.addEventListener("blur",cancelWidgetDrag);
+function bindWidget(node,k){
+ node.dataset.widget=k;
+ node.setAttribute("aria-describedby","widget-drag-help");
+ node.setAttribute("aria-keyshortcuts","ArrowUp ArrowDown");
+ node.onpointerdown=e=>startWidgetDrag(e,node);
+ node.onlostpointercapture=e=>{if(widgetDrag?.pointerId===e.pointerId)cancelWidgetDrag()};
+ node.onkeydown=e=>{
+  if(e.key==="Escape"&&widgetDrag){e.preventDefault();cancelWidgetDrag();return}
+  if(!["ArrowUp","ArrowDown"].includes(e.key)||e.altKey||e.shiftKey||e.ctrlKey||e.metaKey||widgetDrag||!canMoveWidgets())return;
+  e.preventDefault();
+  const visible=visibleWidgets(currentPanel()),to=visible.indexOf(k)+(e.key==="ArrowUp"?-1:1);
+  if(to>=0&&to<visible.length)moveWidget(k,visible[to]);
+ };
+}
 function drawWidgets(panel){
+ cancelWidgetDrag();
  const w=$("widgets-preview");w.replaceChildren();widgetMetrics=[];
+ const sort=mode==="hybrid",visible=visibleWidgets(panel),help=$("widget-drag-help");
+ help.hidden=!sort;
+ if(sort)changed(help,visible.length>1?"위젯 드래그로 순서 변경 · 위/아래 방향키로 이동":"위젯을 두 개 이상 표시하면 순서를 변경할 수 있습니다.");
  if(mode==="control"){w.hidden=true;return}
  w.hidden=false;
  w.style.width=mode==="pet"?"100%":panel.width+"%";
  w.style.order=panel.side==="right"?"2":"0";
- for(const k of panel.order){if(panel.hidden.includes(k))continue;
- const div=el("div",undefined,"widget "+k);
- if(k==="clock")div.append(el("strong","12:34"),el("p","시계"));
- else if(k==="monitor"){metricRows.forEach((m,i)=>{const line=el("p",m.name+" "+metricText(m.usage)+(typeof m.temp==="number"?" · "+Math.round(m.temp)+"°C":""));widgetMetrics.push([line,i]);div.append(line)})}
+ for(const k of visible){
+ const div=el(sort?"button":"div",undefined,"widget "+k+(sort?" widget-sort":""));
+ if(sort){div.type="button";div.disabled=auxBusy||!state()||state().saving||visible.length<2;bindWidget(div,k)}
+ const line=text=>el(sort?"span":"p",text,sort?"widget-line":undefined);
+ if(k==="clock")div.append(el("strong","12:34"),line("시계"));
+ else if(k==="monitor"){metricRows.forEach((m,i)=>{const row=line(m.name+" "+metricText(m.usage)+(typeof m.temp==="number"?" · "+Math.round(m.temp)+"°C":""));widgetMetrics.push([row,i]);div.append(row)})}
  else div.append(el("span","터치패드"),el("small","미리보기 · 입력 전송 없음"));
  w.append(div);
- }}
+ }
+ if(sort)labelWidgets(panel);
+}
 function drawPreview(){
  const s=state(), grid=$("key-grid"),panel=s?.layout.hybrid_panel||defaultPanel;
  changed($("preview-title"),"DESKPANEL · "+({pet:"펫",hybrid:"하이브리드",control:"컨트롤"}[mode]));
@@ -195,8 +303,8 @@ $("profile-delete").onclick=()=>{const s=state();if(s.layout.pages.length<=1)ret
 $("profile-edit").onclick=()=>{val($("profile-name"),profile().name);val($("profile-app"),profile().profile);$("profile-dialog").showModal()};
 $("profile-apply").onclick=()=>{profile().name=$("profile-name").value.trim()||"기본";profile().profile=$("profile-app").value.trim().toLowerCase();dirty();updateEditor();$("profile-dialog").close()};
 let panelDraft;
-function orderWidgets(){const p=panelDraft;$("widget-order").replaceChildren(...p.order.map((k,i)=>{const row=el("div",undefined,"order"),label=el("label"),box=el("input");box.type="checkbox";box.checked=!p.hidden.includes(k);box.onchange=()=>{if(box.checked)p.hidden=p.hidden.filter(v=>v!==k);else if(p.hidden.length<2)p.hidden.push(k);else{box.checked=true;changed($("widget-error"),"한 개 이상 표시해야 합니다.");}};label.append(box,document.createTextNode(widgetNames[k]));row.append(label);
- for(const [d,t] of [[-1,"↑"],[1,"↓"]]){const b=el("button",t);b.type="button";b.disabled=i+d<0||i+d>2;b.setAttribute("aria-label",widgetNames[k]+(d<0?" 위로":" 아래로"));b.onclick=()=>{[p.order[i],p.order[i+d]]=[p.order[i+d],p.order[i]];orderWidgets()};row.append(b)}return row;}))}
+function orderWidgets(){const p=panelDraft;$("widget-order").replaceChildren(...p.order.map(k=>{const row=el("div",undefined,"order"),label=el("label"),box=el("input");box.type="checkbox";box.checked=!p.hidden.includes(k);box.onchange=()=>{if(box.checked)p.hidden=p.hidden.filter(v=>v!==k);else if(p.hidden.length<2)p.hidden.push(k);else{box.checked=true;changed($("widget-error"),"한 개 이상 표시해야 합니다.");}};label.append(box,document.createTextNode(widgetNames[k]));row.append(label);
+ return row;}))}
 $("widgets").onclick=()=>{panelDraft=copy(state().layout.hybrid_panel||defaultPanel);orderWidgets();val($("widget-side"),panelDraft.side);val($("widget-width"),panelDraft.width);val($("widget-sensitivity"),panelDraft.sensitivity);changed($("widget-error"),"");$("widget-dialog").showModal()};
 $("widget-apply").onclick=()=>{const width=Number($("widget-width").value),sensitivity=Number($("widget-sensitivity").value);if(!Number.isInteger(width)||width<30||width>60||!Number.isFinite(sensitivity)||sensitivity<.5||sensitivity>3){changed($("widget-error"),"너비 30~60%, 감도 0.5~3배");return}state().layout.hybrid_panel={...panelDraft,side:$("widget-side").value,width,sensitivity};dirty();drawPreview();$("widget-dialog").close()};
 $("save").onclick=()=>{const s=state();if(!s||s.saving||!s.dirty)return;s.saving=true;send({type:"save",device:current,revision:s.revision,layout:s.layout});updateEditor();notice("저장 중…")};
@@ -217,6 +325,7 @@ function maskIcon(key,tint="#92dec8",scale="normal"){
 let iconChoice="",presetItems=[],editingPreset="",auxBusy=false,nativeBusy=false,pendingImage=null;
 function setAux(busy){
  auxBusy=busy;
+ if(busy)cancelWidgetDrag();
  if(busy){for(const c of $("editor").querySelectorAll("button,input,select"))c.disabled=true;}
  else {
   $("device").disabled=false;$("reload").disabled=false;

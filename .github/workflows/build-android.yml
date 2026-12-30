@@ -36,6 +36,8 @@ jobs:
         run: python tests/test_page_swipe.py
       - name: Check Hybrid widget layouts and pointer gestures
         run: python tests/test_hybrid_pad_ui.py
+      - name: Verify PC Studio preview widget drag editing
+        run: python tests/test_studio_widget_drag.py
       - name: Check delayed touchpad session and route recovery
         run: python tests/test_pointer_connection.py
       - name: Check accessible high contrast settings checkboxes

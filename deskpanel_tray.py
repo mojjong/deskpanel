@@ -73,6 +73,8 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
     log_window=None
     control_window=None
     exiting=False
+    web_preview=None
+    web_enabled=os.name=='nt' and os.environ.get('DESKPANEL_STUDIO_WEBVIEW2',os.environ.get('DESKPANEL_STUDIO_WEBVIEW2_PREVIEW','1'))!='0' and layouts is not None and control is not None
 
     def post(fn):
         events.put(fn)
@@ -112,13 +114,46 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         if exiting: return
         exiting=True
         stop.set()
+        if web_preview is not None:web_preview.close()
         icon.stop()
         root.quit()
 
+    def web_commands():
+        def auto_desired(desired):
+            if can_update and auto!=desired:toggle()
+        def startup_desired(desired):
+            if can_startup and startup!=desired:toggle_startup()
+        return {"pair":show_pair,"control":show_control,"logs":show_logs,"gpu":show_gpu_settings,
+                "check_update":lambda:check(True) if can_update else None,
+                "permission":lambda:setup_permission(True) if can_startup else None,
+                "driver":lambda:setup_driver(True) if can_startup else None,
+                "remove_permission":lambda:setup_permission(True,True) if can_startup else None,
+                "firewall":setup_firewall,"auto_on":lambda:auto_desired(True),"auto_off":lambda:auto_desired(False),
+                "startup_on":lambda:startup_desired(True),"startup_off":lambda:startup_desired(False)}
+    def fallback_studio():
+        nonlocal web_preview,web_enabled
+        web_preview=None;web_enabled=False
+        show_dashboard()
+
     def show_dashboard():
+        nonlocal web_preview,web_enabled
+        if web_enabled:
+            try:
+                if web_preview is None:
+                    from deskpanel_webview_studio import PreviewHost,StudioBridge
+                    web_preview=PreviewHost(root,data_dir,StudioBridge(layouts,control,devices,root),fallback_studio, commands=web_commands())
+                web_preview.show()
+                return
+            except (OSError,ValueError):
+                web_enabled=False;web_preview=None
         root.deiconify()
         root.lift()
         root.focus_force()
+
+    def native_dialog(fn):
+        # Tray actions do not discard any draft in the optional preview.
+        if web_preview is None:show_dashboard()
+        fn()
 
     def hide_dashboard():
         if control_window is not None and control_window.winfo_exists(): control_window.destroy()
@@ -168,7 +203,8 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         from tkinter import filedialog, simpledialog
         win=popup(root);control_window=win
         win.title("DeskPanel · PC 제어 권한")
-        win.geometry("710x630");win.transient(root)
+        win.geometry("710x630")
+        if root.winfo_viewable():win.transient(root)
         ttk.Label(win.body,text="원격 제어 허용 기기",font=("Segoe UI",13,"bold")).pack(anchor="w",padx=14,pady=(14,4))
         ttk.Label(win.body,text="신뢰하는 기기만 선택하세요. LAN HTTP는 암호화되지 않습니다.",wraplength=510).pack(anchor="w",padx=14)
         peers=tk.Listbox(win.body,selectmode="multiple",height=5,exportselection=False)
@@ -244,7 +280,10 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
             label=askstring("동작 이름","버튼 이름",parent=win)
             if not label:return
             from deskpanel_studio import choose_program, capture_shortcut
-            val=choose_program(win) if kind=="app" else capture_shortcut(win)
+            if kind=="file":val=filedialog.askopenfilename(parent=win)
+            elif kind=="folder":val=filedialog.askdirectory(parent=win)
+            elif kind=="app_close":val=filedialog.askopenfilename(parent=win,filetypes=[("프로그램","*.exe")])
+            else:val=choose_program(win) if kind=="app" else capture_shortcut(win)
             if not val:return
             try: control.add(label,kind,val);refresh()
             except Exception as e:messagebox.showerror("동작 등록",str(e),parent=win)
@@ -256,6 +295,9 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         ttk.Button(buttons,text="단축키 등록",command=lambda:add("keys")).pack(side="left",padx=5)
         ttk.Button(buttons,text="웹사이트 등록",command=lambda:add("website")).pack(side="left",padx=5)
         ttk.Button(buttons,text="삭제",command=remove).pack(side="left")
+        extra=ttk.Frame(win.body);extra.pack(fill="x",padx=14,pady=(0,10))
+        for kind,label in (("file","파일 등록"),("folder","폴더 등록"),("app_close","프로그램 닫기 등록")):
+            ttk.Button(extra,text=label,command=lambda k=kind:add(k)).pack(side="left",padx=(0,5))
         refresh();center_dialog(win,root)
 
     def setup_firewall():
@@ -298,7 +340,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         win=popup(root)
         qr_window=win
         win.title("DeskPanel · PC 연결")
-        win.transient(root)
+        if root.winfo_viewable():win.transient(root)
         win.configure(bg=BG)
         win.iconphoto(True,root_photo)
         win.resizable(False,False)
@@ -487,7 +529,8 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
             rows=[dict(g) for g in sampler.gpus];selected=sampler.gpu_display_ids
         if not rows:
             messagebox.showinfo("GPU 표시 설정","아직 감지된 GPU가 없습니다. 잠시 후 다시 확인하세요.",parent=root);return
-        win=popup(root);win.title("GPU 표시 설정");win.transient(root)
+        win=popup(root);win.title("GPU 표시 설정")
+        if root.winfo_viewable():win.transient(root)
         ttk.Label(win.body,text="앱에 표시할 GPU를 선택하세요. 발열 감지는 모든 GPU를 사용합니다.",padding=12,wraplength=460).pack()
         area=ttk.Frame(win.body);area.pack(fill="both",expand=True,padx=14,pady=4)
         checks=[]
@@ -512,7 +555,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         show_logs=show_logs,show_control=show_control,quit_agent=quit_agent,hide=hide_dashboard,can_update=can_update,can_startup=can_startup,layouts=layouts,control=control,devices=devices,setup_firewall=setup_firewall,show_gpu_settings=show_gpu_settings)
     def refresh_dashboard():
         if exiting: return
-        if root.state()!="withdrawn":
+        if root.state()!="withdrawn" or (web_preview is not None and web_preview.visible):
             source=getattr(sampler,"cpu_temp_source","unavailable")
             state=getattr(sampler,"sensor_status","waiting")
             if source=="embedded_lhm": detail="내장 CPU 센서 · 정상 측정 중"
@@ -523,8 +566,9 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
             active_routes=routes()
             labels={"usb":"USB","lan":"LAN","tailscale":"Tailscale"}
             live_addresses="\n".join(f'{labels.get(r["kind"],r["kind"])}  http://{r["ip"]}:{server.server_address[1]}/' for r in active_routes[:3])
-            dashboard(sampler.snapshot() if sampler else None,connection=live_addresses or connection,paired=paired_count(),
-                      auto=auto,startup=startup,sensor=detail,busy=busy,latest=latest_version)
+            render=web_preview.update if web_preview is not None else dashboard
+            render(sampler.snapshot() if sampler else None,connection=live_addresses or connection,paired=paired_count(),
+                      auto=auto,startup=startup,sensor=detail,busy=busy,latest=latest_version,**({"can_update":can_update,"can_startup":can_startup} if web_preview is not None else {}))
         root.after(1000,refresh_dashboard)
 
     img=make_icon(64)
@@ -532,9 +576,9 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         return pystray.MenuItem(label,lambda *_:post(fn),**kw)
     icon=pystray.Icon("DeskPanelStudio",img,f"DeskPanel Studio {VERSION}",
         pystray.Menu(item("관리 화면 열기",show_dashboard,default=True),
-                     item("PC 연결 / QR",lambda:(show_dashboard(),show_pair())),
-                     item("PC 제어 권한 설정",lambda:(show_dashboard(),show_control())),
-                     item("USB 방화벽 설정",lambda:(show_dashboard(),setup_firewall())),
+                     item("PC 연결 / QR",lambda:native_dialog(show_pair)),
+                     item("PC 제어 권한 설정",lambda:native_dialog(show_control)),
+                     item("USB 방화벽 설정",lambda:native_dialog(setup_firewall)),
                      item("지금 업데이트 확인",lambda:check(True),enabled=can_update),
                      item("자동 업데이트",toggle,checked=lambda _: auto,enabled=can_update),
                      item("Windows 로그인 시 자동 실행",toggle_startup,checked=lambda _: startup,enabled=can_startup),
@@ -542,7 +586,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
                      item("CPU 온도 권한 설정",lambda:setup_permission(True),enabled=can_startup),
                      item("CPU 온도 자동 수집 해제",lambda:setup_permission(True,True),enabled=can_startup),
                      item("센서 오픈소스 라이선스",show_sensor_licenses),
-                     item("진단 로그",lambda:(show_dashboard(),show_logs())),
+                     item("진단 로그",lambda:native_dialog(show_logs)),
                      item("종료",quit_agent)))
     def drain():
         if exiting:return
@@ -574,6 +618,7 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         root.after(100,drain)
         root.mainloop()
     finally:
+        if web_preview is not None:web_preview.close()
         icon.stop()
         root.destroy()
 

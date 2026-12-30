@@ -106,29 +106,57 @@ def launch(command, data_dir, tray=False):
         raise
 
 
-def check_desktop(command, data_dir, base, token):
-    # Actual Win32 visibility and close/reopen flow, not a mocked Tk callback.
+def check_desktop(command, data_dir, base, token, proc):
+    # Find only windows owned by this test process tree, not the user's
+    # installed Studio or the intentionally withdrawn legacy fallback.
     import ctypes
+    from ctypes import wintypes
+    import psutil
     user32=ctypes.windll.user32
-    user32.FindWindowW.argtypes=[ctypes.c_wchar_p,ctypes.c_wchar_p]
-    user32.FindWindowW.restype=ctypes.c_void_p
-    user32.IsWindowVisible.argtypes=[ctypes.c_void_p]
-    user32.PostMessageW.argtypes=[ctypes.c_void_p,ctypes.c_uint,ctypes.c_void_p,ctypes.c_void_p]
+    user32.IsWindowVisible.argtypes=[wintypes.HWND]
+    user32.IsWindowVisible.restype=wintypes.BOOL
+    user32.IsWindow.argtypes=[wintypes.HWND]
+    user32.IsWindow.restype=wintypes.BOOL
+    user32.PostMessageW.argtypes=[wintypes.HWND,wintypes.UINT,wintypes.WPARAM,wintypes.LPARAM]
+    user32.GetWindowThreadProcessId.argtypes=[wintypes.HWND,ctypes.POINTER(wintypes.DWORD)]
+    user32.GetWindowTextW.argtypes=[wintypes.HWND,wintypes.LPWSTR,ctypes.c_int]
+    callback=ctypes.WINFUNCTYPE(wintypes.BOOL,wintypes.HWND,wintypes.LPARAM)
+    user32.EnumWindows.argtypes=[callback,wintypes.LPARAM]
+    def visible_studio():
+        try:pids={proc.pid,*[p.pid for p in psutil.Process(proc.pid).children(recursive=True)]}
+        except psutil.NoSuchProcess:return None
+        found=[]
+        @callback
+        def visit(hwnd,_):
+            pid=wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd,ctypes.byref(pid))
+            if pid.value in pids and user32.IsWindowVisible(hwnd):
+                title=ctypes.create_unicode_buffer(120);user32.GetWindowTextW(hwnd,title,len(title))
+                if title.value=="DeskPanel Studio":found.append(hwnd)
+            return True
+        user32.EnumWindows(visit,0)
+        return found[0] if found else None
     def wait_visibility(expected):
-        deadline=time.monotonic()+15
+        deadline=time.monotonic()+30
         while time.monotonic()<deadline:
-            hwnd=user32.FindWindowW(None,"DeskPanel Studio")
-            if hwnd and bool(user32.IsWindowVisible(hwnd)) == expected:
-                return hwnd
+            hwnd=visible_studio()
+            if bool(hwnd)==expected:return hwnd
             time.sleep(.2)
         raise RuntimeError(f"Dashboard visibility did not become {expected}")
     hwnd=wait_visibility(True)
-    user32.PostMessageW(hwnd,0x0010,None,None) # WM_CLOSE / X
+    if os.environ.get("DESKPANEL_STUDIO_REQUIRE_WEBVIEW2")=="1" or os.environ.get("DESKPANEL_STUDIO_REQUIRE_TK")=="1":
+        user32.GetClassNameW.argtypes=[wintypes.HWND,wintypes.LPWSTR,ctypes.c_int]
+        name=ctypes.create_unicode_buffer(160);user32.GetClassNameW(hwnd,name,len(name))
+        if os.environ.get("DESKPANEL_STUDIO_REQUIRE_WEBVIEW2")=="1":
+            assert name.value.startswith("WindowsForms10"), "WebView2 did not become the default renderer"
+        if os.environ.get("DESKPANEL_STUDIO_REQUIRE_TK")=="1":
+            assert name.value.startswith("Tk"), "Legacy Tk fallback did not become visible"
+    user32.PostMessageW(hwnd,0x0010,0,0)
     wait_visibility(False)
     wait_metrics(base,token)
     duplicate=subprocess.Popen([*command,"--data-dir",str(data_dir)],cwd=ROOT)
     try:
-        duplicate.wait(timeout=20)
+        duplicate.wait(timeout=30)
         assert duplicate.returncode==0
         wait_visibility(True)
         wait_metrics(base,token)
@@ -218,7 +246,7 @@ def main():
             assert second["seq"] > first["seq"]
             print("PASS bundled HTML, auth required, single-use pairing, hash-only persistence, live metrics")
             if args.tray and args.exe and os.name=="nt":
-                check_desktop(cmd,data_dir,base,token)
+                check_desktop(cmd,data_dir,base,token,proc)
         finally:
             stop(proc)
         proc, base, new_pair = launch(cmd, data_dir, args.tray)

@@ -535,7 +535,7 @@ def review_import(parent, additions):
     result=False
     win=popup(parent)
     win.title("프로필 동작 복원 확인")
-    win.transient(parent.winfo_toplevel())
+    if parent.winfo_toplevel().winfo_viewable():win.transient(parent.winfo_toplevel())
     win.geometry("720x380")
     ttk.Label(win.body,text=f"새 사용자 동작 {len(additions)}개를 등록합니다. 실행 파일과 옵션을 확인하세요.",
               wraplength=660).pack(anchor="w",padx=12,pady=10)

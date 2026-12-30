@@ -43,3 +43,6 @@ layouts/
 DeskPetAgent/
 deskpet-agent/
 deskpet_build_info.py
+
+# Generated from canonical DeskPanel icon masks
+studio_webview/assets/icons.js

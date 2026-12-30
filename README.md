@@ -4,23 +4,30 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰으로 확인하고, 프로그램 실행·단축키·전원 제어를 수행하세요. 펫, 하이브리드, 컨트롤 화면과 USB/Wi-Fi/Tailscale 연결을 지원합니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.58-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.58)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.59-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.59)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpanel/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpanel/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.58**
+현재 공개 베타: **v0.5.0-beta.59**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.58/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.58/DeskPanel.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.59/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.59/DeskPanel.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpanel/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpanel/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
+
+## beta.59 · Studio 메뉴 렌더러 개편
+
+- Windows Studio의 대시보드와 버튼 편집 메뉴를 하나의 WebView2 창과 지속 장착된 페이지로 구현해 메뉴 전환 도중 배경/컨트롤이 따로 나타나는 문제를 줄였습니다.
+- 기존 기기별 레이아웃, 하이브리드 위젯, 등록 동작, 프로필, 아이콘 갤러리, PNG/GIF 검증, 프리셋 및 백업/복원 검증을 유지합니다. 연결/권한/진단/센서 메뉴는 기존 네이티브 대화상자를 호출합니다. 일부 세부 편집 기능은 기존 Studio 메뉴에서 계속 사용할 수 있습니다.
+- Microsoft Edge WebView2 Runtime이 설치되지 않았거나 초기화에 실패하면 자동으로 기존 Tk Studio로 복귀합니다. 기존 화면 사용을 원하는 경우 프로세스 환경 변수 `DESKPANEL_STUDIO_WEBVIEW2=0`으로 실행할 수 있습니다.
+- Android의 페어링, LIVE 모니터링, 터치패드 입력 프로토콜은 변경하지 않았습니다.
 
 ## beta.58 · 터치패드 전송 및 시간 보정 개선
 

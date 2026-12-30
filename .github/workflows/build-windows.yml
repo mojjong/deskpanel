@@ -90,8 +90,13 @@ jobs:
         run: python deskpanel_icon.py --output build/DeskPanelStudio.ico
       - name: Test login startup registration
         run: python tests/test_startup.py
+      - name: Test the optional private Studio bridge
+        run: python tests/test_webview_studio.py
+      - name: Build optional WebView2 Studio preview
+        shell: pwsh
+        run: ./scripts/build-studio-webview.ps1
       - name: Build standalone EXE
-        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --hidden-import pystray._win32 --name DeskPanelStudio --icon build/DeskPanelStudio.ico --add-data "index.html:." --add-data "build/sensors:sensors" deskpanel_agent.py
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --hidden-import pystray._win32 --name DeskPanelStudio --icon build/DeskPanelStudio.ico --add-data "index.html:." --add-data "build/sensors:sensors" --add-data "build/studio:studio" --add-data "studio_webview/assets:studio_webview/assets" deskpanel_agent.py
       - name: Enforce signed updater size limit
         shell: pwsh
         run: if ((Get-Item dist/DeskPanelStudio.exe).Length -gt 100MB) { throw "EXE exceeds existing updater limit" }
@@ -105,7 +110,14 @@ jobs:
           if ((Get-Content $log | Select-String 'Embedded sensor helper verified:').Count -ne 2) { throw "Missing helper diagnostics" }
       - name: Verify packaged EXE
         run: python tests/smoke_test.py --exe dist/DeskPanelStudio.exe
-      - name: Verify tray startup and server lifecycle
+      - name: Verify default WebView2 tray startup and server lifecycle
+        env:
+          DESKPANEL_STUDIO_REQUIRE_WEBVIEW2: "1"
+        run: python tests/smoke_test.py --exe dist/DeskPanelStudio.exe --tray
+      - name: Verify original Tk fallback tray lifecycle
+        env:
+          DESKPANEL_STUDIO_WEBVIEW2: "0"
+          DESKPANEL_STUDIO_REQUIRE_TK: "1"
         run: python tests/smoke_test.py --exe dist/DeskPanelStudio.exe --tray
       - name: Generate SHA-256 checksum
         shell: pwsh

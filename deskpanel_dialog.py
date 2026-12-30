@@ -129,10 +129,18 @@ class RoundedButton(ttk.Button):
         changed=False
         for key in list(kwargs):
             if key in self._visual:
-                self._visual[key]=kwargs.pop(key);changed=True
+                value=kwargs.pop(key)
+                if self._visual[key]!=value:
+                    self._visual[key]=value;changed=True
             elif key=="highlightthickness":kwargs.pop(key)
-        if changed:kwargs["style"]=self._style(self._root())
-        return super().configure(**kwargs)
+        if changed:
+            style=self._style(self._root())
+            if str(self.cget("style"))!=style:kwargs["style"]=style
+        if "state" in kwargs and str(self.cget("state"))==str(kwargs["state"]):
+            kwargs.pop("state")
+        # Reconfiguring even an unchanged ttk style invalidates widget geometry
+        # and can cause redraw/flicker on Windows.
+        if kwargs:return super().configure(**kwargs)
     config=configure
 
 class RoundedCombobox(ttk.Combobox):

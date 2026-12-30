@@ -82,11 +82,34 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
     body=tk.Frame(host,bg=BG)
     body.grid(row=0,column=0,sticky="nsew")
     editor=None; refresh_editor=lambda:None; nav_buttons={};preview_snapshot=None
+    active_view=None
+    refresh_job=None
+    latest_dashboard=None
     def switch(view):
-        for name,b in nav_buttons.items():b.configure(bg="#31564e" if name==view else "#20343a",fg=ACCENT if name==view else TEXT)
-        if view=="editor" and editor is not None:
-            editor.tkraise();refresh_editor()
-        else:body.tkraise()
+        nonlocal active_view,refresh_job
+        view="editor" if view=="editor" and editor is not None else "dashboard"
+        if view==active_view:return
+        previous=active_view;active_view=view
+        if refresh_job is not None:
+            root.after_cancel(refresh_job);refresh_job=None
+        for name in (previous,view):
+            if name in nav_buttons:
+                nav_buttons[name].configure(bg="#31564e" if name==view else "#20343a",fg=ACCENT if name==view else TEXT)
+        # tkraise alone leaves the other page mapped and causes its timers
+        # and paint handlers to run even when covered by the active page.
+        if view=="editor":
+            editor.grid();body.grid_remove()
+            def refresh_visible():
+                nonlocal refresh_job
+                refresh_job=None
+                if active_view=="editor" and editor.winfo_manager()=="grid" and root.state()!="withdrawn":refresh_editor()
+            refresh_job=root.after_idle(refresh_visible)
+        else:
+            body.grid()
+            if editor is not None:editor.grid_remove()
+            if latest_dashboard is not None:
+                snapshot,kwargs=latest_dashboard
+                update(snapshot,**kwargs)
     def menu(t,view,fn):
         b=button(nav,t,fn);b.pack(fill="x",padx=8,pady=4);nav_buttons[view]=b
     label(nav,"DESKPANEL",11,MUTED,bold=True).pack(pady=(14,9))
@@ -160,19 +183,27 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
         editor.grid(row=0,column=0,sticky="nsew")
     else:
         nav_buttons["editor"].configure(state="disabled")
+    root.update_idletasks()
+    requested_width=root.winfo_reqwidth();requested_height=root.winfo_reqheight()
     switch("dashboard")
 
     def update(snapshot, *, connection, paired, auto, startup, sensor, busy, latest=""):
-        nonlocal preview_snapshot
+        nonlocal preview_snapshot,latest_dashboard
         preview_snapshot=snapshot
+        latest_dashboard=(snapshot,dict(connection=connection,paired=paired,auto=auto,startup=startup,sensor=sensor,busy=busy,latest=latest))
+        # The shared header stays current on either page.
+        if latest:
+            update_text=f"  →  {latest.removeprefix('v')} 업데이트 가능"
+            if available.cget("text")!=update_text:available.configure(text=update_text)
+            if not available.winfo_manager():available.pack(side="left")
+        elif available.winfo_manager():available.pack_forget()
+        if active_view!="dashboard":
+            # The editor receives the latest snapshot without painting the hidden dashboard.
+            return
         av.set(auto);sv.set(startup)
         address.configure(text=connection)
         peers.configure(text=f"등록된 기기  {paired}대")
         sensor_status.configure(text=sensor)
-        if latest:
-            available.configure(text=f"  →  {latest.removeprefix('v')} 업데이트 가능")
-            if not available.winfo_manager():available.pack(side="left")
-        else:available.pack_forget()
         update_status.configure(text="업데이트 확인 / 다운로드 중…" if busy else (f"새 버전 {latest.removeprefix('v')} 설치 가능" if latest else f"현재 버전 {version}"))
         data=snapshot or {}
         cpu=data.get("cpu") or {};ram=data.get("memory") or {}
@@ -199,8 +230,8 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
             if pct is not None: strip.create_rectangle(0,0,w*max(0,min(100,pct))/100,5,fill=color,width=0)
     root.update_idletasks()
     # Respect the actual system font/DPI request instead of clipping controls.
-    width=max(1080,root.winfo_reqwidth()+12)
-    height=max(680,root.winfo_reqheight()+12)
+    width=max(1080,requested_width+12,root.winfo_reqwidth()+12)
+    height=max(680,requested_height+12,root.winfo_reqheight()+12)
     root.minsize(min(width,root.winfo_screenwidth()-48),min(height,root.winfo_screenheight()-80))
     root.geometry(f"{min(width,root.winfo_screenwidth()-48)}x{min(height,root.winfo_screenheight()-80)}")
     return update

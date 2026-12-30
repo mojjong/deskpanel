@@ -127,7 +127,14 @@ if os.name=="nt":
             def preview_labels():return [w.cget("text") for w in children(outer) if isinstance(w,tk.Label)]
             assert all(t in preview_labels() for t in ("GPU 0 · AMD","GPU 1 · NVIDIA","17%  —","0%  55°C","63%"))
             name_entry=next(w for w in children(outer) if isinstance(w,ttk.Entry) and not isinstance(w,ttk.Combobox))
+            # A menu return with unchanged layout revision must preserve the
+            # actual preview widgets (including decoded images) and selection.
+            preview_cell=next(w for w in children(outer) if isinstance(w,tk.Label) and hasattr(w,"_deskpanel_photo") and "볼륨 업" in w.cget("text"))
+            refresh();root.update()
+            assert preview_cell.winfo_exists()
             original=name_entry.get();name_entry.delete(0,"end");name_entry.insert(0,"편집 중")
+            refresh();root.update()
+            assert name_entry.get()=="편집 중" and preview_cell.winfo_exists()
             snapshot["gpus"][0]["usage_pct"]=25;snapshot["gpu_display_ids"]=["amd"]
             root.after(3200,root.quit);root.mainloop();root.update()
             assert "GPU 0 · AMD" in preview_labels() and "GPU 1 · NVIDIA" not in preview_labels()
@@ -376,4 +383,46 @@ if os.name=="nt":
             assert any(isinstance(w,tk.Label) and w.cget("text")=="이전 데스크톱" and w.cget("image") for w in children(outer))
             outer.destroy()
         print("PASS actual Tk color preview, preset selection, persistent save and integrated profile backup/restore")
+    finally:root.destroy()
+
+# Verify navigation through the real Studio shell, not just editor refresh.
+if os.name=="nt":
+    from deskpanel_window import build_dashboard
+    root=tk.Tk()
+    try:
+        with TemporaryDirectory() as tmp:
+            layouts=LayoutStore(tmp);control=ControlService(tmp,available=lambda:True)
+            did="dev-12345678";calls=[]
+            def devices():
+                calls.append(True)
+                return [{"id":did,"name":"test","live":True}]
+            noop=lambda:None
+            image=tk.PhotoImage(master=root,width=16,height=16)
+            update=build_dashboard(root,"test",image,show_pair=noop,check_update=noop,
+                toggle_auto=noop,toggle_startup=noop,setup_permission=noop,setup_driver=noop,
+                remove_permission=noop,show_logs=noop,show_control=noop,quit_agent=noop,hide=noop,
+                can_update=True,can_startup=True,layouts=layouts,control=control,devices=devices)
+            root.update()
+            def find(text,kind):
+                return next(w for w in children(root) if isinstance(w,kind) and w.cget("text")==text)
+            dashboard=find("CPU",tk.Label)
+            heading=find("기기별 버튼 편집",tk.Label)
+            editor=heading.master.master
+            edit_button=find("버튼 편집 · 프로필",ttk.Button)
+            dash_button=find("대시보드",ttk.Button)
+            assert dashboard.winfo_viewable() and not heading.winfo_viewable()
+            edit_button.invoke();root.update()
+            assert heading.winfo_viewable() and not dashboard.winfo_viewable() and calls
+            cell=next(w for w in children(editor) if isinstance(w,tk.Label) and hasattr(w,"_deskpanel_photo") and "볼륨 업" in w.cget("text"))
+            field=next(w for w in children(editor) if type(w)==ttk.Entry)
+            field.delete(0,"end");field.insert(0,"편집 유지")
+            dash_button.invoke();root.update()
+            assert dashboard.winfo_viewable() and not heading.winfo_viewable()
+            old_calls=len(calls)
+            root.after(3200,root.quit);root.mainloop()
+            assert len(calls)==old_calls, "hidden editor still polls devices"
+            edit_button.invoke();root.update()
+            assert heading.winfo_viewable() and not dashboard.winfo_viewable()
+            assert cell.winfo_exists() and field.get()=="편집 유지"
+            print("PASS Studio navigation hides inactive pages, skips hidden editor polling and retains preview/form")
     finally:root.destroy()

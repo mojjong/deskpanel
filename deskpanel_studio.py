@@ -658,15 +658,20 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
     name=tk.StringVar();ttk.Entry(inspector,textvariable=name,justify="center").pack(fill="x",padx=10,pady=(0,8))
     tab_bar=tk.Frame(inspector,bg="#20343a");tab_bar.pack(fill="x",padx=10,pady=(0,8))
     tab_frames={k:tk.Frame(inspector,bg=PANEL) for k in ("동작","디자인")}
-    tab_buttons={};current_tab="동작"
+    tab_buttons={};current_tab=None;tab_scroll_job=None
     def show_tab(tab):
-        nonlocal current_tab
-        current_tab=tab
-        for key,frame in tab_frames.items():
-            if key==tab:frame.pack(fill="x",padx=10,pady=(0,7))
-            else:frame.pack_forget()
-        for key,b in tab_buttons.items():b.configure(bg="#31564e" if key==tab else "#20343a",fg=ACCENT if key==tab else MUTED,highlightbackground=EDGE)
-        inspector.update_idletasks();inspector_size();inspector_canvas.yview_moveto(0)
+        nonlocal current_tab,tab_scroll_job
+        if tab==current_tab:return
+        previous=current_tab;current_tab=tab
+        if previous is not None:tab_frames[previous].pack_forget()
+        tab_frames[tab].pack(fill="x",padx=10,pady=(0,7))
+        for key in tab_frames if previous is None else (previous,tab):
+            tab_buttons[key].configure(bg="#31564e" if key==tab else "#20343a",fg=ACCENT if key==tab else MUTED,highlightbackground=EDGE)
+        if tab_scroll_job is not None:inspector.after_cancel(tab_scroll_job)
+        def reset_scroll():
+            nonlocal tab_scroll_job
+            tab_scroll_job=None;inspector_size();inspector_canvas.yview_moveto(0)
+        tab_scroll_job=inspector.after_idle(reset_scroll)
     for key in tab_frames:
         b=btn(tab_bar,key,lambda key=key:show_tab(key));b.pack(side="left",fill="x",expand=True,padx=2,pady=2);tab_buttons[key]=b
     action_tab=tab_frames["동작"];design_tab=tab_frames["디자인"]
@@ -785,10 +790,11 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
         dirty=True;note.set("수정됨 · 저장 및 동기화 필요")
     def getpage():return data["pages"][page_index]
     def refresh_actions():
-        nonlocal actions,action_rows
+        nonlocal actions,action_rows,icon_state
         with control.lock:
             rows=control.actions()
             action_rows={k:dict(v) for k,v in rows.items()}
+        icon_state=tuple((k,a.get("icon_digest","")) for k,a in action_rows.items())
         editable=[a for a in rows.values() if a["kind"]!="auto_close"]
         names=display_names(editable,"동작","label")
         actions={names[a["id"]]:a["id"] for a in editable}
@@ -800,31 +806,46 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
         page_pick.current(page_index)
     def confirm_discard():
         return (not dirty and saved_form==form_signature()) or messagebox.askyesno("저장되지 않은 편집","저장하지 않은 변경사항을 버릴까요?",parent=outer)
-    def load_device(d):
+    def load_device(d,row=None):
         nonlocal current_id,revision,data,dirty,page_index,selected
         current_id=d
-        row=layouts.get(d) if d else {"revision":0,"layout":None}
+        if row is None:row=layouts.get(d) if d else {"revision":0,"layout":None}
         revision=row["revision"];data=row["layout"] or default_layout();dirty=False;page_index=0;selected=0
         note.set(sync_note() if d else "먼저 QR로 앱을 연결하세요")
         refresh_actions();refresh_pages();draw()
-    def device_label(d):
-        return f'{"연결됨" if d.get("live") else "연결 대기"} · {display_names(records)[d["id"]]}'
+    def update_device_picker():
+        names=display_names(records)
+        labels=tuple(f'{"연결됨" if d.get("live") else "연결 대기"} · {names[d["id"]]}' for d in records)
+        if tuple(picker.cget("values"))!=labels:picker.configure(values=labels)
+        idx=next((i for i,d in enumerate(records) if d["id"]==current_id),-1)
+        if idx>=0 and picker.current()!=idx:picker.current(idx)
+        return idx
     def sync_note():
-        d=next((d for d in devices() if d["id"]==current_id),None)
+        d=next((d for d in records if d["id"]==current_id),None)
         return sync_status(d,revision,control.approved(d))
     def refresh_devices():
         nonlocal records
         old=current_id
         records=devices()
-        picker.configure(values=[device_label(d) for d in records])
-        idx=next((i for i,d in enumerate(records) if d["id"]==old),-1)
+        idx=update_device_picker()
+        refresh_preview_metrics()
         if idx>=0:
-            picker.current(idx)
-            if not dirty and saved_form==form_signature(): load_device(old)
+            if not dirty and saved_form==form_signature() and not has_open_action_row():
+                try:
+                    row=layouts.get(old,revision,old)
+                    if row["revision"]!=revision:load_device(old,row)
+                    else:
+                        with control.lock:
+                            latest=tuple((k,a.get("icon_digest","")) for k,a in control.actions().items())
+                        if latest!=icon_state:refresh_actions();draw()
+                        note.set(sync_note())
+                except (OSError,ValueError,KeyError,TypeError):note.set("기기 설정 읽기 실패")
         elif records and confirm_discard():
             picker.current(0);load_device(records[0]["id"])
-        elif not records and confirm_discard():
+        elif not records and old and confirm_discard():
             device.set("");load_device("")
+        elif not records and not old and not dirty and saved_form==form_signature():
+            note.set("먼저 QR로 앱을 연결하세요")
     def select_device(_=None):
         i=picker.current()
         if i>=0 and confirm_discard():load_device(records[i]["id"])
@@ -884,7 +905,11 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
             text=f"{pct:.0f}%" if pct is not None else "—"
             if has_temp:text+="  "+(f"{temp:.0f}°C" if valid(temp) else "—")
             color="#ff817c" if valid(temp) and temp>=85 else "#ffd080" if (valid(temp) and temp>=75) or (pct is not None and pct>=80) else ACCENT
-            reading.configure(text=text);fill.configure(bg=color);fill.place_configure(relwidth=(pct or 0)/100)
+            if reading.cget("text")!=text:reading.configure(text=text)
+            if fill.cget("bg")!=color:fill.configure(bg=color)
+            ratio=(pct or 0)/100
+            if getattr(fill,"_deskpanel_ratio",None)!=ratio:
+                fill.place_configure(relwidth=ratio);fill._deskpanel_ratio=ratio
     def render_button(key,v,icon_size=36):
         empty=v.get("empty",False);ids=v.get("ids",[]);bg=v.get("color") or ("#442126" if ids and ids[0] in CONFIRM_POWER else "#20373d")
         fg=TEXT
@@ -1333,9 +1358,7 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
         if outer.winfo_viewable():
             refresh_preview_metrics()
             records=devices()
-            picker.configure(values=[device_label(d) for d in records])
-            at=next((i for i,d in enumerate(records) if d["id"]==current_id),-1)
-            if at>=0:picker.current(at)
+            update_device_picker()
             if current_id and not dirty and saved_form==form_signature():note.set(sync_note())
         if outer.winfo_viewable() and saved_form==form_signature() and not has_open_action_row():
             with control.lock:
@@ -1345,7 +1368,7 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
         if current_id and not dirty and saved_form==form_signature() and not has_open_action_row() and outer.winfo_viewable():
             try:
                 row=layouts.get(current_id,revision,current_id)
-                if row["revision"]!=revision:load_device(current_id)
+                if row["revision"]!=revision:load_device(current_id,row)
             except (OSError,ValueError,KeyError,TypeError):note.set("기기 설정 읽기 실패")
         outer.after(3000,follow_app)
     outer.after(3000,follow_app)

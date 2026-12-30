@@ -6,8 +6,10 @@ import queue
 import subprocess
 import sys
 import threading
+from tkinter import TclError
 from pathlib import Path
 from deskpanel_layout import default_layout, normalize_layout, default_button
+from deskpanel_native_dialog_owner import register_owner,clear_owner,dismiss_popups,file_dialog_parent
 
 LIMIT = 3_500_000
 
@@ -102,7 +104,8 @@ class StudioBridge:
             return result("notice",message="프리셋 삭제 완료",refresh="presets")
         if typ=="backup" and set(msg)=={"type","device","layout"} and self.root is not None:
             clean=normalize_layout(msg["layout"])
-            p=filedialog.asksaveasfilename(parent=self.root,defaultextension=".json",filetypes=[("DeskPanel 프로필","*.json")])
+            with file_dialog_parent(self.root) as owner:
+                p=filedialog.asksaveasfilename(parent=owner,defaultextension=".json",filetypes=[("DeskPanel 프로필","*.json")])
             if not p:return result("notice",message="백업 취소")
             target=Path(p).resolve();data=self.control.path.parent.resolve()
             if target.parent==data and target.name.casefold() in {"devices.json","control.json","agent-settings.json","user-presets.json"} or (data/"layouts") in target.parents:
@@ -116,7 +119,8 @@ class StudioBridge:
             from deskpanel_studio import review_import
             if type(msg["revision"]) is not int or self.layouts.get(dev)["revision"]!=msg["revision"]:
                 raise ValueError("다른 기기에서 설정이 변경되었습니다.")
-            p=filedialog.askopenfilename(parent=self.root,filetypes=[("DeskPanel 프로필","*.json")])
+            with file_dialog_parent(self.root) as owner:
+                p=filedialog.askopenfilename(parent=owner,filetypes=[("DeskPanel 프로필","*.json")])
             if not p:return result("notice",message="복원 취소")
             plan=plan_restore(read_json(p),self.control)
             if not review_import(self.root,plan.additions):return result("notice",message="복원 취소")
@@ -151,7 +155,7 @@ class StudioBridge:
             if not ok:return {"type":"error","device":dev,"message":"다른 기기에서 설정이 변경되었습니다. 현재 초안을 유지합니다."}
             if self.watched_device==dev:self.watched_revision=row["revision"]
             return {"type":"saved","device":dev,"revision":row["revision"],"layout":row["layout"]}
-        except (OSError,ValueError,KeyError,TypeError):
+        except (OSError,ValueError,KeyError,TypeError,TclError):
             return {"type":"error","device":dev,"message":"설정을 확인해 주세요. 현재 초안을 유지합니다."}
 
 
@@ -168,7 +172,19 @@ class PreviewHost:
         # Each test data directory gets a different cache; packaged installs reuse
         # their own cache even when PyInstaller extracts to a different folder.
         cache=Path(data_dir)/"studio-webview-cache-v1"
-        self.proc=subprocess.Popen([str(host),"--assets",str(assets),"--cache",str(cache)],
+        minimum=root.minsize()
+        if minimum[0]<320 or minimum[1]<240:minimum=(1100,620)
+        zoomed=root.state()=="zoomed"
+        # build_dashboard already measured the original Tk requested client
+        # geometry, including the editor's widest controls and system fonts.
+        # If starting from a visible resized legacy window, inherit that size.
+        measured=(root.winfo_width(),root.winfo_height()) if root.winfo_viewable() and not zoomed else minimum
+        desired=(max(minimum[0],measured[0]),max(721,minimum[1],measured[1]))
+        args=[str(host),"--assets",str(assets),"--cache",str(cache),
+              "--client-size",f"{desired[0]}x{desired[1]}",
+              "--minimum-client-size",f"{minimum[0]}x{minimum[1]}","--owner-pid",str(os.getpid())]
+        if zoomed:args.append("--maximized")
+        self.proc=subprocess.Popen(args,
             stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
             encoding="utf-8",errors="strict",bufsize=1,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
         self.inbox=queue.Queue(maxsize=64)
@@ -180,7 +196,8 @@ class PreviewHost:
         self.deadline=time.monotonic()+25
         threading.Thread(target=self._read,daemon=True).start()
         threading.Thread(target=self._write,daemon=True).start()
-        self._poll()
+        # Schedule first poll after the owning tray has assigned this host.
+        self.tick=self.root.after(0,self._poll)
 
     def _read(self):
         try:
@@ -219,8 +236,10 @@ class PreviewHost:
             except queue.Empty:break
             if not isinstance(msg,dict):continue
             kind=msg.get("type")
-            if kind=="ready" and set(msg)=={"type"}:self.ready=True
-            elif kind=="hidden" and set(msg)=={"type"}:self.visible=False
+            if kind=="ready" and set(msg)=={"type","hwnd"} and not self.ready:
+                if register_owner(self.root,msg["hwnd"],self.proc.pid):self.ready=True
+                else:self.failed=True
+            elif kind=="hidden" and set(msg)=={"type"}:self.visible=False;dismiss_popups(self.root)
             elif kind=="failed":self.failed=True
             elif kind=="action" and set(msg)=={"type","name"} and self.ready:
                 name=msg["name"]
@@ -241,7 +260,7 @@ class PreviewHost:
         self.visible=True;self.send({"type":"show"})
 
     def hide(self):
-        self.visible=False;self.send({"type":"hide"})
+        self.visible=False;dismiss_popups(self.root);self.send({"type":"hide"})
 
     def close(self):
         if self.closed:return

@@ -173,8 +173,11 @@ function orderWidgets(){const p=panelDraft;$("widget-order").replaceChildren(...
 $("widgets").onclick=()=>{panelDraft=copy(state().layout.hybrid_panel||defaultPanel);orderWidgets();val($("widget-side"),panelDraft.side);val($("widget-width"),panelDraft.width);val($("widget-sensitivity"),panelDraft.sensitivity);changed($("widget-error"),"");$("widget-dialog").showModal()};
 $("widget-apply").onclick=()=>{const width=Number($("widget-width").value),sensitivity=Number($("widget-sensitivity").value);if(!Number.isInteger(width)||width<30||width>60||!Number.isFinite(sensitivity)||sensitivity<.5||sensitivity>3){changed($("widget-error"),"너비 30~60%, 감도 0.5~3배");return}state().layout.hybrid_panel={...panelDraft,side:$("widget-side").value,width,sensitivity};dirty();drawPreview();$("widget-dialog").close()};
 $("save").onclick=()=>{const s=state();if(!s||s.saving||!s.dirty)return;s.saving=true;send({type:"save",device:current,revision:s.revision,layout:s.layout});updateEditor();notice("저장 중…")};
-for(const b of document.querySelectorAll(".legacy"))b.onclick=()=>{if([...states.values()].some(s=>s.saving)){notice("저장 처리 중입니다.");return}if([...states.values()].some(s=>s.dirty)&&!confirm("저장되지 않은 변경사항을 버리고 기존 Studio를 열까요?"))return;send({type:"action",name:"legacy"})};
-
+for(const b of document.querySelectorAll(".legacy"))b.onclick=()=>{
+ if(auxBusy||editorDraftOpen()||[...states.values()].some(s=>s.saving)){notice("진행 중인 작업을 완료한 뒤 기존 Studio를 열어 주세요.");return}
+ if([...states.values()].some(s=>s.dirty)&&!confirm("저장되지 않은 변경사항을 버리고 기존 Studio를 열까요?"))return;
+ send({type:"action",name:"legacy"});
+};
 const catalog=window.STUDIO_ICONS||{}, builtinIcons=window.STUDIO_BUILTINS||{};
 function maskIcon(key,tint="#92dec8",scale="normal"){
  const item=catalog[key];if(!item)return null;

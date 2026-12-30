@@ -112,6 +112,10 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
     def quit_agent():
         nonlocal exiting
         if exiting: return
+        from deskpanel_native_dialog_owner import file_dialog_active
+        if file_dialog_active(root):
+            notify("파일 선택 창에서 선택 또는 취소한 뒤 종료해 주세요.")
+            return
         exiting=True
         stop.set()
         if web_preview is not None:web_preview.close()
@@ -144,8 +148,10 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
                     web_preview=PreviewHost(root,data_dir,StudioBridge(layouts,control,devices,root),fallback_studio, commands=web_commands())
                 web_preview.show()
                 return
-            except (OSError,ValueError):
+            except Exception as exc:
+                print("WebView2 startup failed:",type(exc).__name__,flush=True)
                 web_enabled=False;web_preview=None
+                notify("최신 Studio를 열 수 없어 기존 Studio로 실행합니다.")
         root.deiconify()
         root.lift()
         root.focus_force()
@@ -165,6 +171,8 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         nonlocal log_window
         if log_window is not None and log_window.winfo_exists():
             log_window.lift()
+            from deskpanel_native_dialog_owner import present_popup
+            present_popup(log_window,root)
             return
         log_window=popup(root)
         log_window.title("DeskPanel · 진단 로그")
@@ -199,7 +207,9 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
         nonlocal control_window
         if not control: return
         if control_window is not None and control_window.winfo_exists():
-            control_window.lift();return
+            control_window.lift()
+            from deskpanel_native_dialog_owner import present_popup
+            present_popup(control_window,root);return
         from tkinter import filedialog, simpledialog
         win=popup(root);control_window=win
         win.title("DeskPanel · PC 제어 권한")
@@ -334,7 +344,9 @@ def run_tray(data_dir, stop, server, pair_urls, original_args, health_file=None,
     def show_pair():
         nonlocal qr_window
         if qr_window is not None and qr_window.winfo_exists():
-            qr_window.lift(); return
+            qr_window.lift()
+            from deskpanel_native_dialog_owner import present_popup
+            present_popup(qr_window,root);return
         urls=pair_urls()
         if not urls: return
         win=popup(root)

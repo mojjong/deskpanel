@@ -93,6 +93,9 @@ class BridgeTest(unittest.TestCase):
         layout=default_layout()
         self.assertEqual(self.msg("backup",path=str(path),layout=layout)["type"],"error")
         self.assertFalse(path.exists())
+        from tkinter import TclError
+        with patch("tkinter.filedialog.asksaveasfilename",side_effect=TclError("dialog aborted")):
+            self.assertEqual(self.msg("backup",layout=layout)["type"],"error")
         control_path=self.control.path
         with patch("tkinter.filedialog.asksaveasfilename",return_value=str(control_path)):
             self.assertEqual(self.msg("backup",layout=layout)["type"],"error")
@@ -126,5 +129,20 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(self.msg("save",revision=0,layout=default_layout())["type"],"error")
         self.devices.clear()
         self.assertIsNone(self.bridge.snapshot({}, {})["layout_revision"])
+
+    def test_renderer_launch_uses_legacy_client_size(self):
+        from unittest.mock import Mock,patch
+        from deskpanel_webview_studio import PreviewHost
+        root=Mock()
+        root.minsize.return_value=(1445,680)
+        root.state.return_value="withdrawn"
+        root.winfo_viewable.return_value=False
+        with patch("deskpanel_webview_studio.subprocess.Popen") as spawn,patch("deskpanel_webview_studio.threading.Thread"):
+            host=PreviewHost(root,self.tmp.name,self.bridge,Mock())
+        args=spawn.call_args.args[0]
+        self.assertEqual(args[args.index("--client-size")+1],"1445x721")
+        self.assertEqual(args[args.index("--minimum-client-size")+1],"1445x680")
+        self.assertIn("--owner-pid",args)
+        self.assertIsNotNone(host.tick)
 
 if __name__=="__main__":unittest.main(verbosity=2)

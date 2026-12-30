@@ -11,3 +11,6 @@ html,body{height:100%;overflow:hidden}header{flex:none;padding:12px 16px}main{mi
 @media(max-width:850px){main{grid-template-columns:120px minmax(0,1fr);gap:8px;padding:0 8px 8px}header{padding:8px 10px}h1{font-size:22px}.edit-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(220px,auto) minmax(200px,auto)}.deck[data-page=editor]>#editor{grid-template-rows:auto auto auto auto}.inspector{max-height:none}.preview{min-height:220px}.toolbar select{flex:1;min-width:90px}.keys{min-height:175px}.dashboard-grid{grid-template-columns:1fr}.cards{grid-template-columns:repeat(auto-fit,minmax(95px,1fr))}.metric{font-size:25px}nav{padding:7px}nav button{font-size:12px}}
 @media(max-height:540px){header p{display:none}.heading h2{font-size:16px}.heading{margin-bottom:3px}.toolbar{gap:3px}.deck[data-page=editor]>#editor{grid-template-rows:auto auto minmax(280px,auto) auto}.edit-grid{min-height:280px}}
 @media(forced-colors:active){.library-icon{background:ButtonText}.gallery button[aria-pressed=true]{outline-color:Highlight}}
+nav .legacy{margin-top:auto;min-height:28px;color:var(--muted);background:transparent;border-color:var(--edge);font-size:11px}
+
+.segmented[role=group]{flex-wrap:wrap}.segmented[role=group] button{white-space:nowrap;flex:0 1 auto}

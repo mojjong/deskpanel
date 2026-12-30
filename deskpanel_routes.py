@@ -84,7 +84,18 @@ def adapter_index(data):
 
 
 def windows_adapters():
-    # Read-only discovery, no network changes; None means a transient query failure.
+    """Read native metadata; None is an error, {} is valid no-address data."""
+    if os.name != "nt": return {}
+    try:
+        from deskpanel_windows_adapters import read_adapter_rows
+        return adapter_index(read_adapter_rows())
+    except (OSError, ValueError, TypeError, AttributeError, OverflowError):
+        return None
+
+
+def powershell_adapters():
+    # Compatibility fallback only. Never start PowerShell on a healthy or
+    # legitimately empty native result, or on every discovery tick.
     if os.name != "nt": return {}
     try:
         p = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", POWERSHELL_ADAPTERS],
@@ -169,6 +180,37 @@ def collect_routes(adapters, bind="0.0.0.0", peers=()):
     return routes[:12], list(dict.fromkeys(destinations))[:32]
 
 
+class AdapterMetadata:
+    """Three-second native cache; bounded fallback on actual query errors."""
+    def __init__(self):
+        self.adapters = {}
+        self.next_read = self.next_fallback = float("-inf")
+        self.query_failed = False
+
+    def refresh(self, now):
+        if now < self.next_read:
+            return self.adapters
+        self.next_read = now + 3
+        fresh = windows_adapters()
+        if fresh is not None:
+            self.adapters = fresh
+            if self.query_failed:
+                log_line("Windows 네이티브 어댑터 조회 복구")
+            self.query_failed = False
+            return self.adapters
+        if not self.query_failed:
+            log_line("Windows 네이티브 어댑터 조회 실패 · 호환 조회 재시도")
+        self.query_failed = True
+        # Keep last known metadata through transient failures. psutil still
+        # filters actual up IPv4 interfaces every tick; never broadcast stale IPs.
+        if now >= self.next_fallback:
+            self.next_fallback = now + 300
+            fallback = powershell_adapters()
+            if fallback is not None:
+                self.adapters = fallback
+        return self.adapters
+
+
 class RouteAnnouncer:
     def __init__(self, stop, bind, port, peers=lambda:[]):
         self.stop, self.bind, self.port = stop, bind, port
@@ -181,21 +223,11 @@ class RouteAnnouncer:
         self.thread.start()
 
     def run(self):
-        adapters, refreshed = {}, -100.0
+        metadata = AdapterMetadata()
         previous = None
-        query_failed = False
         packet = json.dumps({"deskpanel": 1, "port": self.port}, separators=(",", ":")).encode()
         while not self.stop.is_set():
-            now = time.monotonic()
-            if now - refreshed >= 12:
-                fresh, refreshed = windows_adapters(), now
-                if fresh is None:
-                    if not query_failed: log_line("Windows 어댑터 조회 실패 · 재시도 예정")
-                    query_failed=True
-                else:
-                    adapters=fresh
-                    if query_failed:log_line("Windows 어댑터 조회 복구")
-                    query_failed=False
+            adapters = metadata.refresh(time.monotonic())
             try:
                 self.routes, destinations = collect_routes(adapters, self.bind, self.peers())
                 inventory=tuple((r["ip"],r["kind"],adapters.get(r["ip"],{}).get("name",""),

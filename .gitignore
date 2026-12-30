@@ -46,3 +46,6 @@ deskpet_build_info.py
 
 # Generated from canonical DeskPanel icon masks
 studio_webview/assets/icons.js
+
+# Generated from canonical Android launcher vector
+studio_webview/assets/brand.png

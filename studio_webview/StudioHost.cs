@@ -26,6 +26,7 @@ sealed class StudioForm : Form {
   public StudioForm(string assets,string cache,bool standalone,Size client,Size minimumClient,bool maximized,int ownerPid) {
     this.assets=assets; this.cache=cache; this.standalone=standalone;this.ownerPid=ownerPid;
     if(!standalone){input=new StreamReader(Console.OpenStandardInput(),new UTF8Encoding(false));output=new StreamWriter(Console.OpenStandardOutput(),new UTF8Encoding(false)){AutoFlush=true};}
+    try{var brand=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);if(brand!=null)Icon=brand;}catch(System.ComponentModel.Win32Exception){}catch(ArgumentException){}
     Text=standalone?"DeskPanel Studio (WebView2 Preview)":"DeskPanel Studio";
     StartPosition=FormStartPosition.CenterScreen;
     // Tk's legacy geometry is the client area, not the outer Win32 window.
@@ -53,7 +54,7 @@ sealed class StudioForm : Form {
   bool Local(string uri) {
     Uri u;
     return Uri.TryCreate(uri,UriKind.Absolute,out u)&&u.Scheme=="https"&&u.Host=="deskpanel-studio.local"&&u.Port==443&&
-      (u.AbsolutePath=="/index.html"||u.AbsolutePath=="/studio.js"||u.AbsolutePath=="/studio.css"||u.AbsolutePath=="/icons.js");
+      (u.AbsolutePath=="/index.html"||u.AbsolutePath=="/studio.js"||u.AbsolutePath=="/studio.css"||u.AbsolutePath=="/icons.js"||u.AbsolutePath=="/brand.png");
   }
   async Task Initialize(){
     try {

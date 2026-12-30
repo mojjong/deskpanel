@@ -1,54 +1,92 @@
-"""DeskPanel monitoring/control mark for Windows Explorer and notification tray."""
+"""Render Windows and Studio branding from the Android launcher source."""
 from pathlib import Path
+import re
+import sys
+import xml.etree.ElementTree as ET
 
-BACKGROUND = "#0B2228"
-MINT = "#76DFC6"
-LIME = "#B8EF86"
-TILE = "#1C484B"
+NS="{http://schemas.android.com/apk/res/android}"
+ICON_FILES=("deskpanel_icon_foreground.xml","icon_colors.xml")
+
+
+def _launcher_files():
+    if getattr(sys,"frozen",False):
+        folder=Path(sys._MEIPASS)/"brand"
+        return tuple(folder/name for name in ICON_FILES)
+    res=Path(__file__).resolve().parent/"android"/"app"/"src"/"main"/"res"
+    return res/"drawable"/ICON_FILES[0],res/"values"/ICON_FILES[1]
+
+
+def _polygons(path):
+    """The launcher uses closed filled paths with line/quadratic commands.
+
+    Refuse unsupported/new syntax rather than silently invent another icon.
+    """
+    token=re.compile(r"[MLHVQZ]|-?(?:\d+(?:\.\d*)?|\.\d+)")
+    if re.sub(r"[\s,]+","",token.sub("",path)):
+        raise ValueError("unsupported Android launcher vector command")
+    values=token.findall(path)
+    polygons=[];pts=[];i=0
+    def number():
+        nonlocal i
+        n=float(values[i]);i+=1;return n
+    while i<len(values):
+        cmd=values[i];i+=1
+        if cmd=="M":
+            if pts:raise ValueError("unclosed launcher path")
+            pts=[(number(),number())]
+        elif cmd in ("L","H","V","Q") and pts:
+            x,y=pts[-1]
+            if cmd=="L":pts.append((number(),number()))
+            elif cmd=="H":pts.append((number(),y))
+            elif cmd=="V":pts.append((x,number()))
+            else:
+                a,b,c,d=number(),number(),number(),number()
+                for j in range(1,17):
+                    t=j/16;u=1-t
+                    pts.append((u*u*x+2*u*t*a+t*t*c,u*u*y+2*u*t*b+t*t*d))
+        elif cmd=="Z" and pts:
+            polygons.append(pts);pts=[]
+        else:raise ValueError("invalid Android launcher vector")
+    if pts:raise ValueError("unclosed launcher path")
+    return polygons
 
 
 def make_icon(size=256, *, adaptive=False):
-    """Paint the same native panel glyph at high resolution for small ICO sizes.
+    """Same Android glyph/colors, with the original Windows rounded mask.
 
-    The Android vector drawable uses the unscaled 108-unit safe-area mark.
-    Windows enlarges it slightly so the 16px tray variant remains legible.
+    Windows uses a slightly larger safe-area mark for 16px Explorer/tray
+    legibility; the panel glyph and paths are the launcher artwork itself.
     """
-    from PIL import Image, ImageDraw
-
-    scale = 6
-    image = Image.new("RGBA", (108 * scale, 108 * scale), (0, 0, 0, 0))
-    d = ImageDraw.Draw(image)
-
-    def rect(box, radius, color, zoom=1):
-        bounds = tuple(round((54 + (v - 54) * zoom) * scale) for v in box)
-        d.rounded_rectangle(bounds, radius=round(radius * zoom * scale), fill=color)
-
-    if adaptive:
-        d.rectangle((0, 0, 108 * scale, 108 * scale), fill=BACKGROUND)
-    else:
-        rect((3, 3, 105, 105), 23, BACKGROUND)
-
-    z = 1 if adaptive else 1.42
-    # Landscape mini display as a high-contrast silhouette.
-    rect((24, 32, 84, 76), 7, MINT, z)
-    rect((28, 36, 80, 72), 3, BACKGROUND, z)
-    # Status monitor on the left: a three-bar CPU usage chart.
-    rect((31, 39, 52, 69), 3, TILE, z)
-    for box in ((34, 57, 38, 65), (40, 50, 44, 65), (46, 44, 50, 65)):
-        rect(box, 1, LIME, z)
-    # Four programmable keys with one selected tile on the right.
-    for box, color in (
-        ((56, 40, 65, 52), MINT), ((69, 40, 77, 52), MINT),
-        ((56, 56, 65, 68), MINT), ((69, 56, 77, 68), LIME),
-    ):
-        rect(box, 2, color, z)
-    return image.resize((size, size), Image.Resampling.LANCZOS)
+    from PIL import Image,ImageDraw
+    fg,bg=_launcher_files()
+    vector=ET.parse(fg).getroot()
+    background=ET.parse(bg).find("color[@name='deskpanel_icon_background']").text
+    w=float(vector.attrib[NS+"viewportWidth"])
+    h=float(vector.attrib[NS+"viewportHeight"])
+    if (w,h)!=(108,108):raise ValueError("expected 108-unit launcher viewport")
+    scale=6
+    image=Image.new("RGBA",(108*scale,108*scale),(0,0,0,0))
+    draw=ImageDraw.Draw(image)
+    if adaptive:draw.rectangle((0,0,108*scale,108*scale),fill=background)
+    else:draw.rounded_rectangle((3*scale,3*scale,105*scale,105*scale),radius=23*scale,fill=background)
+    zoom=1 if adaptive else 1.42
+    for layer in vector:
+        if layer.tag!="path":raise ValueError("unsupported launcher vector layer")
+        for points in _polygons(layer.attrib[NS+"pathData"]):
+            draw.polygon([(round((54+(x-54)*zoom)*scale),round((54+(y-54)*zoom)*scale))
+                          for x,y in points],fill=layer.attrib[NS+"fillColor"])
+    return image.resize((size,size),Image.Resampling.LANCZOS)
 
 
-if __name__ == "__main__":
+if __name__=="__main__":
     import argparse
-    p = argparse.ArgumentParser()
-    p.add_argument("--output", type=Path, required=True)
-    args = p.parse_args()
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    make_icon(256).save(args.output, sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--output",type=Path,required=True)
+    parser.add_argument("--png",type=Path)
+    args=parser.parse_args()
+    args.output.parent.mkdir(parents=True,exist_ok=True)
+    logo=make_icon(256)
+    logo.save(args.output,sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])
+    if args.png:
+        args.png.parent.mkdir(parents=True,exist_ok=True)
+        logo.save(args.png)

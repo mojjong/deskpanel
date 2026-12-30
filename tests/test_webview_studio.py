@@ -145,4 +145,22 @@ class BridgeTest(unittest.TestCase):
         self.assertIn("--owner-pid",args)
         self.assertIsNotNone(host.tick)
 
+    def test_default_execution_rows_and_single_add_control(self):
+        from html.parser import HTMLParser
+        class Elements(HTMLParser):
+            def __init__(self):super().__init__();self.ids={}
+            def handle_starttag(self,tag,attrs):
+                row=dict(attrs)
+                if "id" in row:self.ids.setdefault(row["id"],[]).append((tag,row))
+        html=Path(__file__).resolve().parents[1]/"studio_webview"/"assets"/"index.html"
+        parser=Elements();parser.feed(html.read_text(encoding="utf-8"))
+        self.assertEqual(len(parser.ids["add-action"]),1)
+        for i in range(5):
+            self.assertEqual(len(parser.ids[f"action-row{i}"]),1)
+            attrs=parser.ids[f"action-row{i}"][0][1]
+            self.assertEqual("hidden" in attrs,i>0)
+        self.assertNotIn("slot-prev",parser.ids)
+        self.assertNotIn("slot-next",parser.ids)
+        self.assertIn("profile-default",parser.ids)
+
 if __name__=="__main__":unittest.main(verbosity=2)

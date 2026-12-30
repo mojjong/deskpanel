@@ -48,5 +48,28 @@ class BrandingTest(unittest.TestCase):
         rel["assets"][0]["name"] = "DeskPetAgent.exe"
         self.assertIsNone(select_release([rel], "0.5.0-beta.30"))
 
+    def test_windows_icon_uses_android_launcher(self):
+        from deskpanel_icon import make_icon,_launcher_files
+        from PIL import ImageColor
+        ns="{http://schemas.android.com/apk/res/android}"
+        fg,bg=_launcher_files()
+        vector=ET.parse(fg).getroot()
+        colors={ImageColor.getcolor(p.attrib[ns+"fillColor"],"RGBA") for p in vector}
+        colors.add(ImageColor.getcolor(ET.parse(bg).find("color[@name='deskpanel_icon_background']").text,"RGBA"))
+        raw=make_icon(108,adaptive=True)
+        self.assertTrue(colors <= set(raw.getdata()))
+        regular=make_icon(256)
+        self.assertEqual(regular.getpixel((0,0))[3],0)
+        for size in (16,44,64):
+            self.assertEqual(make_icon(size).size,(size,size))
+        windows=(ROOT/".github/workflows/build-windows.yml").read_text()
+        build=(ROOT/"scripts/build-studio-webview.ps1").read_text()
+        host=(ROOT/"studio_webview/StudioHost.cs").read_text()
+        self.assertIn("deskpanel_icon_foreground.xml:brand",windows)
+        self.assertIn("icon_colors.xml:brand",windows)
+        self.assertIn("/win32icon:",build)
+        self.assertIn("ExtractAssociatedIcon(Application.ExecutablePath)",host)
+        self.assertIn('src="brand.png"',(ROOT/"studio_webview/assets/index.html").read_text())
+
 if __name__ == "__main__":
     unittest.main()

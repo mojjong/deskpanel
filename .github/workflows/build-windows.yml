@@ -98,7 +98,7 @@ jobs:
         shell: pwsh
         run: ./scripts/build-studio-webview.ps1
       - name: Build standalone EXE
-        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --hidden-import pystray._win32 --name DeskPanelStudio --icon build/DeskPanelStudio.ico --add-data "index.html:." --add-data "build/sensors:sensors" --add-data "build/studio:studio" --add-data "studio_webview/assets:studio_webview/assets" deskpanel_agent.py
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --hidden-import pystray._win32 --name DeskPanelStudio --icon build/DeskPanelStudio.ico --add-data "index.html:." --add-data "build/sensors:sensors" --add-data "build/studio:studio" --add-data "studio_webview/assets:studio_webview/assets" --add-data "android/app/src/main/res/drawable/deskpanel_icon_foreground.xml:brand" --add-data "android/app/src/main/res/values/icon_colors.xml:brand" deskpanel_agent.py
       - name: Enforce signed updater size limit
         shell: pwsh
         run: if ((Get-Item dist/DeskPanelStudio.exe).Length -gt 100MB) { throw "EXE exceeds existing updater limit" }

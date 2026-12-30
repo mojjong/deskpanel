@@ -1024,12 +1024,8 @@ body.native-app .screen>.live[data-view=pet][data-panel=pc] #nativeWeather stron
 .screen .live[data-view=hybrid][data-pad-visible=true] #pcStatus .gpu-temp{font-size:clamp(10px,3vh,21px)!important}
 #padSurface{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;touch-action:none;user-select:none;-webkit-user-select:none;background:radial-gradient(#45645c 1px,transparent 1px) center/14px 14px}
 #padSurface>span{padding:1px 6px;background:#172c30;border-radius:4px;text-align:center;font:600 clamp(10px,2.8vh,16px) var(--mono)}
-#padSurface #padHint{font:normal clamp(9px,2vh,12px) sans-serif;color:#a1bdb6}
-#padButtons{display:flex;min-height:24px;max-height:44px;height:7vh}
-#padButtons button{flex:1;border:0;border-top:1px solid #42655e;background:#203538;color:#ddf7ee;font:600 clamp(10px,2.6vh,15px) sans-serif;touch-action:manipulation}
-#padButtons button+button{border-left:1px solid #42655e}
-#padButtons button:focus-visible{outline:2px solid #a4f1d7;outline-offset:-2px}
-#padButtons button:disabled{color:#95a7a4}
+#padSurface #padHint{font:normal clamp(9px,2vh,12px) sans-serif;color:#a1bdb6;white-space:pre-line}
+#padSurface[aria-disabled=true]{opacity:.65}
 @media(max-height:350px){#padSurface>span:first-child{display:none}}
 </style>
 </head>
@@ -1067,10 +1063,9 @@ body.native-app .screen>.live[data-view=pet][data-panel=pc] #nativeWeather stron
         </div>
 
         <section id="hybridTouchpad" aria-label="PC 터치패드">
-          <div id="padSurface" aria-label="한 손가락 이동, 탭 클릭, 두 손가락 스크롤">
+          <div id="padSurface" aria-label="터치패드: 한 손가락 이동 및 좌클릭, 두 손가락 우클릭 및 스크롤 확대축소, 세 손가락 가운데 클릭 및 앱 전환, 네 손가락 가상 데스크톱 전환" aria-disabled="true">
             <span>터치패드</span><span id="padHint">PC 연결 대기</span>
           </div>
-          <div id="padButtons"><button type="button" id="padLeft" disabled>왼쪽 클릭</button><button type="button" id="padRight" disabled>오른쪽 클릭</button></div>
         </section>
 
         <div class="status-block" id="dailyStatus" aria-label="모쫑 상태">
@@ -4940,9 +4935,9 @@ SOFTWARE.
   // They expire, are never retried, and contain no key, action ID or button-down state.
   var padController=null,padGrantedKey='';
   function installHybridPad(){
-    var surface=byId('padSurface'),hint=byId('padHint'),left=byId('padLeft'),right=byId('padRight');
-    var points=new Map(),gesture=null,lease=null,epoch=0,queue=[],timer=0,busy=false;
-    var current='',styleKey='',nextOpen=0,lastSend=-Infinity,lastClick=-Infinity,scrollCarry=0;
+    var surface=byId('padSurface'),hint=byId('padHint');
+    var points=new Map(),gesture=null,lease=null,epoch=0,queue=[],timer=0,busy=false,frame=0;
+    var current='',styleKey='',nextOpen=0,lastSend=-Infinity,lastClick=-Infinity;
     function context(){
       var p=deckData.hybrid_panel;
       if(deckData.view!=='hybrid'||!p||p.hidden.includes('touchpad')||document.hidden||!el.drawer.hidden||
@@ -4952,14 +4947,14 @@ SOFTWARE.
       return [padGrantedKey,PC.gen,PC.session,layoutMeta.device,JSON.stringify(p)].join('|');
     }
     function indicators(){
-      var enabled=!!lease&&current===context(),txt=enabled?'한 손가락 이동 · 두 손가락 스크롤':
+      var enabled=!!lease&&current===context(),txt=enabled?(gesturesSupported()?'한/두/세 손가락 탭: 좌/우/가운데 클릭\n두 손가락: 스크롤 · 핀치 확대/축소\n세 손가락: 앱/작업 보기 · 네 손가락: 데스크톱':'한 손가락 탭: 좌클릭 · 두 손가락 탭: 우클릭\n한 손가락 이동 · 두 손가락 스크롤'):
         S.pc.source!=='live'?'미리보기 · 입력 안 함':!deckRemote.allowed?'PC에서 제어 승인 필요':
         deckRemote.pointer_v!==1?'PC 터치패드 지원 확인':'PC 연결 대기';
       if(hint.textContent!==txt)hint.textContent=txt;
-      left.disabled=right.disabled=!enabled;
+      surface.setAttribute('aria-disabled',String(!enabled));
     }
     function drop(){
-      ++epoch;queue=[];clearTimeout(timer);timer=0;gesture=null;scrollCarry=0;
+      ++epoch;queue=[];clearTimeout(timer);timer=0;gesture=null;cancelSample();
       var ids=Array.from(points.keys());points.clear();
       ids.forEach(function(id){if(surface.hasPointerCapture(id))surface.releasePointerCapture(id);});
       current='';lease=null;
@@ -5002,56 +4997,124 @@ SOFTWARE.
       busy=true;
       deckRequest(payload).then(function(res){
         if(guard!==epoch)return;
-        if(res.code!==200&&res.code!==429){reset();nextOpen=performance.now()+1200;}
+        if(res.code!==200&&res.code!==429&&!(res.code===409&&res.data&&res.data.error==='modifier_active')){reset();nextOpen=performance.now()+1200;}
       }).catch(function(){if(guard===epoch){reset();nextOpen=performance.now()+1200;}})
         .then(function(){busy=false;flush();});
     }
     function offer(op){
       if(!ready())return;
       var now=performance.now(),last=queue[queue.length-1],limit=function(v,n){return Math.max(-n,Math.min(n,v));};
-      if(last&&now-last.time<150&&last.op.pointer===op.pointer&&op.pointer!=='click'){
+      if(last&&now-last.time<150&&last.op.pointer===op.pointer&&['move','scroll','zoom'].includes(op.pointer)&&!!last.op.horizontal===!!op.horizontal){
         if(op.pointer==='move'){last.op.dx=limit(last.op.dx+op.dx,128);last.op.dy=limit(last.op.dy+op.dy,128);}
-        else last.op.steps=limit(last.op.steps+op.steps,3);
-        last.time=now;if(!last.op.dx&&!last.op.dy&&!last.op.steps)queue.pop();
+        else {last.op.steps=limit(last.op.steps+op.steps,3);if(op.horizontal)last.op.horizontal=limit((last.op.horizontal||0)+op.horizontal,3);}
+        last.time=now;if(!last.op.dx&&!last.op.dy&&!last.op.steps&&!last.op.horizontal)queue.pop();
       }else if(queue.length<2)queue.push({op:op,time:now});
       flush();
     }
-    function avgY(){var y=0;points.forEach(function(p){y+=p.y;});return y/points.size;}
+    var TAP_MOVE=5,MULTI_TAP_MOVE=8,TAP_MS=300,CHORD_MS=160,LIFT_MS=180,SWIPE_MS=1200;
+    function geometry(){
+      var ps=Array.from(points.values()),n=ps.length,x=0,y=0;
+      ps.forEach(function(p){x+=p.x;y+=p.y;});
+      return {x:x/n,y:y/n,dist:n===2?Math.hypot(ps[0].x-ps[1].x,ps[0].y-ps[1].y):0};
+    }
+    function gesturesSupported(){return deckRemote.pointer_gestures_v===1;}
+    function cancelSample(){if(frame){cancelAnimationFrame(frame);frame=0;}}
+    function multiSample(){
+      cancelSample();
+      var g=gesture;if(!g||g.type!=='multi'||g.lift!==null||points.size!==g.n||!ready())return;
+      var now=geometry();
+      if(g.n!==2)return;
+      var dx=now.x-g.start.x,dy=now.y-g.start.y,dd=now.dist-g.start.dist,travel=Math.hypot(dx,dy);
+      if(!g.mode){
+        if(gesturesSupported()&&Math.abs(dd)>=12&&Math.abs(dd)>travel*1.7+4)g.mode='zoom';
+        else if(travel>=8&&(Math.abs(dd)<travel*1.6+4||!gesturesSupported()))g.mode=Math.abs(dx)>Math.abs(dy)&&gesturesSupported()?'horizontal':'vertical';
+        if(!g.mode)return;
+        g.tap=false;
+      }
+      // Once classified, keep the mode for this entire contact. Coalesce at
+      // animation frames so the two pointer updates are sampled together.
+      var delta=g.mode==='zoom'?now.dist-g.last.dist:g.mode==='horizontal'?now.x-g.last.x:g.last.y-now.y;
+      g.last=now;g.carry+=delta/(g.mode==='zoom'?24:28);
+      var steps=Math.trunc(g.carry);
+      if(steps){
+        g.carry-=steps;g.sent=true;steps=Math.max(-3,Math.min(3,steps));
+        if(g.mode==='zoom')offer({pointer:'zoom',steps:steps});
+        else if(g.mode==='horizontal')offer({pointer:'scroll',steps:0,horizontal:steps});
+        else offer({pointer:'scroll',steps:steps});
+      }
+    }
+    function finishSwipe(g){
+      if(!gesturesSupported()||g.n<3||g.n>4)return '';
+      var ps=Array.from(points.values()),dx=ps.reduce(function(s,p){return s+p.x-p.x0;},0)/ps.length,
+          dy=ps.reduce(function(s,p){return s+p.y-p.y0;},0)/ps.length;
+      var horizontal=Math.abs(dx)>=45&&Math.abs(dx)>Math.abs(dy)*1.45;
+      var vertical=Math.abs(dy)>=45&&Math.abs(dy)>Math.abs(dx)*1.45;
+      if(!horizontal&&!vertical)return '';
+      // All fingers must travel in the same predominant direction: a pinch
+      // or palm contact cannot look like an app/desktop switch.
+      var axis=horizontal?'x':'y',d=horizontal?dx:dy;
+      if(!ps.every(function(p){return (p[axis]-p[axis+'0'])*Math.sign(d)>=25;}))return '';
+      if(g.n===4)return horizontal?(dx<0?'desktop_right':'desktop_left'):'';
+      return horizontal?(dx<0?'app_next':'app_prev'):(dy<0?'task_view':'show_desktop');
+    }
     surface.addEventListener('pointerdown',function(e){
       if(e.button!==0||!ready())return;
-      e.preventDefault();points.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      e.preventDefault();
+      var t=performance.now();
+      points.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY});
       try{surface.setPointerCapture(e.pointerId);}catch(_){reset();return;}
-      if(points.size===1)gesture={type:'single',x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,t:performance.now(),moved:false,rx:0,ry:0};
-      else if(points.size===2&&gesture.type!=='cancelled'){gesture={type:'scroll',y:avgY()};scrollCarry=0;}
-      else gesture={type:'cancelled'};
+      if(points.size===1)gesture={type:'single',x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,t:t,moved:false,rx:0,ry:0};
+      else if(points.size<=4&&gesture&&gesture.type!=='cancelled'&&gesture.lift==null){
+        var old=gesture;
+        // Only an early, unmoved chord can become an n-finger tap/swipe.
+        // Never reinterpret a lower-count gesture once it started moving.
+        var tap=old.type==='single'?!old.moved:old.tap;
+        if(points.size>2&&(!tap||old.mode||t-old.t>CHORD_MS)){gesture={type:'cancelled'};return;}
+        var base=geometry();gesture={type:'multi',n:points.size,t:old.t,tap:tap&&t-old.t<=CHORD_MS,
+          start:base,last:base,mode:'',carry:0,sent:false,lift:null,swipe:''};
+      }else gesture={type:'cancelled'};
     });
     function track(e){
       if(!points.has(e.pointerId)||!ready()||!gesture)return;
-      e.preventDefault();var g=gesture,x=e.clientX,y=e.clientY;
-      points.set(e.pointerId,{x:x,y:y});
+      e.preventDefault();var g=gesture,x=e.clientX,y=e.clientY,p=points.get(e.pointerId);
+      p.x=x;p.y=y;
       if(g.type==='single'){
-        if(!g.moved&&Math.hypot(x-g.x,y-g.y)<5)return;
+        if(!g.moved&&Math.hypot(x-g.x,y-g.y)<TAP_MOVE)return;
         g.moved=true;var sensitivity=deckData.hybrid_panel.sensitivity;
         var rx=(x-g.lastX)*sensitivity+g.rx,ry=(y-g.lastY)*sensitivity+g.ry;
         var dx=Math.trunc(rx),dy=Math.trunc(ry);g.rx=rx-dx;g.ry=ry-dy;g.lastX=x;g.lastY=y;
         if(dx||dy)offer({pointer:'move',dx:Math.max(-128,Math.min(128,dx)),dy:Math.max(-128,Math.min(128,dy))});
-      }else if(g.type==='scroll'&&points.size===2){
-        var cy=avgY();scrollCarry+=(g.y-cy)/28;g.y=cy;
-        var steps=Math.trunc(scrollCarry);if(steps){scrollCarry-=steps;offer({pointer:'scroll',steps:Math.max(-3,Math.min(3,steps))});}
+      }else if(g.type==='multi'){
+        if(Math.hypot(x-p.x0,y-p.y0)>=MULTI_TAP_MOVE)g.tap=false;
+        if(g.lift===null&&!frame)frame=requestAnimationFrame(multiSample);
       }
     }
     surface.addEventListener('pointermove',track);
     surface.addEventListener('pointerup',function(e){
       if(!points.has(e.pointerId))return;
-      track(e);var g=gesture;points.delete(e.pointerId);
-      if(g&&g.type==='single'&&!g.moved&&performance.now()-g.t<350)offer({pointer:'click',button:'left'});
-      gesture=points.size?{type:'cancelled'}:null;scrollCarry=0;
+      track(e);var g=gesture,t=performance.now();
+      if(g&&g.type==='multi'&&g.lift===null){
+        multiSample();g.swipe=finishSwipe(g);g.lift=t;
+      }
+      points.delete(e.pointerId);
+      if(g&&g.type==='single'&&!g.moved&&t-g.t<TAP_MS)offer({pointer:'click',button:'left'});
+      if(g&&g.type==='multi'){
+        if(points.size)return;
+        // A multi-touch click/swipe is sent once, only after every finger lifts.
+        if(t-g.lift<=LIFT_MS){
+          if(!g.tap&&g.swipe&&t-g.t<SWIPE_MS)offer({pointer:'gesture',action:g.swipe});
+          else if(g.tap&&t-g.t<TAP_MS){
+            if(g.n===2)offer({pointer:'click',button:'right'});
+            else if(g.n===3&&gesturesSupported())offer({pointer:'click',button:'middle'});
+          }
+        }
+      }
+      gesture=points.size?{type:'cancelled'}:null;cancelSample();
     });
+    document.addEventListener('pointerdown',function(e){if(points.size&&e.pointerType==='touch'&&!surface.contains(e.target))reset();},true);
     surface.addEventListener('pointercancel',reset);
     surface.addEventListener('lostpointercapture',function(e){if(points.has(e.pointerId))reset();});
     surface.addEventListener('contextmenu',function(e){e.preventDefault();});
-    left.addEventListener('click',function(){offer({pointer:'click',button:'left'});});
-    right.addEventListener('click',function(){offer({pointer:'click',button:'right'});});
     window.addEventListener('blur',reset);window.addEventListener('pagehide',reset);
     document.addEventListener('visibilitychange',function(){if(document.hidden)reset();});
     return {update:update,reset:reset};

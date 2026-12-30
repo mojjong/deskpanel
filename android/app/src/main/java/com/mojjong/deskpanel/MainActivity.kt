@@ -282,7 +282,7 @@ class MainActivity : Activity() {
         val started = android.os.SystemClock.elapsedRealtime()
         val op = json.optString("pointer")
         val changed = """{"error":"pointer_session_changed"}"""
-        if (op !in setOf("open", "close", "move", "scroll", "click")) {
+        if (op !in setOf("open", "close", "move", "scroll", "click", "zoom", "gesture")) {
             complete(400, """{"error":"invalid_pointer"}"""); return
         }
         val generation = synchronized(pointerLock) {

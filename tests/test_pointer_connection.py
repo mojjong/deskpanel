@@ -1,5 +1,6 @@
 """Regression: LIVE and approved deck controls while a touchpad handshake is slow."""
 import os
+import re
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from test_connection_resilience import MOCK
@@ -12,7 +13,7 @@ ROOT=Path(__file__).resolve().parents[1]
 SLOW_BRIDGE=r"""
 window.__openLag=650;window.__openCode=200;window.__generation=0;
 window.__pointerLog=[];window.__packets=[];window.__normal=0;window.__approved=true;
-window.__serverOffset=150000;
+window.__serverOffset=150000;window.__lastOpenRtt=null;
 window.DeskPanelNative.control=(id,raw)=>{
  const p=raw?JSON.parse(raw):null;
  const reply=(code,d,delay=5)=>setTimeout(()=>deskpanelControlResponse(id,code,JSON.stringify(d)),delay);
@@ -27,7 +28,11 @@ window.DeskPanelNative.control=(id,raw)=>{
    // The timestamp is sampled by the PC after an outbound hop, not when
    // Android started the request, while the slower return path is variable.
    const server_ms=Math.floor(__serverOffset+performance.now()+Math.min(lag/2,250));
-   return reply(200,{ok:true,session,server_ms},lag);
+   const sent=performance.now();
+   return setTimeout(()=>{
+     __lastOpenRtt=Math.round(performance.now()-sent);
+     deskpanelControlResponse(id,200,JSON.stringify({ok:true,session,server_ms}));
+   },lag);
  }
  const now=Math.floor(__serverOffset+performance.now()+20);
  const fresh=p.session===String(__generation).padStart(32,'0')&&p.deadline_ms>=now&&p.deadline_ms<=now+900;
@@ -55,7 +60,14 @@ def main():
         key.tap();page.clock.run_for(180);assert page.evaluate('__normal')==1
         # beta.56 discarded every valid 650ms open and stayed waiting forever.
         assert enabled(),page.locator('#padHint').text_content()
-        assert '650ms' in page.locator('#padDiagnostics').text_content()
+        # Fake-timer versions can round/schedule callback execution differently.
+        # Check the reported delay against the measured slow response, not an
+        # exact string literal: it must still exceed the old 400ms rejection.
+        observed=page.locator('#padDiagnostics').text_content()
+        rtt=re.search(r'연결 응답 (\d+)ms',observed)
+        measured=page.evaluate('__lastOpenRtt')
+        assert rtt and 500<=measured<=1000 and abs(int(rtt.group(1))-measured)<=25,(observed,measured)
+        print(f'PASS measured slow open: {measured}ms; UI reported {rtt.group(1)}ms')
         # Opening Settings pauses pointer input but retains the displayed last
         # handshake state instead of masking the original result as inactive.
         diagnostic=page.locator('#padDiagnostics').text_content()

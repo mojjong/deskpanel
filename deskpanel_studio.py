@@ -591,7 +591,7 @@ def preview_metric_rows(snapshot):
     return rows
 
 
-def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None):
+def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None,active=lambda:True):
     configure_theme(parent)
     outer=tk.Frame(parent,bg=BG)
     outer.columnconfigure(0,weight=1);outer.rowconfigure(2,weight=1)
@@ -635,7 +635,7 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
         # Widget bindings run before ttk's class bindings. Route wheel events
         # from every editor child (including a closed combo) to the canvas.
         nonlocal wheel_remainder
-        if not inspector_canvas.winfo_viewable():return "break"
+        if not active() or not inspector_canvas.winfo_viewable():return "break"
         if getattr(event,"num",None) in (4,5):
             steps=1 if event.num==4 else -1
         else:
@@ -1355,21 +1355,23 @@ def build_editor(parent,layouts,control,devices,show_control,metrics=lambda:None
     refresh_actions();refresh_pages();draw()
     def follow_app():
         nonlocal icon_state,records
-        if outer.winfo_viewable():
+        # An obscured page remains mapped to avoid Windows repaint flicker.
+        # Its background work must be gated by the selected navigation page.
+        if active() and outer.winfo_viewable():
             refresh_preview_metrics()
             records=devices()
             update_device_picker()
             if current_id and not dirty and saved_form==form_signature():note.set(sync_note())
-        if outer.winfo_viewable() and saved_form==form_signature() and not has_open_action_row():
-            with control.lock:
-                latest=tuple((k,a.get("icon_digest","")) for k,a in control.actions().items())
-            if latest!=icon_state:
-                icon_state=latest;refresh_actions();draw()
-        if current_id and not dirty and saved_form==form_signature() and not has_open_action_row() and outer.winfo_viewable():
-            try:
-                row=layouts.get(current_id,revision,current_id)
-                if row["revision"]!=revision:load_device(current_id,row)
-            except (OSError,ValueError,KeyError,TypeError):note.set("기기 설정 읽기 실패")
+            if saved_form==form_signature() and not has_open_action_row():
+                with control.lock:
+                    latest=tuple((k,a.get("icon_digest","")) for k,a in control.actions().items())
+                if latest!=icon_state:
+                    icon_state=latest;refresh_actions();draw()
+                if current_id and not dirty:
+                    try:
+                        row=layouts.get(current_id,revision,current_id)
+                        if row["revision"]!=revision:load_device(current_id,row)
+                    except (OSError,ValueError,KeyError,TypeError):note.set("기기 설정 읽기 실패")
         outer.after(3000,follow_app)
     outer.after(3000,follow_app)
     return outer,refresh_devices

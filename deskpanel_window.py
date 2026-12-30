@@ -95,21 +95,25 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
         for name in (previous,view):
             if name in nav_buttons:
                 nav_buttons[name].configure(bg="#31564e" if name==view else "#20343a",fg=ACCENT if name==view else TEXT)
-        # tkraise alone leaves the other page mapped and causes its timers
-        # and paint handlers to run even when covered by the active page.
-        if view=="editor":
-            editor.grid();body.grid_remove()
-            def refresh_visible():
-                nonlocal refresh_job
-                refresh_job=None
-                if active_view=="editor" and editor.winfo_manager()=="grid" and root.state()!="withdrawn":refresh_editor()
-            refresh_job=root.after_idle(refresh_visible)
-        else:
-            body.grid()
-            if editor is not None:editor.grid_remove()
-            if latest_dashboard is not None:
+        # Keep both pages mapped at a fixed geometry. Remapping the editor
+        # exposes its many child HWNDs separately on Windows, causing a blank
+        # or partially painted frame during navigation. Raise only the page.
+        (editor if view=="editor" else body).tkraise()
+        if previous is not None:
+            nav_buttons[view].focus_set()
+        # Refresh stale data after the page switch, not inside the click.
+        # Visibility alone cannot identify the page at the top of this stack.
+        def refresh_visible():
+            nonlocal refresh_job
+            refresh_job=None
+            if active_view!=view or not root.winfo_viewable():return
+            if view=="editor":
+                refresh_editor()
+            elif latest_dashboard is not None:
                 snapshot,kwargs=latest_dashboard
                 update(snapshot,**kwargs)
+        if view=="editor" or latest_dashboard is not None:
+            refresh_job=root.after_idle(refresh_visible)
     def menu(t,view,fn):
         b=button(nav,t,fn);b.pack(fill="x",padx=8,pady=4);nav_buttons[view]=b
     label(nav,"DESKPANEL",11,MUTED,bold=True).pack(pady=(14,9))
@@ -179,7 +183,7 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
 
     if layouts is not None and control is not None:
         from deskpanel_studio import build_editor
-        editor,refresh_editor=build_editor(host,layouts,control,devices,show_control,metrics=lambda:preview_snapshot)
+        editor,refresh_editor=build_editor(host,layouts,control,devices,show_control,metrics=lambda:preview_snapshot,active=lambda:active_view=="editor")
         editor.grid(row=0,column=0,sticky="nsew")
     else:
         nav_buttons["editor"].configure(state="disabled")

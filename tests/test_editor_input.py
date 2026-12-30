@@ -405,24 +405,36 @@ if os.name=="nt":
             root.update()
             def find(text,kind):
                 return next(w for w in children(root) if isinstance(w,kind) and w.cget("text")==text)
-            dashboard=find("CPU",tk.Label)
+            dashboard=find("메인보드",tk.Label)
             heading=find("기기별 버튼 편집",tk.Label)
             editor=heading.master.master
             edit_button=find("버튼 편집 · 프로필",ttk.Button)
             dash_button=find("대시보드",ttk.Button)
-            assert dashboard.winfo_viewable() and not heading.winfo_viewable()
+            dashboard_page=dashboard.master.master
+            host=editor.master
+            def current_page():
+                return host.winfo_children()[-1]
+            assert dashboard.winfo_viewable() and heading.winfo_viewable()
+            assert current_page()==dashboard_page
+            # Page transitions must never unmap either subtree.
+            map_events=[]
+            for page in (dashboard_page,editor):
+                for event in ("<Map>","<Unmap>"):
+                    page.bind(event,lambda e:map_events.append(e.type),add="+")
             edit_button.invoke();root.update()
-            assert heading.winfo_viewable() and not dashboard.winfo_viewable() and calls
+            assert current_page()==editor and calls
             cell=next(w for w in children(editor) if isinstance(w,tk.Label) and hasattr(w,"_deskpanel_photo") and "볼륨 업" in w.cget("text"))
             field=next(w for w in children(editor) if type(w)==ttk.Entry)
             field.delete(0,"end");field.insert(0,"편집 유지")
             dash_button.invoke();root.update()
-            assert dashboard.winfo_viewable() and not heading.winfo_viewable()
+            assert current_page()==dashboard_page
             old_calls=len(calls)
             root.after(3200,root.quit);root.mainloop()
             assert len(calls)==old_calls, "hidden editor still polls devices"
             edit_button.invoke();root.update()
-            assert heading.winfo_viewable() and not dashboard.winfo_viewable()
+            assert current_page()==editor
             assert cell.winfo_exists() and field.get()=="편집 유지"
-            print("PASS Studio navigation hides inactive pages, skips hidden editor polling and retains preview/form")
+            assert not map_events, "menu transition remapped a page"
+            assert dashboard.winfo_viewable() and heading.winfo_viewable()
+            print("PASS Studio navigation stacks mapped pages without remapping, skips inactive polling and retains preview/form")
     finally:root.destroy()

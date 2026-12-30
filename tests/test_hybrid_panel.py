@@ -67,6 +67,9 @@ def studio():
         return [c for x in w.winfo_children() for c in [x,*children(x)]]
     def match(w,kind,text):
         return next(c for c in children(w) if isinstance(c,kind) and str(c.cget("text"))==text)
+    def visibility(win, name):
+        return next(c for c in children(win) if isinstance(c,ttk.Checkbutton)
+                    and str(c.cget("text")).startswith(name + "  ·  "))
     root=tk.Tk()
     root.geometry("1100x650")
     errors=[]
@@ -100,17 +103,25 @@ def studio():
                 root.update()
                 if errors:raise errors[0]
             def change(win):
-                pad=match(win,ttk.Checkbutton,"터치패드")
+                pad=visibility(win,"터치패드")
                 def up():
                     row=pad.grid_info()["row"]
                     next(w for w in children(win) if isinstance(w,ttk.Button) and w.cget("text")=="위로"
                          and w.grid_info()["row"]==row).invoke()
-                pad.invoke();up();up()
+                assert pad.cget("text")=="터치패드  ·  숨김" and not pad.instate(["selected"])
+                # Exercise the actual TCheckbutton Space binding, not just invoke().
+                pad.focus_force();win.update()
+                assert win.focus_get()==pad
+                pad.event_generate("<KeyPress-space>");pad.event_generate("<KeyRelease-space>")
+                assert pad.cget("text")=="터치패드  ·  표시" and pad.instate(["selected"])
+                up();up()
                 assert int(pad.grid_info()["row"])==0
-                clock=match(win,ttk.Checkbutton,"시계 · 날씨")
-                mon=match(win,ttk.Checkbutton,"PC 상태")
+                clock=visibility(win,"시계 · 날씨")
+                mon=visibility(win,"PC 상태")
                 clock.invoke();mon.invoke()
-                assert pad.instate(["disabled"])
+                assert pad.instate(["selected","disabled"]) and pad.cget("text")=="터치패드  ·  표시 (필수)"
+                pad.invoke()
+                assert pad.instate(["selected","disabled"])
                 mon.invoke()
                 match(win,ttk.Radiobutton,"오른쪽").invoke()
                 widths,speeds=[w for w in children(win) if isinstance(w,ttk.Combobox)]
@@ -137,9 +148,11 @@ def studio():
             assert saved["hybrid_panel"]==CHANGED and saved["pages"][0]["hybrid"][0]["label"]=="작성 중"
             def restored(win):
                 assert match(win,ttk.Radiobutton,"오른쪽").instate(["selected"])
-                assert not match(win,ttk.Checkbutton,"시계 · 날씨").instate(["selected"])
-                assert int(match(win,ttk.Checkbutton,"터치패드").grid_info()["row"])==0
-                match(win,ttk.Checkbutton,"시계 · 날씨").invoke()
+                assert not visibility(win,"시계 · 날씨").instate(["selected"])
+                assert visibility(win,"시계 · 날씨").cget("text")=="시계 · 날씨  ·  숨김"
+                assert visibility(win,"터치패드").cget("text")=="터치패드  ·  표시"
+                assert int(visibility(win,"터치패드").grid_info()["row"])==0
+                visibility(win,"시계 · 날씨").invoke()
                 match(win,ttk.Button,"취소").invoke()
             open_dialog(restored)
             assert not match(outer,tk.Label,"12:34").winfo_viewable()

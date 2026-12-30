@@ -4,23 +4,29 @@
 
 Windows PC의 CPU·GPU·RAM 사용률과 온도를 스마트폰으로 확인하고, 프로그램 실행·단축키·전원 제어를 수행하세요. 펫, 하이브리드, 컨트롤 화면과 USB/Wi-Fi/Tailscale 연결을 지원합니다.
 
-[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.56-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.56)
+[![Open Beta](https://img.shields.io/badge/Open_Beta-v0.5.0--beta.57-278c7b)](https://github.com/mojjong/deskpanel/releases/tag/v0.5.0-beta.57)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4)](https://github.com/mojjong/deskpanel/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://github.com/mojjong/deskpanel/releases)
 
 ## 다운로드
 
-현재 공개 베타: **v0.5.0-beta.56**
+현재 공개 베타: **v0.5.0-beta.57**
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.56/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
-| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.56/DeskPanel.apk) | Android 8.0(API 26) 이상 |
+| Windows | [DeskPanelStudio.exe](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.57/DeskPanelStudio.exe) | Windows 10/11 x64 · 별도 Python 설치 불필요 |
+| Android | [DeskPanel.apk](https://github.com/mojjong/deskpanel/releases/download/v0.5.0-beta.57/DeskPanel.apk) | Android 8.0(API 26) 이상 |
 | 브라우저 | PC 관리 화면에서 브라우저 연결 QR 선택 | 설치 없이 사용 가능 |
 
 [전체 릴리스 및 SHA-256 체크섬](https://github.com/mojjong/deskpanel/releases) · [버그 신고 및 기능 제안](https://github.com/mojjong/deskpanel/issues)
 
 > 현재 무료 공개 베타이며, PRO 테스트 기능은 기본 활성화되어 있습니다. 결제 기능은 포함하지 않습니다.
+
+## beta.57 · 하이브리드 위젯 표시와 터치패드 연결 개선
+
+- Studio와 모바일 앱의 모든 체크박스에서 체크 표시와 테두리 대비를 개선했습니다. Studio 위젯 설정에는 표시·숨김 텍스트와 마지막 표시 위젯의 필수 상태도 추가했습니다.
+- 승인된 PC에 연결된 터치패드의 세션 연결에 시간이 걸려도 정상 응답을 허용합니다. 연결을 잃은 경우에는 이전 세션과 입력 대기열을 폐기하고 다시 연결하며, 대기 이유는 설정의 진단 정보에서 확인할 수 있습니다.
+- 별도 버튼 없는 기존 멀티터치 제스처 및 기기별 레이아웃을 유지합니다.
 
 ## beta.56 · 하이브리드 터치패드와 Studio 화면 갱신
 

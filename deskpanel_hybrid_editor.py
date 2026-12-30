@@ -20,7 +20,7 @@ def choose_hybrid_panel(parent, initial):
     wrap = ttk.Frame(win.body, padding=(18, 12))
     wrap.pack(fill="both", expand=True)
     ttk.Label(wrap, text="이 기기의 모든 하이브리드 페이지에 적용됩니다.").pack(anchor="w")
-    ttk.Label(wrap, text="표시할 위젯을 선택하고 위에서 아래 순서로 배치하세요.").pack(anchor="w", pady=(1, 10))
+    ttk.Label(wrap, text="위젯은 하나 이상 표시해야 해요. 위·아래 버튼으로 순서를 바꿀 수 있어요.").pack(anchor="w", pady=(1, 10))
     table = ttk.Frame(wrap)
     table.pack(fill="x")
     table.columnconfigure(0, weight=1)
@@ -34,7 +34,11 @@ def choose_hybrid_panel(parent, initial):
             check.grid(row=i, column=0, sticky="w", pady=2)
             up.grid(row=i, column=1, padx=(8, 3))
             down.grid(row=i, column=2)
-            check.state(["disabled" if visible == 1 and enabled[w].get() else "!disabled"])
+            on = enabled[w].get()
+            locked = on and visible == 1
+            state_text = "표시 (필수)" if locked else "표시" if on else "숨김"
+            check.configure(text=f"{NAMES[w]}  ·  {state_text}")
+            check.state(["disabled" if locked else "!disabled"])
             up.state(["disabled" if i == 0 else "!disabled"])
             down.state(["disabled" if i == len(order)-1 else "!disabled"])
 
@@ -46,7 +50,7 @@ def choose_hybrid_panel(parent, initial):
             rows[w][0].focus_set()
 
     for w in order:
-        rows[w] = (ttk.Checkbutton(table, text=NAMES[w], variable=enabled[w], command=rearrange),
+        rows[w] = (ttk.Checkbutton(table, variable=enabled[w], command=rearrange),
                    ttk.Button(table, text="위로", command=lambda w=w: move(w, -1)),
                    ttk.Button(table, text="아래로", command=lambda w=w: move(w, 1)))
     rearrange()

@@ -89,6 +89,49 @@ def _rounded_button_style(root, fill, fg, edge, font, padding):
     cache[key]=name
     return name
 
+def _checkbox_marker(state, pixels):
+    """Theme-independent outline, solid tick, mixed mark and muted disabled states."""
+    checked, disabled = state
+    icon = Image.new("RGBA", (88, 72))  # extra transparent space before the label
+    pen = ImageDraw.Draw(icon)
+    fill = ("#648a81" if disabled else ACCENT) if checked else BG
+    edge = "#648a81" if disabled else ACCENT if checked else MUTED
+    pen.rounded_rectangle((4, 4, 67, 67), radius=12, outline=edge, fill=fill, width=7)
+    if checked == "mixed":
+        pen.line([(17, 36), (54, 36)], fill=BG, width=9)
+    elif checked:
+        pen.line([(16, 36), (30, 49), (56, 21)], fill=BG, width=9, joint="curve")
+    return icon.resize((round(pixels * 22 / 18), pixels), Image.Resampling.LANCZOS)
+
+
+def _install_checkbox_style(root, st):
+    pixels = max(16, round(root.winfo_fpixels("14p")))
+    states = [(False, False), (True, True), ("mixed", True), (False, True),
+              (True, False), ("mixed", False)]
+    images = [ImageTk.PhotoImage(_checkbox_marker(state, pixels), master=root)
+              for state in states]
+    root._deskpanel_images.extend(images)
+    indicator = "DeskPanel.Checkbutton.indicator"
+    st.element_create(indicator, "image", images[0],
+                      ("disabled", "alternate", images[2]),
+                      ("disabled", "selected", images[1]),
+                      ("disabled", images[3]),
+                      ("alternate", images[5]),
+                      ("selected", images[4]), sticky="")
+    # Keep native TCheckbutton class bindings and variable semantics. The
+    # keyboard focus rectangle surrounds both the custom marker and its label.
+    st.layout("TCheckbutton", [
+        ("Checkbutton.padding", {"sticky":"nsew", "children":[
+            ("Checkbutton.focus", {"sticky":"nsew", "children":[
+                (indicator, {"side":"left", "sticky":""}),
+                ("Checkbutton.label", {"side":"left", "sticky":"w"})]})]})])
+    for name, background in (("TCheckbutton", BG), ("Panel.TCheckbutton", PANEL)):
+        st.configure(name, background=background, foreground=TEXT, padding=(4, 3),
+                     focuscolor=ACCENT, focusthickness=2)
+        st.map(name, background=[("active", background)],
+               foreground=[("disabled", MUTED), ("selected", TEXT), ("!selected", MUTED)])
+
+
 def _install_rounded_styles(root,st):
     root._deskpanel_images=[];root._deskpanel_button_styles={}
     for name,fill,fg,edge,font in (("TButton",FIELD,TEXT,EDGE,(FONT,10)),("Accent.TButton",ACCENT,BG,ACCENT,(FONT,10,"bold"))):
@@ -230,12 +273,11 @@ def configure_theme(parent):
     st.configure("TEntry",fieldbackground=FIELD,foreground=TEXT,insertcolor=TEXT,selectbackground="#31564e",selectforeground=TEXT,padding=3)
     st.configure("TCombobox",fieldbackground=FIELD,background=FIELD,foreground=TEXT,arrowcolor=MUTED,selectbackground="#31564e",selectforeground=TEXT,padding=(7,4),bordercolor=EDGE,lightcolor=EDGE,darkcolor=EDGE,arrowsize=13,relief="flat")
     st.map("TCombobox",fieldbackground=[("readonly",FIELD),("disabled",PANEL)],foreground=[("readonly",TEXT),("disabled","#72878c")],selectbackground=[("readonly",FIELD)],selectforeground=[("readonly",TEXT)],bordercolor=[("focus",ACCENT),("active","#59767c")],background=[("disabled",PANEL),("active","#29484b")],arrowcolor=[("disabled","#72878c"),("active",ACCENT)])
-    st.configure("TCheckbutton",background=BG,foreground=TEXT,indicatorbackground=FIELD)
     st.configure("TRadiobutton",background=BG,foreground=TEXT,indicatorbackground=FIELD)
-    st.map("TCheckbutton",background=[("active",BG)],foreground=[("active",TEXT)])
     st.map("TRadiobutton",background=[("active",BG)],foreground=[("active",TEXT)])
     st.configure("TScrollbar",background=FIELD,arrowcolor=MUTED,gripcount=0)
     _install_rounded_styles(root,st)
+    _install_checkbox_style(root,st)
     for key,value in (("background",FIELD),("foreground",TEXT),("selectBackground","#31564e"),("selectForeground",TEXT),("font",(FONT,10))):
         root.option_add("*TCombobox*Listbox."+key,value)
 

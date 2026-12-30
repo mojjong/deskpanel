@@ -232,7 +232,11 @@ if os.name=="nt":
             assert layouts.get(did)["layout"]["pages"][0]["hybrid"][0]["icon_scale"]=="small"
             b("동작").invoke();root.update()
             auto=next(w for w in children(outer) if isinstance(w,ttk.Checkbutton) and w.cget("text")=="자동 프로필 전환")
-            auto.invoke();b("저장 및 동기화").invoke();root.update()
+            assert auto.instate(["selected"])
+            auto.focus_force();root.update()
+            auto.event_generate("<KeyPress-space>");auto.event_generate("<KeyRelease-space>")
+            assert not auto.instate(["selected"])
+            b("저장 및 동기화").invoke();root.update()
             assert layouts.get(did)["layout"]["auto_profile"] is False
             auto.invoke();b("저장 및 동기화").invoke();root.update()
             assert layouts.get(did)["layout"]["auto_profile"] is True
@@ -245,7 +249,12 @@ if os.name=="nt":
                 try:
                     assert win is not None
                     next(w for w in children(win) if isinstance(w,ttk.Radiobutton) and w.cget("text")=="수동 지정").invoke()
-                    next(w for w in children(win) if isinstance(w,ttk.Checkbutton) and w.cget("text")=="ALT").invoke()
+                    checks={w.cget("text"):w for w in children(win) if isinstance(w,ttk.Checkbutton)}
+                    assert set(checks)=={"CTRL","ALT","SHIFT"}
+                    for key in ("CTRL","ALT","SHIFT"):
+                        check=checks[key];assert not check.instate(["selected"])
+                        check.invoke();assert check.instate(["selected"])
+                        if key!="ALT":check.invoke();assert not check.instate(["selected"])
                     combo=next(w for w in children(win) if isinstance(w,ttk.Combobox));combo.set("1");combo.event_generate("<<ComboboxSelected>>")
                     next(w for w in children(win) if isinstance(w,ttk.Button) and w.cget("text")=="등록").invoke()
                 except BaseException as exc:
@@ -397,14 +406,26 @@ if os.name=="nt":
                 calls.append(True)
                 return [{"id":did,"name":"test","live":True}]
             noop=lambda:None
+            toggled=[]
             image=tk.PhotoImage(master=root,width=16,height=16)
             update=build_dashboard(root,"test",image,show_pair=noop,check_update=noop,
-                toggle_auto=noop,toggle_startup=noop,setup_permission=noop,setup_driver=noop,
-                remove_permission=noop,show_logs=noop,show_control=noop,quit_agent=noop,hide=noop,
-                can_update=True,can_startup=True,layouts=layouts,control=control,devices=devices)
+                toggle_auto=lambda:toggled.append("auto"),toggle_startup=lambda:toggled.append("startup"),
+                setup_permission=noop,setup_driver=noop,remove_permission=noop,show_logs=noop,show_control=noop,
+                quit_agent=noop,hide=noop,can_update=True,can_startup=False,layouts=layouts,control=control,devices=devices)
             root.update()
             def find(text,kind):
                 return next(w for w in children(root) if isinstance(w,kind) and w.cget("text")==text)
+            auto=find("자동 업데이트",ttk.Checkbutton)
+            startup=find("Windows 자동 실행",ttk.Checkbutton)
+            assert auto.cget("style")==startup.cget("style")=="Panel.TCheckbutton"
+            update({},connection="test",paired=1,auto=True,startup=True,sensor="test",busy=False)
+            root.update()
+            assert auto.instate(["selected"]) and startup.instate(["selected","disabled"])
+            auto.focus_force();root.update()
+            auto.event_generate("<KeyPress-space>");auto.event_generate("<KeyRelease-space>")
+            startup.invoke()
+            assert not auto.instate(["selected"]) and startup.instate(["selected","disabled"])
+            assert toggled==["auto"],toggled
             dashboard=find("메인보드",tk.Label)
             heading=find("기기별 버튼 편집",tk.Label)
             editor=heading.master.master

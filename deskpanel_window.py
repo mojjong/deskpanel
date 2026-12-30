@@ -209,9 +209,8 @@ def build_dashboard(root, version, image, *, show_pair, check_update, toggle_aut
     label(right,"설정",13,bold=True).pack(anchor="w",padx=13,pady=(12,6))
     av=tk.BooleanVar(root); sv=tk.BooleanVar(root)
     def checkbox(text,var,command,enabled):
-        return tk.Checkbutton(right,text=text,variable=var,command=command,state="normal" if enabled else "disabled",
-                              bg=PANEL,fg=TEXT,selectcolor="#233d43",activebackground=PANEL,activeforeground=ACCENT,
-                              disabledforeground=MUTED,font=(FONT,10),anchor="w",highlightthickness=0)
+        return ttk.Checkbutton(right,text=text,variable=var,command=command,
+                               state="normal" if enabled else "disabled",style="Panel.TCheckbutton")
     checkbox("자동 업데이트",av,toggle_auto,can_update).pack(fill="x",padx=9,pady=2)
     checkbox("Windows 자동 실행",sv,toggle_startup,can_startup).pack(fill="x",padx=9,pady=2)
     button(right,"업데이트 확인",check_update,enabled=can_update).pack(fill="x",padx=13,pady=(10,5))

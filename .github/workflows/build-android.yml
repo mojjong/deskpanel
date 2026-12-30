@@ -36,6 +36,10 @@ jobs:
         run: python tests/test_page_swipe.py
       - name: Check Hybrid widget layouts and pointer gestures
         run: python tests/test_hybrid_pad_ui.py
+      - name: Check delayed touchpad session and route recovery
+        run: python tests/test_pointer_connection.py
+      - name: Check accessible high contrast settings checkboxes
+        run: python tests/test_checkbox_ui.py
       - name: Check live connection recovery
         run: python tests/test_connection_resilience.py
       - name: Check USB route discovery and pairing proof

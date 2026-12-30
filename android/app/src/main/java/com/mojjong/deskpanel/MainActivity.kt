@@ -152,10 +152,22 @@ class MainActivity : Activity() {
     private var pointerGeneration = 0L
     private var pointerLease = ""
     private var pointerCall: okhttp3.Call? = null
-    private fun invalidatePointer() = synchronized(pointerLock) {
-        pointerGeneration++
-        pointerLease = ""
-        pointerCall?.cancel()
+    private fun invalidatePointer() {
+        val generation = synchronized(pointerLock) {
+            pointerGeneration++
+            pointerLease = ""
+            pointerCall?.cancel()
+            pointerGeneration
+        }
+        // Same-address recovery and lifecycle changes invalidate the native
+        // lease even when the visible PC/route key does not change. Tell JS
+        // promptly so it never deliberately sends the next touch on that lease.
+        if (::web.isInitialized && pageReady) runOnUiThread {
+            if (pageReady && !isFinishing && !isDestroyed &&
+                synchronized(pointerLock) { pointerGeneration == generation }) {
+                web.evaluateJavascript("window.deskpanelPointerInvalidated && window.deskpanelPointerInvalidated()", null)
+            }
+        }
     }
     private val controlBusy = java.util.concurrent.atomic.AtomicBoolean(false)
     private val http = OkHttpClient.Builder()
@@ -308,7 +320,10 @@ class MainActivity : Activity() {
                     val call = http.newCall(req)
                     call.timeout().timeout(if (op == "open") 1500L else 650L, TimeUnit.MILLISECONDS)
                     val valid = synchronized(pointerLock) {
-                        if (same() && android.os.SystemClock.elapsedRealtime() - started <= 250) {
+                        // Opening a lease does not inject input. Allow the worker a brief
+                        // scheduling delay for the handshake; real events retain the 250ms age cap.
+                        val queueAgeLimit = if (op == "open") 750L else 250L
+                        if (same() && android.os.SystemClock.elapsedRealtime() - started <= queueAgeLimit) {
                             pointerCall = call; true
                         } else false
                     }

@@ -347,7 +347,6 @@ input{font:inherit}
 .drawer .mini-btn:hover,.drawer .drawer-close:hover,.drawer .act-btn:hover{background:#29484b;border-color:#59767c}
 .drawer button:focus-visible,.dp-select-options button:focus-visible{outline:2px solid #92dec8;outline-offset:1px}
 .drawer button:disabled{opacity:.5;cursor:default}
-.drawer .set-row input[type="checkbox"]{accent-color:#92dec8}
 .dp-select{position:relative;min-width:108px;max-width:55%;flex:none}
 .dp-select-source{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
 .dp-select-toggle{width:100%;padding:7px 11px;display:flex;align-items:center;justify-content:space-between;gap:9px;border:1px solid #38535c;border-radius:8px;background:#20343a;color:#eaf6f4;white-space:nowrap}
@@ -432,8 +431,21 @@ input{font:inherit}
 }
 .set-row:first-of-type{border-top:0; padding-top:0}
 .set-row .lbl small{display:block; font-size:10.5px; color:#7f8c80; margin-top:1px; letter-spacing:0}
-.set-row input[type="checkbox"]{
-  width:18px; height:18px; flex:none; accent-color:#a6f26a; cursor:pointer;
+/* Native checkbox semantics + the same high-contrast marker as Studio. */
+.drawer input[type="checkbox"]{
+  -webkit-appearance:none; appearance:none; box-sizing:border-box;
+  width:22px; height:22px; margin:0; flex:none; cursor:pointer;
+  border:2px solid #9eb7ba; border-radius:5px; background:#101c21;
+}
+.drawer input[type="checkbox"]:checked{
+  background:#92dec8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='m3.5 9 3.5 3.5 7.5-8' stroke='%23101c21' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100% no-repeat;
+  border-color:#92dec8;
+}
+.drawer input[type="checkbox"]:focus-visible{outline:2px solid #92dec8;outline-offset:3px}
+.drawer input[type="checkbox"]:disabled{border-color:#648a81;cursor:default}
+.drawer input[type="checkbox"]:checked:disabled{background-color:#648a81}
+@media (forced-colors:active){
+  .drawer input[type="checkbox"]{-webkit-appearance:auto;appearance:auto;accent-color:auto}
 }
 .mini-btn{
   padding:5px 10px; border-radius:7px; border:1px solid rgba(255,255,255,.14);
@@ -1349,11 +1361,11 @@ body.native-app .screen>.live[data-view=pet][data-panel=pc] #nativeWeather stron
           </div>
           <div class="fx-toggles">
             <div class="fx-toggle-row">
-              <span class="fx-lbl"><input type="checkbox" id="chkFxBusy"><span>고부하 (BUSY)</span></span>
+              <label class="fx-lbl"><input type="checkbox" id="chkFxBusy"><span>고부하 (BUSY)</span></label>
               <input type="color" id="colFxBusy" value="#ffc36a" aria-label="고부하 테두리 색">
             </div>
             <div class="fx-toggle-row">
-              <span class="fx-lbl"><input type="checkbox" id="chkFxHot"><span>발열 (HOT)</span></span>
+              <label class="fx-lbl"><input type="checkbox" id="chkFxHot"><span>발열 (HOT)</span></label>
               <input type="color" id="colFxHot" value="#ff5a4a" aria-label="발열 테두리 색">
             </div>
           </div>
@@ -4934,24 +4946,51 @@ SOFTWARE.
   // Mouse events do not use the deck's command queue: at most one packet is in flight.
   // They expire, are never retried, and contain no key, action ID or button-down state.
   var padController=null,padGrantedKey='';
+  window.deskpanelPointerInvalidated=function(){if(padController)padController.reset();};
   function installHybridPad(){
     var surface=byId('padSurface'),hint=byId('padHint');
     var points=new Map(),gesture=null,lease=null,epoch=0,queue=[],timer=0,busy=false,frame=0;
     var current='',styleKey='',nextOpen=0,lastSend=-Infinity,lastClick=-Infinity;
-    function context(){
+    var openIssue='',openRoundTrip=null,MAX_OPEN_MS=2400;
+    function gate(){
       var p=deckData.hybrid_panel;
-      if(deckData.view!=='hybrid'||!p||p.hidden.includes('touchpad')||document.hidden||!el.drawer.hidden||
-         S.pc.source!=='live'||!PC.polling||PC.state==='offline'||PC.failures||!PC.lastFresh||
-         performance.now()-PC.lastFresh>3500||!PC.session||!deckRemote.allowed||deckRemote.pointer_v!==1||
-         !layoutMeta.device||layoutMeta.device!==deckRemote.device||padGrantedKey!==layoutConnectionKey())return '';
-      return [padGrantedKey,PC.gen,PC.session,layoutMeta.device,JSON.stringify(p)].join('|');
+      if(deckData.view!=='hybrid'||!p||p.hidden.includes('touchpad')||document.hidden||!el.drawer.hidden)return 'inactive';
+      if(S.pc.source!=='live')return 'preview';
+      if(!deckRemote.allowed)return 'approval';
+      if(deckRemote.pointer_v!==1)return 'unsupported';
+      if(padGrantedKey!==layoutConnectionKey())return 'route';
+      if(!layoutMeta.device||layoutMeta.device!==deckRemote.device)return 'layout';
+      if(!PC.polling||PC.state==='offline'||PC.failures||!PC.lastFresh||
+         performance.now()-PC.lastFresh>3500||!PC.session)return 'metrics';
+      return 'ready';
+    }
+    function context(){
+      if(gate()!=='ready')return '';
+      return [padGrantedKey,PC.gen,PC.session,layoutMeta.device,JSON.stringify(deckData.hybrid_panel)].join('|');
     }
     function indicators(){
-      var enabled=!!lease&&current===context(),txt=enabled?(gesturesSupported()?'한/두/세 손가락 탭: 좌/우/가운데 클릭\n두 손가락: 스크롤 · 핀치 확대/축소\n세 손가락: 앱/작업 보기 · 네 손가락: 데스크톱':'한 손가락 탭: 좌클릭 · 두 손가락 탭: 우클릭\n한 손가락 이동 · 두 손가락 스크롤'):
-        S.pc.source!=='live'?'미리보기 · 입력 안 함':!deckRemote.allowed?'PC에서 제어 승인 필요':
-        deckRemote.pointer_v!==1?'PC 터치패드 지원 확인':'PC 연결 대기';
+      var why=gate(),enabled=!!lease&&why==='ready'&&current===context();
+      var labels={inactive:'PC 터치패드 대기',preview:'미리보기 · 입력 안 함',approval:'PC에서 제어 승인 필요',
+        unsupported:'PC 터치패드 지원 확인',route:'PC 제어 경로 확인 중',layout:'기기 설정 동기화 대기',metrics:'PC 측정 연결 확인 중'};
+      var txt=enabled?(gesturesSupported()?'한/두/세 손가락 탭: 좌/우/가운데 클릭\n두 손가락: 스크롤 · 핀치 확대/축소\n세 손가락: 앱/작업 보기 · 네 손가락: 데스크톱':'한 손가락 탭: 좌클릭 · 두 손가락 탭: 우클릭\n한 손가락 이동 · 두 손가락 스크롤'):
+        (labels[why]||openIssue||'PC 터치패드 연결 중');
       if(hint.textContent!==txt)hint.textContent=txt;
       surface.setAttribute('aria-disabled',String(!enabled));
+      var diagnostic=byId('padDiagnostics');
+      // Opening Settings intentionally stops input. Preserve the diagnostic
+      // from just before that pause so users can inspect the wait reason.
+      if(diagnostic&&why!=='inactive'){
+        var status='최근 터치패드: '+(enabled?'연결됨':txt)+(openRoundTrip===null?'':' · 연결 응답 '+openRoundTrip+'ms');
+        if(diagnostic.textContent!==status)diagnostic.textContent=status;
+      }
+    }
+    function issueFor(result){
+      if(!result)return '터치패드 응답 지연 · 다시 연결 중';
+      if(result.code===401)return 'PC 인증 확인 중';
+      if(result.code===403)return 'PC에서 제어 승인 필요';
+      if(result.code===429)return 'PC 제어 처리 중 · 다시 연결 중';
+      if(result.code===409)return 'PC 연결 변경 · 다시 확인 중';
+      return '터치패드 세션 연결 실패 · 다시 연결 중';
     }
     function drop(){
       ++epoch;queue=[];clearTimeout(timer);timer=0;gesture=null;cancelSample();
@@ -4975,13 +5014,28 @@ SOFTWARE.
       var k=context();if(k!==current){drop();current=k;}
       indicators();
       if(!current||lease||busy||performance.now()<nextOpen)return;
-      var guard=epoch,t0=performance.now();busy=true;nextOpen=t0+4000;
+      var guard=epoch,t0=performance.now();busy=true;nextOpen=t0+2500;
       deckRequest({pointer:'open',device:layoutMeta.device,pc_session:PC.session}).then(function(res){
-        if(guard!==epoch||k!==context()||performance.now()-t0>400)return;
-        var d=res.data;if(res.code===200&&d&&/^[0-9a-f]{32}$/.test(d.session)&&Number.isSafeInteger(d.server_ms)){
-          lease={id:d.session,start:t0,server:d.server_ms,seq:0};nextOpen=0;
+        if(guard!==epoch||k!==context())return;
+        var received=performance.now(),rtt=received-t0;
+        openRoundTrip=Math.round(rtt);
+        var d=res.data;
+        // Native allows 1500ms for an open (a handshake, not an input event).
+        // Do not discard otherwise valid approved sessions at 400ms.
+        // Anchor to receipt with half-RTT clock compensation. The original
+        // request-start anchor overestimated time on slower outbound hops.
+        // The server rejects stale events and deadlines >900ms in its future.
+        if(res.code===200&&d&&/^[0-9a-f]{32}$/.test(d.session)&&Number.isSafeInteger(d.server_ms)&&d.server_ms>=0&&rtt<=MAX_OPEN_MS){
+          lease={id:d.session,start:received,server:d.server_ms,margin:450+rtt/2,seq:0};
+          openIssue='';nextOpen=0;
+        }else{
+          openIssue=res.code===200?'터치패드 응답 지연 · 다시 연결 중':issueFor(res);
+          if(res.code===403)deckRemote.allowed=false;
+          nextOpen=received+(res.code===429?800:1200);
         }
-      }).catch(function(){}).then(function(){busy=false;indicators();});
+      }).catch(function(){
+        if(guard===epoch&&k===context())openIssue=issueFor(null);
+      }).then(function(){busy=false;indicators();});
     }
     function ready(){if(current&&current!==context())reset();return !!lease&&!!current;}
     function flush(){
@@ -4993,12 +5047,15 @@ SOFTWARE.
       var item=queue[0],wait=Math.max(lastSend+32,item.op.pointer==='click'?lastClick+110:0)-now;
       if(wait>0){timer=setTimeout(flush,Math.ceil(wait));return;}
       queue.shift();var guard=epoch,l=lease;lastSend=now;if(item.op.pointer==='click')lastClick=now;
-      var payload=Object.assign({},item.op,{session:l.id,seq:++l.seq,deadline_ms:Math.floor(l.server+now-l.start+450)});
+      var payload=Object.assign({},item.op,{session:l.id,seq:++l.seq,deadline_ms:Math.floor(l.server+now-l.start+l.margin)});
       busy=true;
       deckRequest(payload).then(function(res){
         if(guard!==epoch)return;
-        if(res.code!==200&&res.code!==429&&!(res.code===409&&res.data&&res.data.error==='modifier_active')){reset();nextOpen=performance.now()+1200;}
-      }).catch(function(){if(guard===epoch){reset();nextOpen=performance.now()+1200;}})
+        if(res.code!==200&&res.code!==429&&!(res.code===409&&res.data&&res.data.error==='modifier_active')){
+          openIssue=issueFor(res);if(res.code===403)deckRemote.allowed=false;
+          reset();nextOpen=performance.now()+1200;
+        }
+      }).catch(function(){if(guard===epoch){openIssue=issueFor(null);reset();nextOpen=performance.now()+1200;}})
         .then(function(){busy=false;flush();});
     }
     function offer(op){
@@ -5126,6 +5183,7 @@ SOFTWARE.
     diagnostics.appendChild(node('summary','','진단 정보'));
     var pcDiagnostics=node('div','','');pcDiagnostics.id='pcDiagnostics';diagnostics.appendChild(pcDiagnostics);
     var deckDiagnostics=node('div','','');deckDiagnostics.id='deckDiagnostics';diagnostics.appendChild(deckDiagnostics);
+    var padDiagnostics=node('div','','터치패드: 활성화 후 상태 확인');padDiagnostics.id='padDiagnostics';diagnostics.appendChild(padDiagnostics);
     document.getElementById('pcCard').appendChild(diagnostics);
     var head=node('nav','mode-head'),brand=node('span','mode-brand','DESKPANEL'),tabs=node('div','mode-tabs'),side=node('span','mode-side');
     [['pet','펫'],['hybrid','하이브리드'],['control','컨트롤']].forEach(function(a){var b=button(a[1],function(){setView(a[0]);});b.dataset.viewChoice=a[0];tabs.appendChild(b);});

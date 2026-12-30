@@ -4951,7 +4951,7 @@ SOFTWARE.
     var surface=byId('padSurface'),hint=byId('padHint');
     var points=new Map(),gesture=null,lease=null,epoch=0,queue=[],timer=0,busy=false,frame=0;
     var current='',styleKey='',nextOpen=0,lastSend=-Infinity,lastClick=-Infinity;
-    var openIssue='',openRoundTrip=null,MAX_OPEN_MS=2400;
+    var openIssue='',openRoundTrip=null,clockRoundTrip=null,lastFailure='',MAX_OPEN_MS=2400,CLOCK_CHECK_MS=600,MAX_CLOCK_MS=800;
     function gate(){
       var p=deckData.hybrid_panel;
       if(deckData.view!=='hybrid'||!p||p.hidden.includes('touchpad')||document.hidden||!el.drawer.hidden)return 'inactive';
@@ -4969,7 +4969,7 @@ SOFTWARE.
       return [padGrantedKey,PC.gen,PC.session,layoutMeta.device,JSON.stringify(deckData.hybrid_panel)].join('|');
     }
     function indicators(){
-      var why=gate(),enabled=!!lease&&why==='ready'&&current===context();
+      var why=gate(),enabled=!!lease&&!lease.calibrating&&why==='ready'&&current===context();
       var labels={inactive:'PC 터치패드 대기',preview:'미리보기 · 입력 안 함',approval:'PC에서 제어 승인 필요',
         unsupported:'PC 터치패드 지원 확인',route:'PC 제어 경로 확인 중',layout:'기기 설정 동기화 대기',metrics:'PC 측정 연결 확인 중'};
       var txt=enabled?(gesturesSupported()?'한/두/세 손가락 탭: 좌/우/가운데 클릭\n두 손가락: 스크롤 · 핀치 확대/축소\n세 손가락: 앱/작업 보기 · 네 손가락: 데스크톱':'한 손가락 탭: 좌클릭 · 두 손가락 탭: 우클릭\n한 손가락 이동 · 두 손가락 스크롤'):
@@ -4980,27 +4980,62 @@ SOFTWARE.
       // Opening Settings intentionally stops input. Preserve the diagnostic
       // from just before that pause so users can inspect the wait reason.
       if(diagnostic&&why!=='inactive'){
-        var status='최근 터치패드: '+(enabled?'연결됨':txt)+(openRoundTrip===null?'':' · 연결 응답 '+openRoundTrip+'ms');
+        var status='최근 터치패드: '+(enabled?'연결됨':txt)+(openRoundTrip===null?'':' · 연결 응답 '+openRoundTrip+'ms')+(clockRoundTrip===null?'':' · 시간 보정 '+clockRoundTrip+'ms')+(lastFailure?' · 최근 오류 '+lastFailure:'');
         if(diagnostic.textContent!==status)diagnostic.textContent=status;
       }
     }
-    function issueFor(result){
-      if(!result)return '터치패드 응답 지연 · 다시 연결 중';
-      if(result.code===401)return 'PC 인증 확인 중';
-      if(result.code===403)return 'PC에서 제어 승인 필요';
-      if(result.code===429)return 'PC 제어 처리 중 · 다시 연결 중';
-      if(result.code===409)return 'PC 연결 변경 · 다시 확인 중';
-      return '터치패드 세션 연결 실패 · 다시 연결 중';
+    function issueFor(result,phase){
+      var code=result&&result.code,err=result&&result.data&&result.data.error;
+      var known=['pc_timeout','pc_dns','pc_route','pc_connection_refused','pc_tls','pc_eof','pc_protocol','pc_reset','pc_io','pc_response','pc_internal','route_unavailable','control_failed','redirect_blocked','invalid_pointer','invalid_request','input_not_delivered','stale_pointer','pointer_session_changed','connection_changed','control_not_approved','unauthorized','not_paired','busy'];
+      lastFailure=phase+' '+(Number.isInteger(code)?'HTTP '+code:'응답 없음')+(known.includes(err)?' / '+err:'');
+      if(!result||err==='pc_timeout')return phase==='입력'?'입력 응답 지연 · 다시 연결 중':'터치패드 응답 지연 · 다시 연결 중';
+      if(err==='input_not_delivered')return 'PC 입력 실행 실패 · Windows 화면 확인';
+      if(code===401)return 'PC 인증 확인 중';
+      if(code===403)return 'PC에서 제어 승인 필요';
+      if(code===429)return 'PC 제어 처리 중 · 다시 연결 중';
+      if(code===409)return 'PC 연결 변경 · 다시 확인 중';
+      return phase==='입력'?'터치패드 입력 전송 실패 · 다시 연결 중':'터치패드 세션 연결 실패 · 다시 연결 중';
     }
-    function drop(){
-      ++epoch;queue=[];clearTimeout(timer);timer=0;gesture=null;cancelSample();
+    function discardTouches(){
+      queue=[];clearTimeout(timer);timer=0;gesture=null;cancelSample();
       var ids=Array.from(points.keys());points.clear();
       ids.forEach(function(id){if(surface.hasPointerCapture(id))surface.releasePointerCapture(id);});
-      current='';lease=null;
+    }
+    function drop(){
+      ++epoch;discardTouches();current='';lease=null;
     }
     function reset(){
       // A new open replaces the old lease. Never send a close to a different PC.
       drop();nextOpen=performance.now()+180;indicators();
+    }
+    function goodClock(d){
+      return d&&Number.isSafeInteger(d.server_ms)&&d.server_ms>=0;
+    }
+    function recalibrate(l,k,guard){
+      // The rejected input and any queued movement are discarded. While the
+      // authenticated effect-free clock request is in flight, the pad is disabled.
+      discardTouches();l.calibrating=true;openIssue='터치패드 시간 확인 중';indicators();
+      var t0=performance.now();
+      return deckRequest({pointer:'clock',session:l.id}).then(function(res){
+        if(guard!==epoch||k!==context()||l!==lease){
+          if(l===lease){drop();nextOpen=performance.now()+180;}
+          return;
+        }
+        var received=performance.now(),rtt=received-t0;clockRoundTrip=Math.round(rtt);
+        if(res.code===200&&goodClock(res.data)&&rtt<=MAX_CLOCK_MS){
+          l.start=received;l.server=res.data.server_ms;l.margin=450+rtt/2;l.calibrating=false;
+          openIssue='';nextOpen=0;
+        }else{
+          openIssue=res.code===200?'터치패드 응답 지연 · 연결 확인':issueFor(res,'시간 보정');
+          if(res.code===403)deckRemote.allowed=false;
+          lease=null;nextOpen=received+1200;
+        }
+      }).catch(function(){
+        if(l===lease){
+          if(guard===epoch&&k===context()){openIssue=issueFor(null,'시간 보정');lease=null;nextOpen=performance.now()+1200;}
+          else{drop();nextOpen=performance.now()+180;}
+        }
+      });
     }
     function update(){
       var p=deckData.hybrid_panel,key=JSON.stringify(p);
@@ -5025,19 +5060,22 @@ SOFTWARE.
         // Anchor to receipt with half-RTT clock compensation. The original
         // request-start anchor overestimated time on slower outbound hops.
         // The server rejects stale events and deadlines >900ms in its future.
-        if(res.code===200&&d&&/^[0-9a-f]{32}$/.test(d.session)&&Number.isSafeInteger(d.server_ms)&&d.server_ms>=0&&rtt<=MAX_OPEN_MS){
-          lease={id:d.session,start:received,server:d.server_ms,margin:450+rtt/2,seq:0};
-          openIssue='';nextOpen=0;
+        if(res.code===200&&d&&/^[0-9a-f]{32}$/.test(d.session)&&goodClock(d)&&rtt<=MAX_OPEN_MS){
+          lease={id:d.session,start:received,server:d.server_ms,margin:450+rtt/2,seq:0,calibrating:false};
+          openIssue='';nextOpen=0;clockRoundTrip=null;
+          // A slow open (including native bridge/executor delay) may produce a
+          // biased clock estimate. Verify the live clock before enabling input.
+          if(deckRemote.pointer_clock_v===1&&rtt>CLOCK_CHECK_MS)return recalibrate(lease,k,guard);
         }else{
-          openIssue=res.code===200?'터치패드 응답 지연 · 다시 연결 중':issueFor(res);
+          openIssue=res.code===200?'터치패드 응답 지연 · 다시 연결 중':issueFor(res,'세션 열기');
           if(res.code===403)deckRemote.allowed=false;
           nextOpen=received+(res.code===429?800:1200);
         }
       }).catch(function(){
-        if(guard===epoch&&k===context())openIssue=issueFor(null);
+        if(guard===epoch&&k===context())openIssue=issueFor(null,'세션 열기');
       }).then(function(){busy=false;indicators();});
     }
-    function ready(){if(current&&current!==context())reset();return !!lease&&!!current;}
+    function ready(){if(current&&current!==context())reset();return !!lease&&!lease.calibrating&&!!current;}
     function flush(){
       clearTimeout(timer);timer=0;
       if(!ready()||busy)return;
@@ -5050,13 +5088,17 @@ SOFTWARE.
       var payload=Object.assign({},item.op,{session:l.id,seq:++l.seq,deadline_ms:Math.floor(l.server+now-l.start+l.margin)});
       busy=true;
       deckRequest(payload).then(function(res){
-        if(guard!==epoch)return;
+        if(guard!==epoch||l!==lease||current!==context())return;
+        if(res.code===409&&res.data&&res.data.error==='stale_pointer'&&res.data.clock===true&&deckRemote.pointer_clock_v===1){
+          issueFor(res,'입력');
+          return recalibrate(l,current,guard);
+        }
         if(res.code!==200&&res.code!==429&&!(res.code===409&&res.data&&res.data.error==='modifier_active')){
-          openIssue=issueFor(res);if(res.code===403)deckRemote.allowed=false;
+          openIssue=issueFor(res,'입력');if(res.code===403)deckRemote.allowed=false;
           reset();nextOpen=performance.now()+1200;
         }
-      }).catch(function(){if(guard===epoch){openIssue=issueFor(null);reset();nextOpen=performance.now()+1200;}})
-        .then(function(){busy=false;flush();});
+      }).catch(function(){if(guard===epoch){openIssue=issueFor(null,'입력');reset();nextOpen=performance.now()+1200;}})
+        .then(function(){busy=false;indicators();flush();});
     }
     function offer(op){
       if(!ready())return;

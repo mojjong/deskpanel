@@ -187,7 +187,7 @@ class PointerSessions:
             session = secrets.token_hex(16)
             self.sessions[device_id] = (session, 0)
             return 200, {"ok": True, "session": session, "server_ms": now_ms}
-        if op not in ("move", "scroll", "click", "zoom", "gesture", "close"):
+        if op not in ("move", "scroll", "click", "zoom", "gesture", "clock", "close"):
             return 400, {"error": "invalid_pointer"}
         session = body.get("session")
         if not isinstance(session, str) or not re.fullmatch("[0-9a-f]{32}", session):
@@ -195,9 +195,12 @@ class PointerSessions:
         lease = self.sessions.get(device_id)
         if not lease or lease[0] != session:
             return 409, {"error": "pointer_session_changed"}
-        if op == "close":
+        if op in ("clock", "close"):
             if set(body) != {"pointer", "session"}:
                 return 400, {"error": "invalid_pointer"}
+            if op == "clock":
+                # Calibration is an authorized, effect-free query for this lease.
+                return 200, {"ok": True, "server_ms": now_ms}
             del self.sessions[device_id]
             return 200, {"ok": True}
         seq, deadline = body.get("seq"), body.get("deadline_ms")
@@ -207,10 +210,14 @@ class PointerSessions:
             events = pointer_events(body)
         except ValueError:
             return 400, {"error": "invalid_pointer"}
-        if seq <= lease[1] or not now_ms <= deadline <= now_ms + 900:
+        if seq <= lease[1]:
             return 409, {"error": "stale_pointer"}
-        # Even a failed/rate-limited event cannot be replayed. Separate mouse and macro budgets.
+        # Consume the sequence even if the clock check fails. A packet rejected
+        # for being too far in the future must not become valid if replayed later.
         self.sessions[device_id] = (session, seq)
+        if not now_ms <= deadline <= now_ms + 900:
+            return 409, {"error": "stale_pointer", "clock": True}
+        # Even a failed/rate-limited event cannot be replayed. Separate mouse and macro budgets.
         budget, interval = ("last_click", 90) if op == "click" else ("last_gesture", 250) if op == "gesture" else ("last_motion", 16)
         last = getattr(self, budget)
         if last is not None and now_ms - last < interval:

@@ -294,7 +294,7 @@ class MainActivity : Activity() {
         val started = android.os.SystemClock.elapsedRealtime()
         val op = json.optString("pointer")
         val changed = """{"error":"pointer_session_changed"}"""
-        if (op !in setOf("open", "close", "move", "scroll", "click", "zoom", "gesture")) {
+        if (op !in setOf("open", "clock", "close", "move", "scroll", "click", "zoom", "gesture")) {
             complete(400, """{"error":"invalid_pointer"}"""); return
         }
         val generation = synchronized(pointerLock) {
@@ -313,16 +313,13 @@ class MainActivity : Activity() {
                 var code = 503
                 var result = """{"error":"control_failed"}"""
                 try {
-                    val req = Request.Builder().url(origin.newBuilder().addPathSegments("api/v1/control").build())
-                        .header("Authorization", "Bearer ${current.token}")
-                        .header("Cache-Control", "no-store")
-                        .post(payload.toRequestBody("application/json".toMediaType())).build()
+                    val req = PointerTransport.request(origin, current.token, payload)
                     val call = http.newCall(req)
-                    call.timeout().timeout(if (op == "open") 1500L else 650L, TimeUnit.MILLISECONDS)
+                    call.timeout().timeout(if (PointerTransport.handshake(op)) 1500L else 650L, TimeUnit.MILLISECONDS)
                     val valid = synchronized(pointerLock) {
                         // Opening a lease does not inject input. Allow the worker a brief
                         // scheduling delay for the handshake; real events retain the 250ms age cap.
-                        val queueAgeLimit = if (op == "open") 750L else 250L
+                        val queueAgeLimit = if (PointerTransport.handshake(op)) 750L else 250L
                         if (same() && android.os.SystemClock.elapsedRealtime() - started <= queueAgeLimit) {
                             pointerCall = call; true
                         } else false
@@ -337,8 +334,10 @@ class MainActivity : Activity() {
                             }
                         }
                     } else { code = 409; result = changed }
-                } catch (_: Exception) {
-                    // There may be an effect if the reply was lost. Never retry.
+                } catch (e: Exception) {
+                    // Expose only the fixed failure class, never an exception message
+                    // (which might contain the URL or other details). No input retry.
+                    result = JSONObject().put("error", MetricsFailure.code(e)).toString()
                 } finally {
                     synchronized(pointerLock) {
                         pointerCall = null

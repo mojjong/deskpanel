@@ -13,11 +13,11 @@ ROOT=Path(__file__).resolve().parents[1]
 SLOW_BRIDGE=r"""
 window.__openLag=650;window.__openCode=200;window.__generation=0;
 window.__pointerLog=[];window.__packets=[];window.__normal=0;window.__approved=true;
-window.__serverOffset=150000;window.__lastOpenRtt=null;
+window.__serverOffset=150000;window.__lastOpenRtt=null;window.__clockLag=5;window.__forceStale=false;window.__motionError='';
 window.DeskPanelNative.control=(id,raw)=>{
  const p=raw?JSON.parse(raw):null;
  const reply=(code,d,delay=5)=>setTimeout(()=>deskpanelControlResponse(id,code,JSON.stringify(d)),delay);
- if(!p)return reply(200,{allowed:__approved,device:__server.device,pointer_v:1,pointer_gestures_v:1,actions:[]});
+ if(!p)return reply(200,{allowed:__approved,device:__server.device,pointer_v:1,pointer_gestures_v:1,pointer_clock_v:1,actions:[]});
  if(!p.pointer){__normal++;return reply(200,{ok:true});}
  __pointerLog.push(p);
  if(!__approved)return reply(403,{error:'control_not_approved'});
@@ -34,10 +34,16 @@ window.DeskPanelNative.control=(id,raw)=>{
      deskpanelControlResponse(id,200,JSON.stringify({ok:true,session,server_ms}));
    },lag);
  }
+ if(p.pointer==='clock'){
+   if(p.session!==String(__generation).padStart(32,'0'))return reply(409,{error:'pointer_session_changed'});
+   return reply(200,{ok:true,server_ms:Math.floor(__serverOffset+performance.now()+Math.min(__clockLag/2,250))},__clockLag);
+ }
+ if(__motionError)return reply(503,{error:__motionError},20);
+ if(__forceStale){__forceStale=false;return reply(409,{error:'stale_pointer',clock:true},20);}
  const now=Math.floor(__serverOffset+performance.now()+20);
  const fresh=p.session===String(__generation).padStart(32,'0')&&p.deadline_ms>=now&&p.deadline_ms<=now+900;
  if(fresh)__packets.push(p);
- return reply(fresh?200:409,fresh?{ok:true}:{error:'stale_pointer'},20);
+ return reply(fresh?200:409,fresh?{ok:true}:{error:'stale_pointer',clock:true},20);
 };
 """
 
@@ -98,13 +104,41 @@ def main():
         page.evaluate("deskpanel.setSource('live')")
         page.clock.run_for(6500);assert enabled()
         pad.tap();page.clock.run_for(180);assert count()==3
+        # A 1.434s delayed successful open requires a fresh effect-free clock
+        # sample before we enable the pad. Both are valid on the same approved lease.
+        before=count()
+        page.evaluate("__openLag=1434;__clockLag=550;deskpanelPointerInvalidated()")
+        page.clock.run_for(2000);assert not enabled()
+        pad.tap();page.clock.run_for(100);assert count()==before
+        page.clock.run_for(1700);assert enabled(),page.locator('#padDiagnostics').text_content()
+        assert '시간 보정' in page.locator('#padDiagnostics').text_content()
+        pad.tap();page.clock.run_for(180);assert count()==before+1
+        # Safe stale rejection recalibrates without opening or replaying the
+        # rejected input. The user must perform a new tap after calibration.
+        before=count()
+        page.evaluate("__forceStale=true;__clockLag=500")
+        pad.tap();page.clock.run_for(100)
+        assert not enabled() and count()==before
+        sent=page.evaluate("__pointerLog.filter(p=>p.pointer==='click').length")
+        pad.tap();page.clock.run_for(100);assert count()==before
+        page.clock.run_for(800);assert enabled()
+        assert page.evaluate("__pointerLog.filter(p=>p.pointer==='click').length")==sent
+        pad.tap();page.clock.run_for(180);assert count()==before+1
+        # A true network input timeout is distinct from a session or OS error.
+        page.evaluate("__motionError='pc_timeout'")
+        pad.tap();page.clock.run_for(200)
+        assert not enabled() and '입력 HTTP 503 / pc_timeout' in page.locator('#padDiagnostics').text_content()
+        page.evaluate("__motionError='';__clockLag=1000")
+        page.clock.run_for(4500);assert not enabled()
+        before=count();pad.tap();page.clock.run_for(100);assert count()==before
+        page.evaluate("__clockLag=5");page.clock.run_for(4500);assert enabled()
         # Preserve approval. New PC may still have a cached panel, but a different
         # identity or unapproved device must not receive pointer packets.
         page.evaluate("__approved=false")
         page.clock.run_for(4500);assert not enabled()
-        pad.tap();page.clock.run_for(200);assert count()==3
+        pad.tap();page.clock.run_for(200);assert count()==before
         assert '승인 필요' in page.locator('#padHint').text_content()
         assert not errors,errors
         browser.close()
-    print('PASS LIVE+normal control, 650ms successful open, bounded deadline, native invalidation, busy retry, 1200ms open recovery, offline/no replay, approval')
+    print('PASS LIVE+normal control, 650ms successful open, bounded deadline, native invalidation, busy retry, 1200/1434ms open recovery with clock calibration, timeout phase diagnosis, offline/no replay, approval')
 if __name__=='__main__':main()

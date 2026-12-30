@@ -1,11 +1,13 @@
 """Device authorization, stale packet handling, and fixed Win32 mouse input. Never moves a real mouse."""
 import ctypes
+import http.client
 import json
 from pathlib import Path
 import sys
 import time
 from tempfile import TemporaryDirectory
 import unittest
+from urllib.parse import urlsplit
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,10 +42,12 @@ class PointerControls(unittest.TestCase):
     def test_capability_context_and_revocation(self):
         self.assertNotIn("pointer_v", self.service.status(self.dev))
         self.assertNotIn("pointer_gestures_v", self.service.status(self.dev))
+        self.assertNotIn("pointer_clock_v", self.service.status(self.dev))
         self.assertEqual(self.send(self.open)[0], 403)
         session = self.start()
         self.assertEqual(self.service.status(self.dev)["pointer_v"], 1)
         self.assertEqual(self.service.status(self.dev)["pointer_gestures_v"], 1)
+        self.assertEqual(self.service.status(self.dev)["pointer_clock_v"], 1)
         self.assertEqual(self.send(dict(self.open, device="dev-z"))[0], 409)
         self.assertEqual(self.send(dict(self.open, pc_session="old"))[0], 409)
         frame = dict(pointer="click", seq=1, deadline_ms=100450, session=session, button="left")
@@ -68,26 +72,72 @@ class PointerControls(unittest.TestCase):
         for changes in [dict(dx=True), dict(dx=128.1), dict(dy=-129), dict(dx=0, dy=0), dict(dx=None),
                         dict(modifiers=["CTRL"]), dict(actions=["mute"]), dict(seq=0), dict(deadline_ms=True)]:
             self.assertEqual(self.send(dict(frame, **changes))[0], 400, changes)
-        self.assertEqual(self.send(frame, 101.0)[0], 409)
-        self.assertEqual(self.send(dict(frame, deadline_ms=101000))[0], 409)
-        self.assertEqual(self.send(frame)[0], 200)
-        self.assertEqual(self.send(frame)[0], 409)
-        scroll = dict(pointer="scroll", seq=2, deadline_ms=100450, session=s, steps=-3)
-        self.assertEqual(self.send(scroll)[0], 429)
-        self.assertEqual(self.send(scroll, 100.02)[0], 409)
+        # Validly formed, expired/future packets consume their sequence, unlike malformed packets.
+        expired = dict(frame, deadline_ms=99450)
+        self.assertEqual(self.send(expired), (409, {"error":"stale_pointer","clock":True}))
+        self.assertEqual(self.send(frame), (409, {"error":"stale_pointer"}))
+        future = dict(frame, seq=2, deadline_ms=101000)
+        self.assertEqual(self.send(future), (409, {"error":"stale_pointer","clock":True}))
+        self.assertEqual(self.send(future, 100.11), (409, {"error":"stale_pointer"}))  # now within 900 ms
+        self.assertFalse(self.events)
+        live = dict(frame, seq=3)
+        self.assertEqual(self.send(live, 100.12)[0], 200)
+        self.assertEqual(self.send(live, 100.13)[0], 409)
+        scroll = dict(pointer="scroll", seq=4, deadline_ms=100450, session=s, steps=-3)
+        self.assertEqual(self.send(scroll, 100.13)[0], 429)
+        self.assertEqual(self.send(scroll, 100.14)[0], 409)
         for bad in [True, 4, 0, 1.5]:
-            self.assertEqual(self.send(dict(scroll, steps=bad, seq=3), 100.03)[0], 400)
-        self.assertEqual(self.send(dict(scroll, seq=3), 100.03)[0], 200)
-        click = dict(pointer="click", session=s, deadline_ms=100450, seq=4, button="right")
-        self.assertEqual(self.send(dict(click, button="x1"), 100.04)[0], 400)
-        self.assertEqual(self.send(dict(click, held=True), 100.04)[0], 400)
-        self.assertEqual(self.send(click, 100.04)[0], 200)
-        self.assertEqual(self.send(dict(click, seq=5), 100.05)[0], 429)
-        self.assertEqual(self.send(dict(click, seq=6, button="left"), 100.15)[0], 200)
-        self.assertEqual(self.send(dict(click, pointer="press"), 100.16)[0], 400)
+            self.assertEqual(self.send(dict(scroll, steps=bad, seq=5), 100.15)[0], 400)
+        self.assertEqual(self.send(dict(scroll, seq=5), 100.15)[0], 200)
+        click = dict(pointer="click", session=s, deadline_ms=100450, seq=6, button="right")
+        self.assertEqual(self.send(dict(click, button="x1"), 100.16)[0], 400)
+        self.assertEqual(self.send(dict(click, held=True), 100.16)[0], 400)
+        self.assertEqual(self.send(click, 100.16)[0], 200)
+        self.assertEqual(self.send(dict(click, seq=7), 100.17)[0], 429)
+        self.assertEqual(self.send(dict(click, seq=8, button="left"), 100.27)[0], 200)
+        self.assertEqual(self.send(dict(click, pointer="press"), 100.28)[0], 400)
         self.assertEqual(self.events, [[(-128,127,0,1)],[(0,0,-360,2048)],[(0,0,0,8),(0,0,0,16)],[(0,0,0,2),(0,0,0,4)]])
         self.assertNotIn("pointer", self.service.actions())
         self.assertEqual(self.send(dict(id="test", actions=["pointer"]))[0], 400)
+
+    def test_clock_is_current_approved_lease_only_and_effect_free(self):
+        clock = dict(pointer="clock", session="0"*32)
+        self.assertEqual(self.send(clock), (403, {"error":"control_not_approved"}))
+        s = self.start()
+        clock["session"] = s
+        self.assertEqual(self.send(clock, device=self.other), (409, {"error":"pointer_session_changed"}))
+        self.assertEqual(self.send(clock, device={"id":"unapproved"}), (403, {"error":"control_not_approved"}))
+        for invalid in (
+            dict(clock, session=None), dict(clock, session="abc"), dict(clock, seq=1),
+            dict(clock, deadline_ms=100400), dict(clock, actions=["mute"]), dict(clock, dx=12, dy=-2),
+            dict(clock, button="left"), dict(clock, steps=1), dict(clock, action="app_prev"),
+        ):
+            self.assertEqual(self.send(invalid), (400, {"error":"invalid_pointer"}))
+        self.assertEqual(self.send(clock), (200, {"ok":True,"server_ms":100000}))
+        self.assertEqual(self.send(clock, 100.5), (200, {"ok":True,"server_ms":100500}))
+        self.assertFalse(self.events)
+        # Clock requests neither consume input sequence nor refresh stale packet validity.
+        frame = dict(pointer="move",session=s,seq=1,deadline_ms=100900,dx=1,dy=0)
+        self.assertEqual(self.send(frame, 100.5), (200, {"ok":True}))
+        self.assertEqual(self.send(clock, 100.6), (200, {"ok":True,"server_ms":100600}))
+        self.assertEqual(self.send(frame, 100.6), (409, {"error":"stale_pointer"}))
+        future = dict(frame, seq=2, deadline_ms=101800)
+        self.assertEqual(self.send(future, 100.7), (409, {"error":"stale_pointer","clock":True}))
+        self.assertEqual(self.send(clock, 101.0), (200, {"ok":True,"server_ms":101000}))
+        self.assertEqual(self.send(future, 101.0), (409, {"error":"stale_pointer"}))
+        self.assertEqual(self.events, [[(1,0,0,1)]])
+        new_session = self.send(self.open, 101.1)[1]["session"]
+        self.assertEqual(self.send(clock, 101.1), (409, {"error":"pointer_session_changed"}))
+        new_clock = dict(clock,session=new_session)
+        self.assertEqual(self.send(new_clock, 101.1), (200, {"ok":True,"server_ms":101100}))
+        self.assertEqual(self.send(dict(pointer="close",session=new_session), 101.2)[0], 200)
+        self.assertEqual(self.send(new_clock, 101.2), (409, {"error":"pointer_session_changed"}))
+        fresh = self.send(self.open, 101.3)[1]["session"]
+        self.service.set_approved([], False)
+        self.assertEqual(self.send(dict(clock,session=fresh), 101.4), (403, {"error":"control_not_approved"}))
+        self.service.set_approved([self.dev["id"]], False)
+        self.assertEqual(self.send(dict(clock,session=fresh), 101.5), (409, {"error":"pointer_session_changed"}))
+        self.assertEqual(self.events, [[(1,0,0,1)]])
 
     def test_new_gestures_schema_freshness_and_pacing(self):
         session = self.start()
@@ -256,35 +306,75 @@ a.main(a.init_output(a.sys.argv))
                 _, body = request(base, endpoint, token=token)
                 self.assertEqual(json.loads(body)["pointer_v"], 1)
                 self.assertEqual(json.loads(body)["pointer_gestures_v"], 1)
+                self.assertEqual(json.loads(body)["pointer_clock_v"], 1)
                 metrics = wait_metrics(base, token)
                 op = dict(pointer="open", device=primary["id"], pc_session=metrics["session_id"])
                 self.assertEqual(request(base, endpoint, op)[0], 401)
                 self.assertEqual(request(base, endpoint, op, other["token"])[0], 403)
                 self.assertEqual(request(base, endpoint, dict(op, pc_session="wrong"), token)[0], 409)
-                started = time.monotonic()
-                status, out = request(base, endpoint, op, token)
+                def wire(payload, bearer=token):
+                    # A real HTTP/1.1 client asks for keep-alive. The Agent must explicitly
+                    # advertise/perform close on responses, even on error paths.
+                    loc = urlsplit(base)
+                    conn = http.client.HTTPConnection(loc.hostname,loc.port,timeout=3)
+                    try:
+                        headers={"Content-Type":"application/json","Connection":"keep-alive"}
+                        if bearer:
+                            headers["Authorization"]="Bearer "+bearer
+                        conn.request("POST",endpoint,json.dumps(payload),headers=headers)
+                        response=conn.getresponse()
+                        self.assertEqual(response.getheader("Connection"),"close")
+                        self.assertTrue(response.will_close)
+                        body=json.loads(response.read())
+                        self.assertIsNone(conn.sock)
+                        return response.status,body
+                    finally:
+                        conn.close()
+
+                status, opened = wire(op)
                 self.assertEqual(status, 200)
-                opened = json.loads(out)
-                frame = dict(pointer="move", session=opened["session"], seq=1, dx=-9, dy=2,
-                             deadline_ms=opened["server_ms"]+750)
-                self.assertEqual(request(base, endpoint, frame, token)[0], 200)
-                self.assertEqual(request(base, endpoint, frame, token)[0], 409)
+                clock = dict(pointer="clock",session=opened["session"])
+                self.assertEqual(wire(clock,None)[0],401)
+                self.assertEqual(wire(clock,other["token"])[0],403)
+                self.assertEqual(wire(dict(clock,actions=["mute"]))[0],400)
+                status, calibrated=wire(clock)
+                self.assertEqual(status,200)
+                self.assertGreaterEqual(calibrated["server_ms"],opened["server_ms"])
+                self.assertEqual(set(calibrated),{"ok","server_ms"})
+                started=time.monotonic()
+                frame=dict(pointer="move", session=opened["session"], seq=1, dx=-9, dy=2,
+                           deadline_ms=calibrated["server_ms"]+750)
+                self.assertEqual(wire(frame)[0], 200)
+                self.assertEqual(wire(frame)[0], 409)
+                stale=dict(frame,seq=2,deadline_ms=0)
+                self.assertEqual(wire(stale), (409,{"error":"stale_pointer","clock":True}))
+                self.assertEqual(wire(dict(stale,deadline_ms=frame["deadline_ms"])), (409,{"error":"stale_pointer"}))
+                future=dict(frame,seq=3,deadline_ms=calibrated["server_ms"]+10000)
+                self.assertEqual(wire(future), (409,{"error":"stale_pointer","clock":True}))
+                self.assertEqual(wire(future), (409,{"error":"stale_pointer"}))
                 # New actions use the same approval and session gates, never a new route.
                 for seq, body in enumerate((
                     dict(pointer="scroll", horizontal=2),
                     dict(pointer="zoom", steps=-1),
                     dict(pointer="click", button="middle"),
                     dict(pointer="gesture", action="app_prev"),
-                ), 2):
+                ), 4):
                     time.sleep(.025)
                     packet=dict(body, session=opened["session"], seq=seq,
-                                deadline_ms=opened["server_ms"]+int((time.monotonic()-started)*1000)+450)
+                                deadline_ms=calibrated["server_ms"]+int((time.monotonic()-started)*1000)+450)
                     self.assertEqual(request(base, endpoint, packet, other["token"])[0], 403)
                     self.assertEqual(request(base, endpoint, packet, token)[0], 200)
                     self.assertEqual(request(base, endpoint, packet, token)[0], 409)
                 self.assertEqual(request(base, endpoint, dict(id="media", actions=["mute"]), token)[0], 200)
                 self.assertEqual(request(base, "/api/v1/pointer", frame, token)[0], 404)
+                time.sleep(.06)
+                status,new_lease=wire(op)
+                self.assertEqual(status,200)
+                self.assertEqual(wire(clock),(409,{"error":"pointer_session_changed"}))
+                active_clock=dict(clock,session=new_lease["session"])
+                self.assertEqual(wire(active_clock)[0],200)
                 revoke_device(d, primary["id"])
+                self.assertEqual(wire(active_clock)[0],401)
                 self.assertEqual(request(base, endpoint, frame, token)[0], 401)
             finally:
                 stop(proc)
